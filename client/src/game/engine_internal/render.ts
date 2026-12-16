@@ -90,8 +90,7 @@ export function runRender(engine: GameEngine): void {
 // Spieler (+ Bodenschatten), Partikel und das Theme-Ambient — alles bis vor
 // dem finalen Color-Grade. Vom Compositor ausgeführt; Reihenfolge unverändert.
 // ===========================================================================
-function renderWorldLayer(engine: GameEngine): void {
-  engine.camera.tickShake();
+function renderSurface(engine: GameEngine): void {
   // Publikums-Erregung (Turnhalle) an den Renderer geben, BEVOR der Hintergrund
   // (mit der jubelnden Tribüne) gezeichnet wird.
   engine.renderer.crowdExcite = engine.crowdExcite;
@@ -355,8 +354,6 @@ function renderWorldLayer(engine: GameEngine): void {
     const pos=engine.camera.worldToScreen((from.col+1)*TILE_SIZE,from.row*TILE_SIZE);
     pipeMarker(engine.renderer,pos.x,pos.y,(groundBaseRow-from.row)*TILE_SIZE);
   }
-  const exitPipe=engine.level.warpPipes?.find(p=>p.from.row>groundBaseRow);
-  if(exitPipe && engine.player.y+engine.player.height>=(exitPipe.from.row-5)*TILE_SIZE)bonusGrotto(engine.renderer,engine.camera,exitPipe.from);
 
   // Gras-Überhang der Grundlinie liefert jetzt das Bodenband (renderTerrainHills,
   // oben aufgerufen). Boden-Deko (Blumen etc.) bleibt für alle Welten.
@@ -411,8 +408,19 @@ function renderWorldLayer(engine: GameEngine): void {
   // den Mäusen gezeichnet, damit sie davor herlaufen).
   if (engine.level.theme === 'plush') drawPlushMouseHoles(engine);
   if (engine.level.theme === 'city') { drawCityDeco(engine); drawCityGarbageFx(engine); }
+}
+
+function renderWorldLayer(engine: GameEngine): void {
+  engine.camera.tickShake();
+  const alien = engine.level.theme === 'alien';
+  const groundBaseRow = groundRowOf(engine.level);
+  const room = engine.bonusRoom;
+  if (room) bonusGrotto(engine.renderer, engine.camera, room);
+  else renderSurface(engine);
 
   for (const entity of engine.entities) {
+    if (room && (entity.y + entity.height <= room.top || entity.y >= room.bottom ||
+        entity.x + entity.width <= room.left || entity.x >= room.right)) continue;
     if (!entity.alive) continue;
     if (entity instanceof PiranhaPlant) continue;
     if (!engine.camera.isVisible(entity.x, entity.y, entity.width, entity.height)) continue;
@@ -985,6 +993,7 @@ function renderWorldLayer(engine: GameEngine): void {
     }
   }
 
+  if (room) return; // weather, sun rays and foreground plants stay outside
   const theme = engine.level.theme;
   // Always pass logical viewport dims (CANVAS_WIDTH/HEIGHT) — never the
   // raw canvas backing store size, which is now DPR-scaled and would
@@ -2530,6 +2539,12 @@ function drawVacationDecoAccents(engine: GameEngine, VW: number, VH: number): vo
 }
 
 function renderPostLayer(engine: GameEngine): void {
+  if (!engine.bonusRoom) renderSurfaceEffects(engine);
+  const VW = engine.renderer.viewportW, VH = engine.renderer.viewportH;
+  drawWarpFlash(engine, VW, VH);
+}
+
+function renderSurfaceEffects(engine: GameEngine): void {
   const theme = engine.level.theme;
   const VW = engine.renderer.viewportW;
   const VH = engine.renderer.viewportH;
@@ -2595,6 +2610,9 @@ function renderPostLayer(engine: GameEngine): void {
   // verdecken.
   if (theme === 'city') drawCityForeground(engine, VW, VH);
 
+}
+
+function drawWarpFlash(engine: GameEngine, VW:number, VH:number) {
   // Warp-Flash: kurzes helles Aufblenden beim Röhren-Teleport (Screen-Space).
   if (engine.warpFlash > 0) {
     const ctx = engine.renderer.ctx;

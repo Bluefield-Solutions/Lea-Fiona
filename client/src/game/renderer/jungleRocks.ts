@@ -4,6 +4,7 @@ import src from '@assets/jungle-cliffs.webp';
 import { jungleCliffs } from '../levels/jungle';
 import { TILE_SIZE as S, TileType } from '../constants';
 import type { Renderer } from '../renderer';
+import type { roomBounds } from '../levelHelpers';
 import type { Camera } from '../camera';
 
 type Ctx = CanvasRenderingContext2D;
@@ -151,9 +152,10 @@ export function jungleLandmarks(r:Renderer,cam:Camera,tiles:TileType[][],base:nu
   c.restore();
 }
 
-export function bonusGrotto(r:Renderer,cam:Camera,exit:{col:number,row:number}) {
-  const c=r.ctx,w=S*14,h=S*6;
-  const {x,y}=cam.worldToScreen((exit.col-10)*S,(exit.row-5)*S);
+export function bonusGrotto(r:Renderer,cam:Camera,room:ReturnType<typeof roomBounds>) {
+  const {left,right,top,bottom,exit}=room;
+  const c=r.ctx,w=right-left,h=bottom-top;
+  const {x,y}=cam.worldToScreen(left,top);
   const light=r.currentTheme==='bluefield' || r.currentTheme==='ice' ? '#86eeff' : '#ffe489';
   c.save();
   // A soft glow around the whole chamber masks the grid of deep ground
@@ -166,9 +168,12 @@ export function bonusGrotto(r:Renderer,cam:Camera,exit:{col:number,row:number}) 
   c.fillRect(-8,-8,cam.width+16,cam.height+16);
   c.translate(x,y);
   c.beginPath();c.roundRect(0,-5,w,h+6,30);c.fillStyle='#160f23';c.fill();
-  detail(c,[16,20,1503,470],-18,-18,w+36,h+37);
+  // Match the inside faces of the roots and the top of the moss to
+  // the collision rectangle. The atlas also contains the rock frame.
+  const sx=w/1024, sy=h/310;
+  detail(c,[0,0,1536,504],-256*sx,-116*sy,1536*sx,504*sy);
   // Real exit remains a one-tile step. A moving chevron shows the return key.
-  const dx=10*S,dy=h-S;
+  const dx=exit.col*S-left,dy=exit.row*S-top;
   r.drawTile(TileType.PIPE_TOP_LEFT,dx,dy,exit.col,exit.row);
   r.drawTile(TileType.PIPE_TOP_RIGHT,dx+S,dy,exit.col+1,exit.row);
   c.translate(dx+S,dy-12+Math.sin(r.time*.1)*3);

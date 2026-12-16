@@ -1,6 +1,16 @@
 import { TileType, TILE_SIZE, EntityType } from './constants';
 import { smoothGroundY, type HillSpec } from './terrain';
 
+const ROOM_WIDTH = 14, ROOM_HEIGHT = 6, EXIT_OFFSET = 10;
+
+// Pixel edges of the walkable interior, shared by camera, art and physics.
+export function roomBounds(exit: { col: number; row: number }) {
+  const left = (exit.col - EXIT_OFFSET) * TILE_SIZE;
+  const bottom = (exit.row + 1) * TILE_SIZE;
+  return { left, right: left + ROOM_WIDTH * TILE_SIZE,
+    top: bottom - ROOM_HEIGHT * TILE_SIZE, bottom, exit };
+}
+
 export interface EntitySpawn {
   type: EntityType;
   x: number;
@@ -219,8 +229,8 @@ export function buildUndergroundRoom(o: {
 }): WarpSpec[] {
   const { set, addCoinRow, ground, entryCol, roomL } = o;
   const roomTop = ground + 3;       // erste Hohlraum-Reihe (Erde ground+1..+2 trennt)
-  const roomBot = roomTop + 5;      // letzte Hohlraum-Reihe
-  const roomR = roomL + 13;
+  const roomBot = roomTop + ROOM_HEIGHT - 1;      // letzte Hohlraum-Reihe
+  const roomR = roomL + ROOM_WIDTH - 1;
   // Eingangs-Röhre: ragt zwei Tiles aus dem Boden (Mündung row ground-2).
   set(entryCol, ground - 2, TileType.PIPE_TOP_LEFT);
   set(entryCol + 1, ground - 2, TileType.PIPE_TOP_RIGHT);
@@ -228,7 +238,16 @@ export function buildUndergroundRoom(o: {
     set(entryCol, r, TileType.PIPE_BODY_LEFT);
     set(entryCol + 1, r, TileType.PIPE_BODY_RIGHT);
   }
-  // Hohlraum in den Untergrund höhlen (row roomTop..roomBot leeren).
+  // A shaft or gap in the level above must not open the chamber walls.
+  // Build a closed perimeter even where the terrain was never filled in.
+  for (let c = roomL - 1; c <= roomR + 1; c++) {
+    set(c, roomTop - 1, TileType.GROUND);
+    set(c, roomBot + 1, TileType.GROUND);
+  }
+  for (let r = roomTop; r <= roomBot; r++) {
+    set(roomL - 1, r, TileType.GROUND);
+    set(roomR + 1, r, TileType.GROUND);
+  }
   for (let c = roomL; c <= roomR; c++) {
     for (let r = roomTop; r <= roomBot; r++) set(c, r, TileType.EMPTY);
   }
@@ -236,11 +255,11 @@ export function buildUndergroundRoom(o: {
   addCoinRow(roomL + 2, 10, roomTop + 1);
   addCoinRow(roomL + 2, 10, roomTop + 2);
   // Rück-Röhre auf dem Raum-Boden (Mündung row roomBot).
-  set(roomR - 3, roomBot, TileType.PIPE_TOP_LEFT);
-  set(roomR - 2, roomBot, TileType.PIPE_TOP_RIGHT);
+  set(roomL + EXIT_OFFSET, roomBot, TileType.PIPE_TOP_LEFT);
+  set(roomL + EXIT_OFFSET + 1, roomBot, TileType.PIPE_TOP_RIGHT);
   return [
     { from: { col: entryCol, row: ground - 2 }, to: { x: (roomL + 2) * TILE_SIZE, y: roomTop * TILE_SIZE } },
-    { from: { col: roomR - 3, row: roomBot }, to: { x: (entryCol + 3) * TILE_SIZE, y: (ground - 2) * TILE_SIZE } },
+    { from: { col: roomL + EXIT_OFFSET, row: roomBot }, to: { x: (entryCol + 3) * TILE_SIZE, y: (ground - 2) * TILE_SIZE } },
   ];
 }
 

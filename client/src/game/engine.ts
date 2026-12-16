@@ -46,7 +46,7 @@ import { isCullExempt, isFreezableEnemy } from './engine_internal/blocks';
 import { Compositor } from './engine_internal/compositor';
 import { runShellCollisions, runFlagCollision } from './engine_internal/collisions';
 import { spawnLevelEntities } from './engine_internal/spawn';
-import { clearQuestionBlocks, liftCoinsOffSolids } from './levelHelpers';
+import { clearQuestionBlocks, liftCoinsOffSolids, roomBounds } from './levelHelpers';
 import { hitBlockAt } from './engine_internal/hit_block';
 import {
   runGroundPoundShockwave, runBombDetonation,
@@ -231,7 +231,8 @@ export class GameEngine {
   // Warp-Röhren: Cooldown verhindert sofortiges Zurück-Warpen, Flash blendet
   // den Übergang kurz hell auf (Screen-Space, im Post-Layer gerendert).
   warpCooldown = 0;
-  private inBonusRoom = false;
+  bonusRoom: ReturnType<typeof roomBounds> | null = null;
+  get inBonusRoom() { return this.bonusRoom !== null; }
   warpFlash = 0;
 
   // --- Spielbarkeit & Fairness (Task #29) ---
@@ -1089,7 +1090,7 @@ export class GameEngine {
     this.cancelFanfare();
     this.hitStopFrames = 0;
     this.bossGateOpened = false;
-    this.inBonusRoom = false;
+    this.bonusRoom = null;
     this.warpCooldown = 0;
     this.cityMonsterRoared = false;
     this.renderer.cityMonsterLunge = 0;
@@ -1602,7 +1603,8 @@ export class GameEngine {
           // The return address denotes a free tile, not the sprite's left
           // edge. Centre both footprints so the next obstacle stays clear.
           this.player.x = wp.to.x+(returning ? (TILE_SIZE-this.player.width)/2 : 0);
-          this.inBonusRoom=!returning;
+          const exit = this.level.warpPipes.find(pipe => pipe.from.row > groundRowOf(this.level));
+          this.bonusRoom = !returning && exit ? roomBounds(exit.from) : null;
           this.player.y = wp.to.y+(returning ? 2*TILE_SIZE-this.player.height : 0);
           this.player.velX = 0;
           this.player.velY = 0;
@@ -1832,7 +1834,7 @@ export class GameEngine {
         this.player.velY = Math.min(3,this.player.velY);
       }
       const beforeX = this.player.x;
-      const playerResult = this.physics.moveEntity(this.player);
+      const playerResult = this.physics.moveEntity(this.player, this.bonusRoom);
       if ((this.player.jungleControls || this.player.character === 'vio') && this.player.onGround && !this.player.isSliding) {
         // Accumulate resolved travel only. Running against walls cannot advance a step.
         this.player.groundDistance += Math.abs(this.player.x - beforeX);
@@ -1907,7 +1909,13 @@ export class GameEngine {
       );
 
       // Keep the landing edge visible during a long fall.
-      if (!this.inBonusRoom) this.camera.y=Math.min(this.camera.y,Math.max(0,surface+3*TILE_SIZE-this.camera.height));
+      // Keep both walls and the exit in view. Normal look-ahead would
+      // point the camera into solid rock when sprinting towards a wall.
+      if (this.bonusRoom) {
+        const {left, right, top, bottom} = this.bonusRoom;
+        this.camera.x = (left + right - this.camera.width) / 2;
+        this.camera.y = (top + bottom - this.camera.height) / 2 + 6;
+      } else this.camera.y=Math.min(this.camera.y,Math.max(0,surface+3*TILE_SIZE-this.camera.height));
       this.checkEntityCollisions();
       this.checkCheckpointActivation();
       this.checkFlagCollision();
@@ -2277,7 +2285,7 @@ export class GameEngine {
    * einen Fehltritt einen ganzen Versuch verliert.
    */
   private softRescue() {
-    this.inBonusRoom=false;
+    this.bonusRoom = null;
     this.player.inPool=this.player.isSliding=this.player.isGroundPounding=false;
     const spawn = this.checkpointActive && this.checkpointSpawn
       ? this.checkpointSpawn
@@ -2296,7 +2304,7 @@ export class GameEngine {
   }
 
   private respawnPlayer() {
-    this.inBonusRoom=false;
+    this.bonusRoom = null;
     // Spielbarkeit: wenn der Spieler den Mid-Level-Checkpoint passiert
     // hat, respawnen wir dort statt ganz am Anfang. Das gilt nur
     // innerhalb des laufenden Versuchs (Game-Over / Restart resetten
@@ -2650,7 +2658,13 @@ export class GameEngine {
     const speedFrac = Math.min(Math.abs(this.player.velX) / PLAYER_RUN_SPEED, 1);
     const speedZoom = 1 - speedFrac * CAMERA_SPEED_ZOOM_MAX;
     const targetZoom = speedZoom * this.activeCameraZoneZoom();
-    this.dynamicZoom += (targetZoom - this.dynamicZoom) * CAMERA_SPEED_ZOOM_SMOOTH;
+    if (this.bonusRoom) {
+      const roomWidth = this.bonusRoom.right - this.bonusRoom.left;
+      this.dynamicZoom = Math.min(1, this.baseViewportW / (roomWidth + 56));
+      this.impactZoom = 0;
+    } else {
+      this.dynamicZoom += (targetZoom - this.dynamicZoom) * CAMERA_SPEED_ZOOM_SMOOTH;
+    }
     // Impact-Zoom klingt schnell ab (~6–8 Frames) → snappy Punch, kein Wabbern.
     this.impactZoom = this.impactZoom > 0.0008 ? this.impactZoom * 0.80 : 0;
     this.applyDynamicZoom();

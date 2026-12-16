@@ -164,8 +164,8 @@ export function createBluefieldLevel(): LevelData {
   // Geheimraum „Serverhalle DE" im Live-Finale: Eingangs-Röhre auf FLACHEN Grund
   // vor den Finale-Hügel (col 249) verlegt — bei col 258 steckte sie halb im
   // ansteigenden Hügel und blockierte den sauberen Lauf (Röhre lugte nur ~1 Kachel
-  // heraus). Raum weiter im soliden Untergrund 245–258 (lückenfrei).
-  const warpRoom = buildUndergroundRoom({ set, addCoinRow, ground, entryCol: 248, roomL: 245 });
+  // heraus). Raum weiter im soliden Untergrund 246–259 (inklusive linker Wand ab Spalte 245).
+  const warpRoom = buildUndergroundRoom({ set, addCoinRow, ground, entryCol: 248, roomL: 246 });
 
   return {
     name: 'Die blaue Wiese',

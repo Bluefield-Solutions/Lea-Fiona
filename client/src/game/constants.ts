@@ -86,7 +86,7 @@ export const CAMERA_RISE_LOOKAHEAD_MAX = 110;  // Deckel (px nach oben)
 // Basis-Zoom des Bildausschnitts (>1 = näher heran, Figur größer). Auf Touch-
 // Geräten (iPhone-Querformat) näher, damit die Figuren auf dem kleinen Display
 // präsent sind; Desktop etwas weiter für mehr Übersicht.
-export const CAMERA_TOUCH_ZOOM = 1.9;
+export const CAMERA_TOUCH_ZOOM = 1.6;
 export const CAMERA_DESKTOP_ZOOM = 1.3;
 // Dynamischer Zoom-out bei Highspeed: bei vollem Sprint zoomt die Kamera leicht
 // heraus (mehr Übersicht/Vorausschau). 0.11 = bis 11 % weiter weg. Geglättet.

@@ -5,12 +5,18 @@ import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 const b=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 try{
-const page=await b.newPage({viewport:{width:864,height:456}});
+const mobile=process.env.MOBILE_QA==='1';
+const page=await b.newPage(mobile
+  ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:2}
+  : {viewport:{width:864,height:456}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const out=process.env.WORLD_CAPTURES;if(out)fs.mkdirSync(out,{recursive:true});
-await page.goto(pathToFileURL(process.argv[2]||"dist-standalone/index.html").href);
+const target=process.argv[2]||"dist-standalone/index.html";
+await page.goto(target.startsWith('https://')?target:pathToFileURL(target).href);
+
 await page.waitForFunction(()=>window.__game);
 await page.evaluate(()=>window.__game.stop());
+if(mobile)assert.equal(await page.evaluate(()=>window.__game.renderer.viewportH),300,'mobile camera at 1.6x');
 const plans=JSON.parse('['+fs.readFileSync('tools/world-playthrough.mjs','utf8').split('const plans=[')[1].split('];')[0].trim()+']');
 for(const i of [0,3,4,5,6,8,12,13,14,15]){
  const result=await page.evaluate(async({i,plan})=>{
@@ -100,5 +106,53 @@ for(const i of [0,3,4,5,6,7,8,9,10,11]){
  assert.ok(info.exitTick>0,info.name);
  if(snap&&out)fs.writeFileSync(out+'/high10-'+i+'.jpg',Buffer.from(snap,'base64'));
 }
+// Repeat the perimeter test independently of the route, including the
+// narrow landing beyond the exit pipe. Only the starting pose is staged.
+const count=await page.evaluate(()=>{
+ const g=window.__game,keys=g.input.keys;
+ let cases=0;
+ for(let i=0;i<20;i++){
+   g.startLevelByIndex(i);
+   if(!g.level.warpPipes?.length)continue;
+   for(const hero of ['lea','fiona','vio','stephan'])for(const big of [false,true]){
+     keys.clear();g.input.resetTouchState();g.setCharacter(hero);g.startLevelByIndex(i);g.testStep(16);
+     const p=g.player, {from}=g.level.warpPipes[0];
+     if(big)p.powerUp();
+     p.x=(from.col+1)*32-p.width/2;p.y=from.row*32-p.height;p.onGround=true;
+     p.velX=p.velY=0;
+     g.input.touchDown=true;g.testStep(1);g.input.touchDown=false;
+     const fail=msg=>{throw Error([g.level.theme,hero,big,msg,p.x,p.y,p.width,p.height].join(' '))};
+     if(!g.inBonusRoom)fail('entry');
+     const {left,right,top,bottom}=g.bonusRoom;
+     for(let row=top/32;row<bottom/32;row++)
+       if(!g.physics.isSolid(left/32-1,row)||!g.physics.isSolid(right/32,row))fail('open wall');
+     for(let col=left/32;col<right/32;col++)
+       if(!g.physics.isSolid(col,top/32-1)||!g.physics.isSolid(col,bottom/32))fail('open ceiling/floor');
+     for(let t=0;t<245;t++){
+       g.input.touchLeft=t<70;g.input.touchRight=t>=70;g.input.stickRun=true;
+       g.input.setJumpButton(t>=109&&t<126);
+       g.input.setAction('touchDash',t===47||t===209);
+       g.testStep(1);
+       if(!g.inBonusRoom||p.isDead||p.x<left||p.x+p.width>right||p.y<top||p.y+p.height>bottom)fail('escaped');
+       if(t===68&&p.x!==left)fail('left stop');
+     }
+     if(p.x+p.width!==right||p.velX!==0||p.isPoweredUp!==big)fail('right stop');
+     g.input.resetTouchState();cases++;
+   }
+ }
+ // World 14 has a three-tile vaulting box. Cross a face in one
+ // tick from each side, without a chamber boundary to stop the player.
+ for(const big of [false,true])for(const direction of [-1,1]){
+   g.startLevelByIndex(13);
+   const p=g.player;
+   if(big)p.powerUp();
+   const face=(direction===1?95:98)*32, stop=direction===1?face-p.width:face;
+   p.x=stop-direction*41;p.y=13*32-p.height;p.velX=direction*75;p.velY=0;
+   const hit=g.physics.moveEntity(p);
+   if(p.x!==stop||p.velX!==0||hit.wallDir!==direction)throw Error('Vaulting box side collision');
+ }
+ return cases;
+});
+console.log('Wall checks passed',count);assert.equal(count,80);
 assert.deepEqual(errors,[]);
 }finally{await b.close()}

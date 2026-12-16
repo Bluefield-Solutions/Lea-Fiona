@@ -101,7 +101,7 @@ export class Physics {
   // wallDir: -1 if the entity hit a wall on its LEFT side this frame, +1 on
   // its RIGHT side, 0 if no wall contact. Used by the player for wall-slide
   // and wall-jump detection.
-  moveEntity(entity: Entity): { hitWall: boolean; hitCeiling: boolean; hitFloor: boolean; edgeDetected: boolean; onIce: boolean; wallDir: -1 | 0 | 1 } {
+  moveEntity(entity: Entity, bounds?: {left: number; right: number} | null): { hitWall: boolean; hitCeiling: boolean; hitFloor: boolean; edgeDetected: boolean; onIce: boolean; wallDir: -1 | 0 | 1 } {
     let hitWall = false;
     let hitCeiling = false;
     let hitFloor = false;
@@ -200,14 +200,18 @@ export class Physics {
       }
     }
 
-    if (entity.x < 0) {
-      entity.x = 0;
+    // At closed boundaries the full body stops, even though only the
+    // narrower shoes support landings on ledges and one-way platforms.
+    const left = bounds?.left ?? 0;
+    const right = bounds?.right ?? this.worldWidth * TILE_SIZE;
+    if (entity.x < left) {
+      entity.x = left;
       entity.velX = 0;
       hitWall = true;
       wallDir = -1;
     }
-    if (entity.x + entity.width > this.worldWidth * TILE_SIZE) {
-      entity.x = this.worldWidth * TILE_SIZE - entity.width;
+    if (entity.x + entity.width > right) {
+      entity.x = right - entity.width;
       entity.velX = 0;
       hitWall = true;
       wallDir = 1;
@@ -224,8 +228,8 @@ export class Physics {
     let hitCeiling = false;
     let hitFloor = false;
     let wallDir: -1 | 0 | 1 = 0;
-    // Use the same footprint for floors and walls. A wide side box would
-    // snap the feet back onto the platform on the very next falling tick.
+    // Keep the shoe footprint for ledges, overhead blocks and landings.
+    // Test full-height side faces separately, only when crossing their edge.
     const inset = (entity as Entity & {footInset?:number}).footInset ?? 0;
     const skinWidth = inset + 0.5;
 
@@ -237,8 +241,30 @@ export class Physics {
     const startVelX = entity.velX;
     const startOnGround = entity.onGround;
 
+    let bodyStopped = false;
+    const desiredX = entity.x + dx;
+    // A solid wall across both shin and torso stops the entire sprite. Only
+    // sweep the leading edge, so falling past a ledge never pushes us back
+    // onto it. A single block at head height cannot snag the swinging arms.
+    if (inset > 0 && dx !== 0) {
+      const edge = entity.x + (dx > 0 ? entity.width : 0);
+      const face = (dx > 0 ? Math.ceil(edge / TILE_SIZE) : Math.floor(edge / TILE_SIZE)) * TILE_SIZE;
+      if (Math.abs(face - edge) < Math.abs(dx)) {
+        const col = face / TILE_SIZE - (dx < 0 ? 1 : 0);
+        const shin = Math.floor((entity.y + entity.height - TILE_SIZE / 2) / TILE_SIZE);
+        // While rising past the lip, keep the same clearance as a normal
+        // jump. The narrow footprint still resolves any actual collision.
+        const risingPastLip = entity.velY < 0 && !this.isSolid(col, Math.floor(entity.y / TILE_SIZE));
+        if (!risingPastLip && this.isSolid(col, shin) && this.isSolid(col, shin - 1)) {
+          bodyStopped = true;
+          dx = face - edge;
+          entity.velX = 0;
+          wallDir = desiredX > entity.x ? 1 : -1;
+          hitWall = true;
+        }
+      }
+    }
     entity.x += dx;
-    const desiredX = entity.x;
 
     {
       const leftCol = Math.floor((entity.x + skinWidth) / TILE_SIZE);
@@ -281,6 +307,7 @@ export class Physics {
     // doesn't perceive a stall.
     if (
       hitWall &&
+      !bodyStopped &&
       startOnGround &&
       dx !== 0 &&
       (entity as Entity & { autoStep?: boolean }).autoStep === true
