@@ -27,9 +27,9 @@ const standTop = (t) => t !== undefined && (!NONSOLID.has(t) || t === ONEWAY) &&
 const isStand = (t) => (t !== undefined && !NONSOLID.has(t)) || t === ONEWAY;
 const isPassable = (t) => t === undefined || NONSOLID.has(t) || t === ONEWAY; // Figur kann die Zelle betreten
 
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const pg = await b.newPage({ viewport: { width: 554, height: 369 } });
-await pg.goto('file:///tmp/real.html'); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
+await pg.goto(process.env.MOVEMENT_HTML || 'file:///tmp/real.html'); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
 
 // ── 1) Sprung-Envelope EINMAL empirisch messen (Standsprung-Höhe + Laufsprung-Weite)
 const env = await pg.evaluate(() => {

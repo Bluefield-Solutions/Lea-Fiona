@@ -8,10 +8,7 @@ export class Physics {
   worldWidth: number;
   worldHeight: number;
   terrainHills: HillSpec[] = [];
-  // Oberflächen-Wasser (Billabongs/Teiche) ist in Plattform-Welten eine
-  // überspringbare Gefahr (reinfallen = Treffer wie Lava). NUR in der
-  // Unterwasser-Welt (Schwimm-Level) ist Wasser das Medium und keine Gefahr —
-  // dort bleibt dieses Flag false.
+  // Jungle pools and the swimming level opt out of water damage.
   waterHazard = false;
 
   constructor(tiles: TileType[][], worldWidth: number, worldHeight: number) {
@@ -216,7 +213,8 @@ export class Physics {
       wallDir = 1;
     }
 
-    if (lastOnGround) entity.onGround = true;
+    // A spring block reports a floor hit, but has already launched us upwards.
+    if (lastOnGround && entity.velY >= 0) entity.onGround = true;
 
     return { hitWall, hitCeiling, hitFloor, edgeDetected, onIce, wallDir };
   }
@@ -226,7 +224,10 @@ export class Physics {
     let hitCeiling = false;
     let hitFloor = false;
     let wallDir: -1 | 0 | 1 = 0;
-    const skinWidth = 0.5;
+    // Use the same footprint for floors and walls. A wide side box would
+    // snap the feet back onto the platform on the very next falling tick.
+    const inset = (entity as Entity & {footInset?:number}).footInset ?? 0;
+    const skinWidth = inset + 0.5;
 
     // Capture state BEFORE the horizontal move so an opt-in auto-step
     // (≤ 4 px) can rescue the move when the entity slams into a tiny
@@ -242,8 +243,8 @@ export class Physics {
     {
       const leftCol = Math.floor((entity.x + skinWidth) / TILE_SIZE);
       const rightCol = Math.floor((entity.x + entity.width - skinWidth - 0.01) / TILE_SIZE);
-      const topRow = Math.floor((entity.y + skinWidth) / TILE_SIZE);
-      const bottomRow = Math.floor((entity.y + entity.height - skinWidth - 0.01) / TILE_SIZE);
+      const topRow = Math.floor((entity.y + .5) / TILE_SIZE);
+      const bottomRow = Math.floor((entity.y + entity.height - .51) / TILE_SIZE);
       // In Hügel-Zonen trägt die glatte Kurve den Boden. Eine solide Kachel,
       // deren Oberkante AUF oder UNTER der Hügelkurve liegt, ist Hügel-Untergrund
       // und darf horizontal NICHT blockieren — sonst bleibt die Figur beim
@@ -256,13 +257,15 @@ export class Physics {
       for (let row = topRow; row <= bottomRow; row++) {
         for (let col = leftCol; col <= rightCol; col++) {
           if (this.isSolid(col, row)) {
-            if (hillSurfaceY !== null && row * TILE_SIZE >= hillSurfaceY - 0.01) continue;
+            if (hillSurfaceY !== null && startY+entity.height<=hillSurfaceY+TILE_SIZE &&
+                row*TILE_SIZE>=hillSurfaceY-.01 && row*TILE_SIZE<hillSurfaceY+5*TILE_SIZE &&
+                [TileType.GROUND,TileType.GROUND_TOP,TileType.ICE_TOP,TileType.ICE,TileType.MOSS_GROUND].includes(this.getTile(col,row))) continue;
             if (dx > 0) {
-              entity.x = col * TILE_SIZE - entity.width;
+              entity.x = col * TILE_SIZE - entity.width + inset;
               hitWall = true;
               wallDir = 1;
             } else if (dx < 0) {
-              entity.x = (col + 1) * TILE_SIZE;
+              entity.x = (col + 1) * TILE_SIZE - inset;
               hitWall = true;
               wallDir = -1;
             }
@@ -284,7 +287,7 @@ export class Physics {
     ) {
       for (let stepH = 1; stepH <= 4; stepH++) {
         const liftedY = startY - stepH;
-        if (this.canFitAt(desiredX, liftedY, entity.width, entity.height)) {
+        if (this.canFitAt(desiredX+inset, liftedY, entity.width-inset*2, entity.height)) {
           entity.x = desiredX;
           entity.y = liftedY;
           entity.velX = startVelX;
@@ -309,15 +312,12 @@ export class Physics {
     // Landing edge forgiveness: while descending, if the feet just barely
     // miss a solid ledge (within a few px), nudge onto it so a near-miss
     // landing still connects. Same opt-in flag (player only).
-    if (dy > 0 && (entity as Entity & { cornerCorrect?: boolean }).cornerCorrect === true) {
+    if (dy > 0 && !inset && (entity as Entity & { cornerCorrect?: boolean }).cornerCorrect === true) {
       this.tryLedgeLandCorrect(entity);
     }
 
     {
-      // Boden-/Decken-Kollision über die VOLLE Fußbreite. So fällt die Figur erst,
-      // wenn ihre Füße den Block wirklich verlassen — sie sinkt nie durch den Block
-      // (kein vorzeitiges Abkippen mit der hinteren Hälfte noch über dem Block) und
-      // bleibt am Rand stehend stabil (kein Zittern). Pixelgenauer, sauberer Abgang.
+      // Check the supporting footprint, including one-way platforms below.
       const leftCol = Math.floor((entity.x + skinWidth) / TILE_SIZE);
       const rightCol = Math.floor((entity.x + entity.width - skinWidth - 0.01) / TILE_SIZE);
       const topRow = Math.floor(entity.y / TILE_SIZE);
@@ -332,7 +332,11 @@ export class Physics {
                 // Sprungfeder: katapultiert die Spielerin nach oben, statt sie
                 // landen zu lassen. onGround bleibt false, damit sie sofort
                 // wieder steigt. Das Flag triggert Sound + Partikel im Engine.
-                entity.velY = NOTE_BLOCK_BOUNCE_FORCE;
+                // The bonus shelf is five tiles above its launch pad. A normal
+                // bounce only rises three tiles, and releasing Jump cuts it.
+                const shelf=this.isOneWay(col,row-5);
+                entity.velY=shelf ? -15.7 : NOTE_BLOCK_BOUNCE_FORCE;
+                if(shelf)(entity as Entity & {noJumpCutTimer:number}).noJumpCutTimer=26;
                 (entity as Entity & { noteBounceThisFrame?: boolean }).noteBounceThisFrame = true;
                 (entity as Entity & { noteBounceCol?: number }).noteBounceCol = col;
                 (entity as Entity & { noteBounceRow?: number }).noteBounceRow = row;
@@ -559,7 +563,9 @@ export class Physics {
     const sLeft = smoothGroundY(this.terrainHills, entity.x + 2);
     const sRight = smoothGroundY(this.terrainHills, entity.x + entity.width - 2);
     const surfaceY = sMid ?? sLeft ?? sRight;
-    if (surfaceY === null) return false;
+    // Do not snap a falling player or a visitor to an underground room
+    // back onto a hill far above their feet.
+    if (surfaceY === null || entity.y + entity.height > surfaceY + TILE_SIZE) return false;
     const feetY = entity.y + entity.height;
     // Trägt ein solider Block die Füße direkt? Dann hat die normale Block-
     // Kollision Vorrang — die glatte Hügelkurve darf die Figur nicht über den
@@ -575,7 +581,10 @@ export class Physics {
     // hält (echtes Schweben-Artefakt). Schon ab wenigen px Kurve über dem Boden ist
     // es der Hügel-BASIS-Boden — dann MUSS die Kurve tragen, sonst schneiden die
     // Füße am Hügelfuß in den Berg (Lift setzte sonst erst spät ein).
-    if (this.isSolid(footCol, footRow) && feetY - surfaceY < FLOAT_EPS) return false;
+    // Near the end of a slope the half-pixel probe can already see flat
+    // soil while the falling step is still just above it. Keep slope support
+    // until the tile collision actually reports a landing.
+    if (entity.onGround && this.isSolid(footCol, footRow) && feetY - surfaceY < FLOAT_EPS) return false;
     if (feetY >= surfaceY) {
       entity.y = surfaceY - entity.height;
       entity.velY = 0;

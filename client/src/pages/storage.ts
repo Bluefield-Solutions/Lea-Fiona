@@ -1,30 +1,8 @@
+import { safeLocalGet, safeLocalSet } from '../game/storage';
+export { safeLocalGet, safeLocalSet };
+
 const KEY_V1 = 'lea_fiona_v1';
 const KEY_V2 = 'lea_fiona_v2';
-
-/**
- * Sandbox-sicherer localStorage-Zugriff.
- *
- * WICHTIG: In abgeschotteten iframes (z. B. der In-App-Vorschau der Claude-App,
- * `sandbox="allow-scripts"` ohne `allow-same-origin`) wirft bereits der ZUGRIFF
- * auf die `localStorage`-Property eine SecurityError — nicht erst getItem/setItem.
- * Deshalb ist `typeof localStorage !== 'undefined'` KEIN sicherer Schutz (auch
- * der typeof-Zugriff wirft). Nur ein vollständiges try/catch um den echten
- * Zugriff ist sicher. Ohne das stürzt die App beim Start ab → weißer Bildschirm.
- */
-export function safeLocalGet(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-export function safeLocalSet(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* Speicher nicht verfügbar (Sandbox / Private Mode / Quota) */
-  }
-}
 
 export interface Settings {
   musicVolume: number;
@@ -432,7 +410,7 @@ export function getBestTime(levelIndex: number): number {
 }
 
 /** Time-Attack-Geist: kompakte Positions-Spur der Bestzeit (gerundete Ints als
- *  kommaseparierter String, eigener localStorage-Key wegen Größe). */
+ *  kommaseparierter String, eigener Speicherschlüssel wegen Größe). */
 export function saveGhost(levelIndex: number, data: number[]) {
   safeLocalSet(`lf_ghost_${levelIndex}`, data.map((v) => Math.round(v)).join(','));
 }

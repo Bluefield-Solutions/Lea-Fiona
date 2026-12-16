@@ -29,6 +29,18 @@ export class Player extends Entity {
   jumpTimer = 0;
   /** Frames, in denen der variable Sprung-Cut ausgesetzt ist (Feder-Launch). */
   noJumpCutTimer = 0;
+  // Local to the first world while the new controls are being playtested.
+  jungleControls = false;
+  // The animation box includes swinging arms. Only shoes support the player.
+  get footInset() {
+    return this.jungleControls ? (this.width - (this.isPoweredUp ? 26 : 22))/2 : 0;
+  }
+  slope = 0;
+  inPool = false;
+  get ploughing() {
+    return this.jungleControls && this.isSliding && !this.inPool && this.onGround && Math.abs(this.velX) >= 2.4;
+  }
+  groundDistance = 0;
   coyoteTimer = 0;
   jumpBufferTimer = 0;
   // One-way platform drop-through (Down + Jump). While dropThroughTimer > 0
@@ -42,7 +54,7 @@ export class Player extends Entity {
   isPoweredUp = false;
   // Gewählte Spielfigur: 'fiona' (Standard) oder 'lea'. Bestimmt das Sprite-Set
   // unabhängig von der Power-Größe (isPoweredUp). Wird aus dem Speicher gesetzt.
-  character: 'fiona' | 'lea' | 'stephan' = 'fiona';
+  character: 'fiona' | 'lea' | 'stephan' | 'vio' = 'fiona';
   // Boutique (E3): angelegte Brille (Slot 'brille') oder null — als Gesichts-
   // Overlay auch im Spiel getragen.
   cosmeticGlasses: string | null = null;
@@ -60,6 +72,9 @@ export class Player extends Entity {
   // im echten Spiel überschreibt die Engine dies mit dem Freischalt-Status.
   doubleJumpUnlocked = true;
   normalHeight = 68;
+  poweredHeight = 80;
+  normalWidth = 44;
+  poweredWidth = 52;
   duckHeight = 48;
   // Duck-pose height while powered up — bigger than the small duck so a
   // powered Lea visibly stays "the big version" even when crouched, but
@@ -233,10 +248,38 @@ export class Player extends Entity {
     this.lives = lives;
   }
 
+  useJungleSize() {
+    this.normalWidth=52;
+    this.poweredWidth=61;
+    this.normalHeight=80;
+    this.poweredHeight=94;
+    this.duckHeight=60;
+    this.poweredDuckHeight=63; // Fit the two-tile crawl spaces in either form.
+    this.width=this.normalWidth;
+    this.height=this.normalHeight;
+  }
+
+  // Tile clearance for changing the physical size at a pickup.
+  fitsGrowth?: (x:number,y:number,width:number,height:number)=>boolean;
+
   powerUp() {
     if (this.isPoweredUp) return;
     this.isPoweredUp = true;
-    this.growTimer = 30;
+    this.growTimer = 16;
+    if (this.jungleControls && this.fitsGrowth) {
+      // The powered footprint grows by two pixels on either side. Move
+      // away from a touching wall, or stay tucked under a low ceiling.
+      const left = this.x + this.width/2 - 13;
+      const feet = this.y + this.height;
+      const heights = this.isDucking ? [this.poweredDuckHeight] : [this.poweredHeight,this.poweredDuckHeight];
+      for (const h of heights) {
+        const shift = [0,-1,1,-2,2].find(dx => this.fitsGrowth!(left+dx,feet-h,26,h));
+        if (shift===undefined) continue;
+        this.x+=shift;
+        this.isDucking=h===this.poweredDuckHeight;
+        break;
+      }
+    }
     if (this.isDucking) {
       // Stay ducked but grow into the powered-duck silhouette so we don't
       // force-unduck the player into a ceiling.
@@ -244,10 +287,12 @@ export class Player extends Entity {
       this.y -= newH - this.height;
       this.height = newH;
     } else {
-      this.y -= 24;
-      this.height = 80;
+      // Keep the soles on the ground through the growth animation.
+      this.y -= this.poweredHeight - this.height;
+      this.height = this.poweredHeight;
     }
-    this.width = 52;
+    if (this.jungleControls) this.x += (this.width-this.poweredWidth)/2;
+    this.width = this.poweredWidth;
     this.invincibleTimer = 60;
   }
 
@@ -261,7 +306,8 @@ export class Player extends Entity {
     } else {
       this.height = this.normalHeight;
     }
-    this.width = 44;
+    if (this.jungleControls) this.x += (this.width-this.normalWidth)/2;
+    this.width = this.normalWidth;
     this.y += oldHeight - this.height;
     this.invincibleTimer = 120;
   }
@@ -270,6 +316,7 @@ export class Player extends Entity {
     super.update(dt);
     if (this.invincibleTimer > 0) this.invincibleTimer--;
     if (this.landingFrame > 0) this.landingFrame--;
+    if (this.growTimer > 0) this.growTimer--;
     if (this.starTimer > 0) this.starTimer--;
     if (this.superMoveTimer > 0) this.superMoveTimer--;
     if (this.poundLockTimer > 0) this.poundLockTimer--;
@@ -349,7 +396,8 @@ export class Player extends Entity {
   performUnduck() {
     if (!this.isDucking) return;
     this.isDucking = false;
-    const newH = this.isPoweredUp ? 80 : this.normalHeight;
+    this.unduckBufferTimer = 0;
+    const newH = this.isPoweredUp ? this.poweredHeight : this.normalHeight;
     this.y -= newH - this.height;
     this.height = newH;
     this.wantsUnduck = false;
@@ -436,7 +484,7 @@ export class Player extends Entity {
       this.swingVY = ny - this.y;
       this.x = nx; this.y = ny;
       this.velX = 0; this.velY = 0;
-      this.onGround = false; this.isJumping = true; this.isDucking = false;
+      this.onGround = false; this.isJumping = true; this.wantsUnduck = this.isDucking; this.isSliding = false;
       return;
     } else if (this.nearSwingRing && input.jump) {
       // Greifen: Ring in der Luft berührt und Sprung/Hoch gedrückt.
@@ -499,7 +547,7 @@ export class Player extends Entity {
       this.vineVY = ny - this.y;
       this.x = nx; this.y = ny;
       this.velX = 0; this.velY = 0;
-      this.onGround = false; this.isJumping = true; this.isDucking = false;
+      this.onGround = false; this.isJumping = true; this.wantsUnduck = this.isDucking; this.isSliding = false;
       this.isClimbing = false;
       return;
     } else if (this.nearVine && this.vineGrabCooldown === 0) {
@@ -537,7 +585,7 @@ export class Player extends Entity {
         this.velY = input.jump ? -CLIMB_SPEED : (input.down ? CLIMB_SPEED : 0);
         this.isJumping = false;
         this.onGround = false;
-        this.isDucking = false;
+        this.wantsUnduck = this.isDucking;
         this.isSliding = false;
         this.isSkidding = false;
         return;
@@ -593,8 +641,8 @@ export class Player extends Entity {
     const reducedAir = this.speedAtJump > PLAYER_SPEED;
     const baseAir = reducedAir ? AIR_ACCELERATION_LOCKED : AIR_ACCELERATION;
     const accel = this.onGround
-      ? (input.run ? RUN_ACCELERATION : ACCELERATION)
-      : baseAir;
+      ? (input.run ? RUN_ACCELERATION : ACCELERATION * (this.jungleControls && !this.onIce ? 1.24 : 1))
+      : baseAir * (this.jungleControls && !reducedAir ? 1.12 : 1);
     this.isRunning = input.run;
 
     // Decrement the wall-jump air-control lockout. While > 0, all left/right
@@ -635,7 +683,7 @@ export class Player extends Entity {
       if (this.wallSlideLatch === 0) this.wallSlideLatchDir = 0;
     }
 
-    if (input.down && (this.onGround || this.isDucking)) {
+    if (input.down && !this.inPool && (this.onGround || this.isDucking)) {
       // Holding Down resets any pending unduck-buffer so a rapid double-tap
       // never sneaks through a half-frame stand-up.
       this.unduckBufferTimer = 0;
@@ -649,7 +697,8 @@ export class Player extends Entity {
         this.height = targetH;
         // SLIDE entry: if we were running fast when ducking started, switch
         // into the momentum-preserving slide instead of the slow crawl.
-        if (Math.abs(this.velX) > PLAYER_SPEED) {
+        if (Math.abs(this.velX) > PLAYER_SPEED ||
+            (this.jungleControls && this.slope*this.velX > .12 && Math.abs(this.velX)>1.6)) {
           this.isSliding = true;
           this.slideStartedThisFrame = true;
         }
@@ -665,7 +714,12 @@ export class Player extends Entity {
       if (this.isSliding) {
         // Weak friction; no input-driven accel — just preserve momentum.
         // Gated on onGround above so we never apply slide-friction in air.
-        this.velX *= SLIDE_FRICTION;
+        const downhill = this.slope * Math.sign(this.velX);
+        if (this.jungleControls && downhill > .015) {
+          this.velX = Math.sign(this.velX) * Math.min(9.4, Math.abs(this.velX)+downhill*.94);
+        } else {
+          this.velX *= this.jungleControls && downhill < -.02 ? .88 : SLIDE_FRICTION;
+        }
         // Facing follows current motion so the slide pose looks right.
         if (this.velX > 0) this.direction = Direction.RIGHT;
         else if (this.velX < 0) this.direction = Direction.LEFT;
@@ -776,7 +830,7 @@ export class Player extends Entity {
         // stehenbleibt statt 2-3 Nachlaufschritte zu machen. Deutlich stärker als
         // die normale Lauf-Reibung; in der Luft und auf Eis bleibt der weiche
         // Auslauf (Eis = rutschig, Luft = Sprung-Momentum).
-        const STOP_FRICTION = 0.67;
+        const STOP_FRICTION = this.jungleControls ? 0.58 : 0.67;
         const baseFric = this.onGround ? (this.onIce ? ICE_FRICTION : STOP_FRICTION) : AIR_FRICTION;
         this.velX *= baseFric;
         const stopCut = this.onGround && !this.onIce ? 0.45 : 0.05;
@@ -814,7 +868,7 @@ export class Player extends Entity {
     }
 
     if (this.onGround) {
-      this.coyoteTimer = COYOTE_TIME;
+      this.coyoteTimer = COYOTE_TIME + (this.jungleControls ? 2 : 0);
       this.isJumping = false;
       this.canDoubleJump = true;
       this.hasDoubleJumped = false;
@@ -847,7 +901,7 @@ export class Player extends Entity {
     }
 
     if (input.jumpPressed) {
-      this.jumpBufferTimer = JUMP_BUFFER_TIME;
+      this.jumpBufferTimer = JUMP_BUFFER_TIME + (this.jungleControls ? 3 : 0);
     } else if (this.jumpBufferTimer > 0) {
       this.jumpBufferTimer--;
     }

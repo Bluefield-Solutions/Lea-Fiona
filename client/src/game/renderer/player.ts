@@ -1,3 +1,4 @@
+import { jungleHero } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 
 // Maps the current player state to one of the 12 artwork frames.
@@ -98,6 +99,8 @@ function drawPlayer(
   // die Lea/Fiona-Prozedur-Grafik, wird aber selbst von den erzwungenen
   // Theme-Figuren (Plüsch-Tier, Welt-19-Stephan) übersteuert.
   useStephanSprite = false,
+  useVioSprite = false,
+  cape = false, gliding = false,
 ) {
   const ctx = this.ctx;
 
@@ -193,24 +196,16 @@ function drawPlayer(
     ctx.globalAlpha = 0.5;
   }
 
+  const jungleRow = useVioSprite ? 3 : useStephanSprite ? 2 : useLeaSprite ? 0 : 1;
   if (isDead) {
-    if (this.currentTheme === 'plush') {
-      drawPlushDead(ctx, x, y, width, height, this.time);
-    } else if (useStephanSprite && this.currentTheme !== 'vacation') {
-      // Stephan-Tod (global gewählt): der echte Sprite kippt an der Fußlinie
-      // nach hinten (kurze, klare Todes-Pose). Fällt auf die Prozedur-Grafik
-      // zurück, falls die Frames noch nicht geladen sind.
+    if (this.currentTheme !== 'plush' || !hasFire) {
       ctx.save();
-      ctx.translate(x + width / 2, y + height);
-      ctx.rotate(-0.6);
-      ctx.translate(-width / 2, -height);
-      const ok = drawStephanCharacter(ctx, width, height, this.stephanFrames, {
-        frame, isJumping: false, isRunning: false, velY: 0, velX: 0, isDucking: true, time: this.time,
-      });
+      ctx.translate(x,y);
+      const drawn = jungleHero(this,jungleRow,width,height,frame,0,0,false,false,false,0,false,false,0,isPoweredUp,true);
       ctx.restore();
-      if (!ok) this.drawDeadPlayer(ctx, x, y, width, height, useLeaSprite);
+      if (!drawn) this.drawDeadPlayer(ctx,x,y,width,height,useLeaSprite);
     } else {
-      this.drawDeadPlayer(ctx, x, y, width, height, useLeaSprite);
+      drawPlushDead(ctx,x,y,width,height,this.time);
     }
     ctx.restore();
     return;
@@ -223,7 +218,13 @@ function drawPlayer(
   if (direction < 0) ctx.scale(-1, 1);
   ctx.translate(-width / 2, -height / 2);
 
-  if (this.currentTheme === 'plush') {
+  if (cape) drawButterflyMantle(ctx,width,height,this.time,gliding,velX);
+  if (hasFire && this.currentTheme!=='plush') drawFireSpark(ctx,width,height,this.time);
+  if (jungleHero(this,jungleRow,width,height,frame,velX,velY,isJumping,isDucking || isSliding,
+    isSkidding,landingFrame,isGroundPounding,isWallSliding,
+    superMoveTimer > 0 ? 1-superMoveTimer/Math.max(1,superMoveTotal) : 0,isPoweredUp,false,isSliding,starTimer,hasFire)) {
+    // Foot-anchored jungle poses already drawn. Keep shared equipment and effects.
+  } else if (this.currentTheme === 'plush') {
     // Plüsch-Traumland: Fiona ist ein Kuscheltier und wechselt die Form je nach
     // Power-Zustand — klein=Äffchen, groß=Panda, Feuerblume=Elefant.
     const form: PlushForm = hasFire ? 'elephant' : (isPoweredUp ? 'panda' : 'monkey');
@@ -234,12 +235,10 @@ function drawPlayer(
       pandaFrames: this.pandaFrames,
       elefantFrames: this.elefantFrames,
     });
-  } else if ((this.currentTheme === 'vacation' || useStephanSprite) && drawStephanCharacter(ctx, width, height, this.stephanFrames, {
+  } else if (useStephanSprite && drawStephanCharacter(ctx, width, height, this.stephanFrames, {
     frame, isJumping, isRunning, velY, velX, isDucking, time: this.time, landingFrame,
   })) {
-    // Welt 19 „Urlaub": man spielt immer Stephan. Zusätzlich global, wenn Stephan
-    // als Figur gewählt ist (echter Sprite, überschreibt die Lea/Fiona-Prozedur-
-    // Grafik — wie das erzwungene Kuscheltier in der Plüschwelt).
+    // Fallback while the selected character sheet loads.
   } else {
     this.drawPlayerSprite(
       ctx, 0, 0, width, height, frame, isJumping, isRunning, velY, isDucking, velX,
@@ -265,6 +264,43 @@ function drawPlayer(
   }
   // Suppress unused-var noise (starTotal reserved for future fade ramping).
   void starTotal;
+}
+
+// Draw behind the hero in the same mirrored coordinate system as the pose.
+function drawButterflyMantle(c:CanvasRenderingContext2D,w:number,h:number,t:number,gliding:boolean,vx:number){
+  c.save();
+  c.shadowBlur=0;
+  c.translate(w*.44,h*.46);
+  const k=h/94;
+  c.scale(k,k);
+  c.rotate((gliding ? .47 : -.52+Math.min(.5,Math.abs(vx)*.09))+.08*Math.sin(t*.2));
+  c.scale(gliding ? 1.25+.1*Math.sin(t*.34) : .93,1);
+  const silk=c.createLinearGradient(-40,0,-6,16);
+  silk.addColorStop(0,'#83fff4');silk.addColorStop(.32,'#0ebeca');
+  silk.addColorStop(.72,'#8350d6');silk.addColorStop(1,'#381970');
+  c.beginPath();c.moveTo(2,0);
+  c.bezierCurveTo(-11,-9,-56,-35,-42,-5);
+  c.quadraticCurveTo(-38,6,-29,7);
+  c.bezierCurveTo(-46,23,-22,35,2,0);
+  c.fillStyle=silk;c.fill();c.strokeStyle='#352762';c.lineWidth=1.6;c.stroke();
+  c.beginPath();c.moveTo(-2,1);c.quadraticCurveTo(-17,5,-29,7);
+  c.moveTo(-5,1);c.lineTo(-34,-8);c.strokeStyle='#f9edf7aa';c.lineWidth=1;c.stroke();
+  c.fillStyle='#ffef94';
+  for(const [x,y,r] of [[-37,-8,3],[-34,-1,1.8],[-29,15,2.4]]){
+    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+}
+
+function drawFireSpark(c:CanvasRenderingContext2D,w:number,h:number,t:number){
+  c.save();
+  c.translate(w*.97,h*.50+Math.sin(t*.13)*2);
+  c.shadowColor='#ff7827';c.shadowBlur=7;
+  c.beginPath();c.moveTo(0,-10);
+  c.bezierCurveTo(0,-4,-12,1,-4,7);c.bezierCurveTo(3,12,11,3,0,-10);
+  c.fillStyle='#ff5117';c.fill();c.strokeStyle='#ffde69';c.lineWidth=1;c.stroke();
+  c.beginPath();c.ellipse(0,3,3,4,0,0,Math.PI*2);c.fillStyle='#fff694';c.fill();
+  c.restore();
 }
 
 function drawPoundTrail(ctx: CanvasRenderingContext2D, cx: number, topY: number, w: number, time: number) {
@@ -1128,7 +1164,7 @@ function drawPlushCharacter(ctx: CanvasRenderingContext2D, W: number, H: number,
   // Elefant: echte Schritt-Posen liegen auf f3–f5 (f0–f2 sind ~Idle). Eigene
   // Lauf-Sequenz [3,4,5,4] — f3 hebt das hintere, f4 das vordere Bein → die
   // Beine wechseln sichtbar vorne/hinten, es sieht nach echtem Rennen aus.
-  if (form === 'elephant' && o.elefantFrames && blitPlushSprite(ctx, W, H, o.elefantFrames, 80, o, [3, 4, 5, 4])) return;
+  if (form === 'elephant' && o.elefantFrames && blitPlushSprite(ctx, W, H, o.elefantFrames, o.isDucking ? 99 : 111, o, [3, 4, 5, 4])) return;
   const P = PLUSH_PAL[form];
   const t = o.time;
   const cx = W / 2;

@@ -1,3 +1,4 @@
+import { arena } from '../levels/alien';
 // Per-entity physics + AI step. Pulled out of engine.updatePlaying() so
 // the long per-type switch lives in its own file. Also runs the post-
 // update bookkeeping (particle tick, shockwave aging, off-screen
@@ -70,7 +71,7 @@ export function stepEntities(engine: GameEngine): void {
         // In der Arena halten (nicht aus der Kampfzone wandern). Linke Grenze
         // theme-abhängig: Welt 16 (Drache) hat ihre eigene, engere Arena.
         const isDragon = engine.level.theme === 'dragon';
-        const leftBound = (isDragon ? 140 : 273) * TILE_SIZE;
+        const leftBound = (engine.level.theme==='alien' ? arena : isDragon ? 140 : 273) * TILE_SIZE;
         if (entity.x < leftBound && entity.direction === Direction.LEFT) {
           entity.reverseDirection();
         }
@@ -102,7 +103,7 @@ export function stepEntities(engine: GameEngine): void {
           const dir = (player.x + player.width / 2) < cx ? Direction.LEFT : Direction.RIGHT;
           const by = entity.y + entity.height * 0.4;
           const bx = cx - 9;
-          if (isDragon) {
+          if (isDragon || engine.level.theme==='alien') {
             // User-Wunsch: KEINE Feuerbälle mehr. Der Drache brüllt nur noch
             // bedrohlich (Fauch) — die eigentliche Gefahr ist sein Sprung-Stampfer.
             audio.playSfx('kick', engine.panForWorldX(cx));
@@ -144,6 +145,7 @@ export function stepEntities(engine: GameEngine): void {
         if (a._flutterCd <= 0) { audio.playSfx('dinoFlutter', dinoPan(entity)); a._flutterCd = 46; }
       }
     } else if (entity instanceof PowerUp) {
+      if (entity.anchored) continue;
       entity.update(1);
       if (!entity.emerging) {
         const result = physics.moveEntity(entity);

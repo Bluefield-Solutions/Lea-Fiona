@@ -102,6 +102,7 @@ function isStationaryPowerUp(kind: PowerUpKind): boolean {
 
 
 export class PowerUp extends Entity {
+  anchored = false;
   collected = false;
   emergeTimer = 0;
   emerging = true;

@@ -113,7 +113,7 @@ export function createDragonLevel(): LevelData {
   entities.push({ type: EntityType.BOSS, x: 150 * TILE_SIZE, y: (ground - 3) * TILE_SIZE });
 
   // Boss-Tor: Barriere-Säule vor der Flagge; fällt, wenn der Boss besiegt ist.
-  const gateCol = 160, gateTop = ground - 5, gateBot = ground - 1;
+  const gateCol = 160, gateTop = 0, gateBot = ground - 1;
   for (let r = gateTop; r <= gateBot; r++) set(gateCol, r, TileType.GROUND);
 
   return {

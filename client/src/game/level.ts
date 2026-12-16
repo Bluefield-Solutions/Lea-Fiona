@@ -1,3 +1,4 @@
+import { createAlienLevel } from './levels/alien';
 import { TileType, EntityType, ThemeName, TILE_SIZE } from './constants';
 import type { HillSpec } from './terrain';
 
@@ -30,6 +31,8 @@ import type { HillSpec } from './terrain';
 
   export interface EntitySpawn {
     type: EntityType;
+    /** Optional patrol bounds in world pixels for walking enemies. */
+    patrol?: [number, number];
     x: number;
     y: number;
     /** Nur DOOR: Höhe in Tiles. Nur DOOR/P_SWITCH: `group` verknüpft Schalter↔Tür. */
@@ -178,6 +181,7 @@ import type { HillSpec } from './terrain';
     { id: 17, name: 'Drachenhöhle', subtitle: 'Der grüne Drache', theme: 'dragon', create: createDragonLevel },
     { id: 18, name: 'Stadt', subtitle: 'Über den Dächern', theme: 'city', create: createCityLevel },
     { id: 19, name: 'Stephans Urlaub', subtitle: 'Endlich Ferien!', theme: 'vacation', create: createVacationLevel },
+    { id: 20, name: 'Leas Alien-Raumschiff', subtitle: 'Alarm auf der Tastatur', theme: 'alien', create: createAlienLevel },
   ];
 
   export function isSolidTile(type: TileType): boolean {

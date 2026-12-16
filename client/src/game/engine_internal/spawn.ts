@@ -24,7 +24,7 @@ export function spawnLevelEntities(engine: GameEngine): void {
     if (REMOVED_ENEMY_TYPES.has(spawn.type)) continue;
     switch (spawn.type) {
       case EntityType.GOOMBA:
-        engine.entities.push(new Goomba(spawn.x, spawn.y));
+        engine.entities.push(new Goomba(spawn.x, spawn.y, spawn.patrol));
         break;
       case EntityType.DEER:
         engine.entities.push(new Deer(spawn.x, spawn.y));
@@ -65,6 +65,13 @@ export function spawnLevelEntities(engine: GameEngine): void {
       case EntityType.BABY_DRAGON:
         engine.entities.push(new BabyDragon(spawn.x, spawn.y));
         break;
+      case EntityType.STAR: {
+        const star=new PowerUp(spawn.x,spawn.y,'star');
+        star.emerging=false;
+        star.anchored=true;
+        engine.entities.push(star);
+        break;
+      }
       case EntityType.WINGS: {
         // Direkt platzierte, ruhende Flügel-Fähigkeit (Paket 2). Emergiert
         // nicht aus einem Block, sondern schwebt an Ort und Stelle als
@@ -81,7 +88,11 @@ export function spawnLevelEntities(engine: GameEngine): void {
         break;
       case EntityType.BOSS: {
         const boss = new Boss(spawn.x, spawn.y);
-        if (theme === 'dragon') {
+        if (theme === 'alien') {
+          // Only the clay body counts. Keep the centre of the patrol unchanged.
+          boss.x+=9; boss.width=64; boss.height=112;
+          boss.y=spawn.y+3*TILE_SIZE-boss.height;
+        } else if (theme === 'dragon') {
           // Der Drachen-Boss wird als großes Sprite gezeichnet. Damit der
           // Kopfsprung auf den SICHTBAREN Kopf zählt (und nicht nur auf die
           // kleine Standard-Box an den Füßen), bekommt er eine hohe Trefferbox,
@@ -121,9 +132,12 @@ export function spawnLevelEntities(engine: GameEngine): void {
         engine.entities.push(k);
         break;
       }
-      case EntityType.SNAKE:
-        engine.entities.push(new Snake(spawn.x, spawn.y));
+      case EntityType.SNAKE: {
+        const snake=new Snake(spawn.x, spawn.y);
+        snake.blueTongue=theme==='australia' && spawn.x>=70*TILE_SIZE;
+        engine.entities.push(snake);
         break;
+      }
       case EntityType.COIN:
         engine.entities.push(new Coin(spawn.x, spawn.y));
         break;

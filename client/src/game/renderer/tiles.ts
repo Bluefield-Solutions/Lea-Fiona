@@ -1,3 +1,6 @@
+import { ledge } from './worldArt';
+import { jungleTimber } from './jungleRocks';
+import { Art, jungleGround, jungleObject } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 import { TILE_SIZE, TileType } from '../constants.ts';
 import { USE_VACATION_PHOTO } from './backgrounds.ts';
@@ -15,6 +18,7 @@ const TOP_RIM: Record<string, string> = {
   ice: 'rgba(222,240,255,0.48)',
   castle: 'rgba(222,212,242,0.36)',
   underwater: 'rgba(180,240,255,0.40)',
+  alien: 'rgba(110,235,255,.5)',
   space: 'rgba(210,210,255,0.34)',
   school: 'rgba(255,245,225,0.34)',
   gym: 'rgba(255,238,200,0.42)',
@@ -486,6 +490,16 @@ function applyCityRoofVariation(ctx: CanvasRenderingContext2D, x: number, y: num
 }
 
 function drawTile(this: Renderer, tileType: TileType, screenX: number, screenY: number, col = -1, row = -1) {
+  if (this.currentTheme === 'jungle' && jungleGround?.naturalWidth && col >= 0 &&
+      (tileType === TileType.MOSS_GROUND || tileType === TileType.GROUND)) {
+    const unit = jungleGround.naturalWidth/13;
+    const offset = tileType === TileType.MOSS_GROUND ? 0 : row > this.currentGroundRow + 2 ? 3 : 1+row%2;
+    this.ctx.save();
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.drawImage(jungleGround, (col%13)*unit, offset*unit, unit, unit, screenX, screenY, TILE_SIZE, TILE_SIZE);
+    this.ctx.restore();
+    return;
+  }
   // Schul-Deko: positions-abhängige Variante (Pult/Bücher/Pflanze/Eimer),
   // daher nicht über den per-TileType-Cache, sondern direkt gezeichnet.
   if (tileType === TileType.DECORATION_PROP && this.currentTheme === 'school' && col >= 0) {
@@ -1641,8 +1655,10 @@ function drawNoteBlock(this: Renderer, ctx: CanvasRenderingContext2D) {
 function drawMovingPlatform(this: Renderer, x: number, y: number, w: number, h: number) {
   const ctx = this.ctx;
   const theme = this.currentTheme;
+  if (theme === 'jungle' && jungleTimber(ctx,x,y,w,h)) return;
   // Welt 19: natürliches Holzfloß (passt zur illustrierten Foto-Kulisse).
   if (theme === 'vacation') { drawWoodenRaft(ctx, x, y, w, h, this.time); return; }
+  if (ledge(ctx,theme,x,y,w,h,0)) return;
   const PAL: Record<string, { top: string; body: string; edge: string }> = {
     jungle: { top: '#b07c44', body: '#7d4f29', edge: '#52331b' },
     beach: { top: '#cb9d64', body: '#9a6f3e', edge: '#6c4c2a' },
@@ -1784,6 +1800,7 @@ function drawSpring(this: Renderer, x: number, y: number, w: number, h: number, 
 
 // Holzkiste: Korpus mit Rahmen, Diagonalstreben und Nieten — schiebbar/zerstörbar.
 function drawCrate(this: Renderer, x: number, y: number, w: number, h: number) {
+  if (jungleObject(this,Art.Crate,x,y,w,h)) return;
   const ctx = this.ctx;
   ctx.save();
   // Schatten
@@ -1877,31 +1894,28 @@ function drawFireBarrier(this: Renderer, x: number, y: number, w: number, h: num
   const ctx = this.ctx;
   ctx.save();
   const s = Math.sin(time * 0.05 + sway) * 1.2;
-  // Körper: dunkles, trockenes Ranken-Geflecht (leicht rötlich → „entflammbar").
-  const body = ctx.createLinearGradient(x, 0, x + w, 0);
-  body.addColorStop(0, '#4a3a1e');
-  body.addColorStop(0.5, '#6b5326');
-  body.addColorStop(1, '#4a3a1e');
-  ctx.fillStyle = body;
-  ctx.fillRect(x + 2, y, w - 4, h);
-  // Vertikale Ranken-Stränge.
-  ctx.strokeStyle = '#3a6b2a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  for (let i = 0; i < 3; i++) {
-    const bx = x + 6 + i * ((w - 12) / 2);
-    ctx.beginPath();
-    ctx.moveTo(bx, y + 2);
-    for (let yy = y + 2; yy <= y + h - 2; yy += 10) {
-      ctx.lineTo(bx + Math.sin(yy * 0.25 + i + sway) * 2.5 + s, yy);
+  // Twisted roots with open space between them and an uneven leafy edge.
+  ctx.translate(x+w/2,y);
+  ctx.lineCap='round';
+  for(let i=-1;i<=1;i++){
+    const dx=i*w*.28;
+    ctx.beginPath();ctx.moveTo(dx,h);
+    ctx.bezierCurveTo(dx+14+s,h*.65,dx-16+s,h*.44,dx,1);
+    for(const [color,size] of [['#422326',9],['#905128',6],['#ce8543',2]] as const){
+      ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke();
     }
-    ctx.stroke();
   }
-  // Quer-Geflecht + Dornen.
-  ctx.strokeStyle = '#2c5220'; ctx.lineWidth = 2;
-  for (let yy = y + 8; yy < y + h - 4; yy += 14) {
-    ctx.beginPath(); ctx.moveTo(x + 3, yy); ctx.lineTo(x + w - 3, yy + 3); ctx.stroke();
-    ctx.fillStyle = '#8fae63';
-    ctx.beginPath(); ctx.moveTo(x + w - 4, yy); ctx.lineTo(x + w - 1, yy + 1.5); ctx.lineTo(x + w - 4, yy + 3); ctx.fill();
+  for(let i=0;i<Math.floor(h/5);i++){
+    const side=i%2?1:-1, ly=5+i*4.8;
+    ctx.save();ctx.translate(side*(5+4*Math.sin(i*2))+s,ly);
+    ctx.rotate(.55*side+Math.sin(i)*.45);
+    const leaf=ctx.createLinearGradient(0,-5,0,6);
+    leaf.addColorStop(0,'#c8dc48');leaf.addColorStop(.42,'#68a136');leaf.addColorStop(1,'#0e502d');
+    ctx.fillStyle=leaf;ctx.beginPath();ctx.moveTo(0,0);
+    ctx.quadraticCurveTo(side*6,-10,side*13,1);ctx.quadraticCurveTo(side*6,10,0,0);ctx.fill();
+    ctx.restore();
   }
+  ctx.translate(-x-w/2,-y);
   // Glut-Telegraf: warme, pulsierende Funken am Fuß („hier hilft Feuer").
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.12 + sway);
   for (let i = 0; i < 4; i++) {

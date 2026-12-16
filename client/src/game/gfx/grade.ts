@@ -19,6 +19,7 @@ export const WORLD_GRADE: Record<ThemeName, Grade> = {
   ice:        { r: 214, g: 236, b: 250, a: 0.15, ov: { r: 96, g: 150, b: 196, a: 0.16 } },  // kühl-cyan
   castle:     { r: 222, g: 218, b: 242, a: 0.15, ov: { r: 88, g: 76, b: 120, a: 0.16 } },   // düster-violett
   underwater: { r: 200, g: 232, b: 238, a: 0.17, ov: { r: 30, g: 116, b: 140, a: 0.18 } },  // tief blau-grün
+  alien: { r:178,g:211,b:255,a:.05,ov:{r:75,g:39,b:160,a:.08} },
   space:      { r: 206, g: 202, b: 234, a: 0.17, ov: { r: 66, g: 54, b: 128, a: 0.17 } },   // kosmisch-violett
   school:     { r: 253, g: 242, b: 224, a: 0.08, ov: { r: 120, g: 104, b: 78, a: 0.11 } },  // neutral-warm
   gym:        { r: 255, g: 246, b: 224, a: 0.09, ov: { r: 150, g: 118, b: 70, a: 0.12 } },   // helle Halle, warmes Tageslicht

@@ -1,3 +1,5 @@
+import { worldEnemy, worldCoin } from './worldArt';
+import { Art, junglePrize } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 
 function drawFireball(this: Renderer, x: number, y: number, w: number, h: number, variant: 'fire' | 'ice' | 'plasma', t: number) {
@@ -60,6 +62,7 @@ function drawGhost(this: Renderer, x: number, y: number, w: number, h: number, d
 }
 
 function drawFish(this: Renderer, x: number, y: number, w: number, h: number, direction: number, t: number) {
+  if (this.currentTheme==='underwater' && worldEnemy(this,x,y,w,h,direction,t)) return;
   const ctx = this.ctx;
   const flap = Math.sin(t * 0.25) * 2;
   const flip = direction === -1 ? -1 : 1;
@@ -95,6 +98,7 @@ function drawFish(this: Renderer, x: number, y: number, w: number, h: number, di
 }
 
 function drawStar(this: Renderer, x: number, y: number, w: number, h: number, frame: number) {
+  if (junglePrize(this,Art.Star,x,y,w,h,frame)) return;
   const ctx = this.ctx;
   ctx.save();
   const cx = x + w / 2;
@@ -192,6 +196,7 @@ function drawHeart(this: Renderer, x: number, y: number, w: number, h: number, f
 // Eingewickeltes Bonbon — die "Süßigkeit", die Fiona zu Lea macht
 // (ersetzt optisch das frühere Herz; Funktion bleibt das Power-up).
 function drawCandy(this: Renderer, x: number, y: number, w: number, h: number, frame: number, _emerging: boolean) {
+  if (junglePrize(this,Art.Heart,x,y,w,h,frame)) return;
   const ctx = this.ctx;
   ctx.save();
 
@@ -326,6 +331,8 @@ function drawVacationSpecial(ctx: CanvasRenderingContext2D, cx: number, cy: numb
 }
 
 function drawCoin(this: Renderer, x: number, y: number, size: number, frame: number) {
+  if (worldCoin(this,x,y,size,frame)) return;
+  if (junglePrize(this,Art.Coin,x,y,size,size,frame)) return;
   const ctx = this.ctx;
   // Welt 19: Münzen sind Muscheln (drehen sich wie eine Münze).
   if (this.currentTheme === 'vacation') { drawVacationShell(ctx, x, y, size, frame); return; }
@@ -607,6 +614,7 @@ function drawFlag(this: Renderer, x: number, y: number, poleHeight: number, fram
 // stem. Pulses with the renderer time so it reads as "alive" on the block.
 // ===========================================================================
 function drawFireFlower(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Fire,x,y,w,h,t)) return;
   const ctx = this.ctx;
   if (this.currentTheme === 'bluefield') {
     // Prototyp: Laborkolben (Erlenmeyer) mit blau blubbernder Kultur —
@@ -696,6 +704,7 @@ function drawFireFlower(this: Renderer, x: number, y: number, w: number, h: numb
 // with a faint orbital sparkle ring so it reads as "active gadget".
 // ===========================================================================
 function drawCoinMagnet(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Magnet,x,y,w,h,t)) return;
   const ctx = this.ctx;
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -808,6 +817,7 @@ function drawPlayerFireball(this: Renderer, x: number, y: number, w: number, h: 
 // so the icon reads as "magical".
 // ===========================================================================
 function drawCape(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Cape,x,y,w,h,t)) return;
   const ctx = this.ctx;
   if (this.currentTheme === 'bluefield') {
     // Skalierung: aufsteigendes Wachstums-Chart (Balken + Aufwärts-Trend).
@@ -914,6 +924,7 @@ function drawCape(this: Renderer, x: number, y: number, w: number, h: number, t:
 // „Flug"-Symbol lesbar, deutlich anders als der bunte Schmetterlings-Umhang.
 // ===========================================================================
 function drawWings(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Wings,x,y,w,h,t)) return;
   const ctx = this.ctx;
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -980,6 +991,7 @@ function drawWings(this: Renderer, x: number, y: number, w: number, h: number, t
 // rim highlight + tiny bubbles drifting around it.
 // ===========================================================================
 function drawShield(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Shield,x,y,w,h,t)) return;
   const ctx = this.ctx;
   if (this.currentTheme === 'bluefield') {
     // DSGVO-Schild: heraldisches Schild mit Vorhängeschloss (Datenschutz).
@@ -1207,6 +1219,7 @@ function drawCheckpoint(
 // Goldscheibe. Optisch deutlich wertvoller als die normale Coin, damit
 // die Spielerin sofort erkennt: das ist ein Sammlerstück.
 function drawSpecialCoin(this: Renderer, x: number, y: number, w: number, h: number, t: number, slot = 0) {
+  if (junglePrize(this,Art.Gem,x,y,w,h,t)) return;
   const ctx = this.ctx;
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -1346,6 +1359,7 @@ function drawSpecialCoin(this: Renderer, x: number, y: number, w: number, h: num
 }
 
 function drawSuperStar(this: Renderer, x: number, y: number, w: number, h: number, t: number) {
+  if (junglePrize(this,Art.Star,x,y,w,h,t)) return;
   const ctx = this.ctx;
   if (this.currentTheme === 'bluefield') {
     // GO-LIVE: strahlender Deploy-Kern (Play-Symbol) mit pulsierenden

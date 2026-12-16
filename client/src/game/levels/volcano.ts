@@ -20,14 +20,14 @@ const LAVA = TileType.LAVA;
  */
 export function createVulkanLevel(): LevelData {
   const width = 220;
-  const height = 15;
-  const ground = height - 2; // 13
+  const height = 16; // Solid floor below the two stomp pockets.
+  const ground = 13;
 
   const tiles: TileType[][] = [];
   for (let y = 0; y < height; y++) tiles[y] = new Array(width).fill(_);
 
   const { set, fillGround, addBricks, addWoodBridge, addOneWayRow, addStairs } =
-    bindHelpers({ tiles, width, height });
+    bindHelpers({ tiles, width, height, groundRow: ground });
 
   // Vulkan-spezifische lokale Helfer.
   const addLava = (a: number, b: number) => {
@@ -200,6 +200,7 @@ export function createVulkanLevel(): LevelData {
   return {
     name: 'Vulkan Insel',
     theme: 'volcano',
+    groundRow: ground,
     width,
     height,
     tiles,

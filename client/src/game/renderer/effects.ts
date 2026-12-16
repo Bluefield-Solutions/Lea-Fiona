@@ -1157,6 +1157,7 @@ const SCENE_TINTS: Record<string, { c: string; a: number }> = {
   ice:        { c: '#bfe8ff', a: 0.21 },
   castle:     { c: '#5a4a78', a: 0.24 },
   underwater: { c: '#2aa0c8', a: 0.26 },
+  alien: { c:'#5050cd', a:.15 },
   space:      { c: '#6a5ad0', a: 0.24 },
   school:     { c: '#ffce86', a: 0.18 },
   trampoline: { c: '#8a5ad8', a: 0.16 },
@@ -1453,7 +1454,7 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
     dragon: '6,20,10',
     forest: '10,14,24',
     city: '12,16,42',
-    vacation: '60,44,14',
+    vacation: '60,44,14', alien:'5,12,44',
   };
   const vigC = VIG[theme] || '0,0,0';
   const overlay = this.getBgGradCache(`grade-${theme}-${W}x${H}`, (c, w, h) => {
@@ -1892,18 +1893,6 @@ function drawSchoolForeground(this: Renderer, cameraX: number, W: number, H: num
     ctx.moveTo(plx + 16, H - 26); ctx.lineTo(plx + 40, H - 26);
     ctx.lineTo(plx + 36, H); ctx.lineTo(plx + 20, H); ctx.closePath(); ctx.fill();
   }
-  // Pfeiler (alle 720px, versetzt) — vertikale Tiefenanker. Dezent gehalten
-  // (v455): vorher als deutlich sichtbare, halbtransparente Streifen über den
-  // hellen Klassenräumen wahrgenommen; jetzt nur noch ein feiner Tiefen-Hauch.
-  const pfSp = 720;
-  for (let i = Math.floor(px / pfSp) - 1; i <= Math.floor((px + W) / pfSp) + 1; i++) {
-    const pfx = i * pfSp + 360 - px;
-    ctx.fillStyle = 'rgba(38,28,18,0.15)';
-    ctx.fillRect(pfx, 0, 54, H);
-    ctx.fillStyle = 'rgba(74,56,38,0.12)';
-    ctx.fillRect(pfx, 0, 9, H);
-    ctx.fillRect(pfx + 45, 0, 9, H);
-  }
   ctx.restore();
 }
 
@@ -1922,16 +1911,6 @@ function drawTrampolineForeground(this: Renderer, cameraX: number, W: number, H:
     ctx.beginPath(); ctx.ellipse(tx + 50, H - 12, 54, 12, 0, Math.PI, 0); ctx.stroke();
     ctx.strokeStyle = 'rgba(50,56,82,0.4)'; ctx.lineWidth = 1;
     for (let f = -1; f <= 1; f++) { ctx.beginPath(); ctx.moveTo(tx + 50 + f * 30, H - 12); ctx.lineTo(tx + 50 + f * 36, H); ctx.stroke(); }
-  }
-  const pfSp = 760;
-  for (let i = Math.floor(px / pfSp) - 1; i <= Math.floor((px + W) / pfSp) + 1; i++) {
-    const pfx = i * pfSp + 380 - px;
-    ctx.fillStyle = 'rgba(16,18,32,0.42)';
-    ctx.fillRect(pfx, 0, 48, H);
-    ctx.fillStyle = 'rgba(255,60,170,0.12)';
-    ctx.fillRect(pfx, 0, 4, H);
-    ctx.fillStyle = 'rgba(60,220,230,0.1)';
-    ctx.fillRect(pfx + 44, 0, 4, H);
   }
   ctx.restore();
 }

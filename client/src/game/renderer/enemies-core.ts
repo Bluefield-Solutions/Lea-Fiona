@@ -1,3 +1,5 @@
+import { worldEnemy } from './worldArt';
+import { Art, jungleObject } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 
 // Grafik-Feinschliff: weicher, weltgetönter Gegner-Schatten. Zwei überlagerte
@@ -234,13 +236,19 @@ export function drawDinoSprite(
   }
   ctx.translate(cx, y + h);
   if (direction === 1) ctx.scale(-1, 1);
-  if (isDead) { ctx.translate(0, drawH * 0.3); ctx.scale(1, -1); ctx.translate(0, -drawH); }
+  if (isDead) { ctx.translate(0, -drawH); ctx.scale(1, -1); }
   ctx.drawImage(f, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
   return true;
 }
 
 function drawGoomba(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction: number = -1) {
+  if (worldEnemy(this,x,y,w,h,direction,frame,isDead)) return;
+  if (this.currentTheme === 'jungle') {
+    const step = Math.sin(frame*.25);
+    const high = h*(isDead ? .33 : 1+.055*Math.abs(step));
+    if (jungleObject(this,Art.Boar,x-w*.065,y+h-high,w*1.13,high,direction,step*.061)) return;
+  }
   const ctx = this.ctx;
   if (this.currentTheme === 'plush') {
     // Oranger Lauf-Dino (aus User-Bild), jetzt deutlich grösser.
@@ -567,6 +575,11 @@ function getCachedKoopa(this: Renderer, w: number, h: number, isShell: boolean):
 }
 
 function drawKoopa(this: Renderer, x: number, y: number, w: number, h: number, direction: number, frame: number, isShell: boolean) {
+  if (this.currentTheme === 'jungle') {
+    const lift = isShell ? 0 : Math.sin(frame*.18)*1.3;
+    const span = isShell ? w*1.08 : Math.max(w*1.15,h*1.24);
+    if (jungleObject(this,isShell ? Art.Shell : Art.Pangolin,x+(w-span)/2,y-lift,span,h+lift,direction)) return;
+  }
   const ctx = this.ctx;
   if (this.currentTheme === 'plush') {
     // Panzer-Dino: grosser blau-violetter Plüsch-Dino (aus dem User-Bild
@@ -753,6 +766,11 @@ function getCachedBatBody(this: Renderer, w: number, h: number): HTMLCanvasEleme
 }
 
 function drawBat(this: Renderer, x: number, y: number, w: number, h: number, frame: number, direction: number = -1) {
+  if ((this.currentTheme==='cave'||this.currentTheme==='dragon') && worldEnemy(this,x,y,w,h,direction,frame,false,0,'cave')) return;
+  if (this.currentTheme === 'jungle') {
+    const flap = Math.sin(frame*.34);
+    if (jungleObject(this,Art.Bat,x-2,y-flap*2,w+4,h+flap*4,direction,flap*.075)) return;
+  }
   const ctx = this.ctx;
   if (this.currentTheme === 'plush') {
     // Flatter-Dino: kleiner rosa Plüsch-Dino (aus dem Bild) mit weichen,
@@ -921,6 +939,9 @@ function drawDragonBoss(this: Renderer, x: number, y: number, w: number, h: numb
     // Das Sprite füllt (leicht überragend) die HOHE Drachen-Trefferbox: der Kopf
     // sitzt nahe der Box-Oberkante, damit der Kopfsprung sauber zählt.
     // Beim Brüllen ein kurzes „Aufbäumen", sonst leichtes Atem-Wippen.
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
+    ctx.shadowColor='#9efe7488';ctx.shadowBlur=6;
     const SCALE = 1.08;
     const rearUp = roaring ? 0.05 * (0.5 + 0.5 * Math.sin(t * 0.5)) : 0;
     const breathe = isDead ? 0 : Math.sin(t * 0.08) * 0.012;
@@ -929,7 +950,7 @@ function drawDragonBoss(this: Renderer, x: number, y: number, w: number, h: numb
     ctx.translate(cx, cyBase);
     const dir = direction === 1 ? -1 : 1;   // Sprite blickt nach links; spiegeln je Richtung
     ctx.scale(dir, 1);
-    if (isDead) { ctx.scale(1, -1); ctx.globalAlpha = 0.9; }   // besiegt: kippt auf den Rücken
+    if (isDead) { ctx.translate(0,-drawH); ctx.scale(1, -1); ctx.globalAlpha = 0.9; }   // besiegt: kippt auf den Rücken
     // Treffer-Blitz: kurz nach einem Stomp weiß aufleuchten (hitStun-Fenster).
     ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
     ctx.restore();
@@ -1063,7 +1084,7 @@ function blitReh(
   const f = frames[frameIdx] || ref;
   ctx.translate(cx, y + h);
   if (direction === 1) ctx.scale(-1, 1);   // Sprite blickt links → bei Richtung rechts spiegeln
-  if (isDead) { ctx.translate(0, drawH * 0.3); ctx.scale(1, -1); ctx.translate(0, -drawH); }
+  if (isDead) { ctx.translate(0, -drawH); ctx.scale(1, -1); }
   ctx.drawImage(f, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
   return true;
@@ -1273,6 +1294,7 @@ function drawSnakeBoss(
 
 // --- Kanalratte (Stadt) — flinker grauer Boden-Gegner, links blickend. ---
 function drawRat(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction = -1) {
+  if (this.currentTheme==='city' && worldEnemy(this,x,y,w,h,direction,frame,isDead)) return;
   const ctx = this.ctx;
   // P4 · Kontaktschatten (vor der Figur, in Welt-/Fußkoordinaten, nicht gespiegelt).
   softShadowEllipse(ctx, x + w / 2, y + h + 1, w * 0.42, 3, this.getThemeAccent().shadow);

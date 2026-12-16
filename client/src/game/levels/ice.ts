@@ -60,7 +60,7 @@ export function createEisLevel(): LevelData {
   // Umwelt-Interaktion: Sprungfeder + Kiste (Y rastet unten auf die Geländekurve).
   const Spr = (col: number) => entities.push({ type: EntityType.SPRING_STONE, x: col * TILE_SIZE, y: ground * TILE_SIZE });
   const Box = (col: number) => entities.push({ type: EntityType.CRATE, x: col * TILE_SIZE, y: ground * TILE_SIZE });
-  Spr(54); Box(66);   // im gegnerfreien Belohnungs-Abschnitt (Beat 3)
+  Spr(54); Box(61);   // im gegnerfreien Belohnungs-Abschnitt (Beat 3)
   const Ic = (col: number) => entities.push({ type: EntityType.FIREBALL, x: col * TILE_SIZE, y: 2 * TILE_SIZE });
   const Bz = (col: number, row: number) => entities.push({ type: EntityType.BANZAI_BILL, x: col * TILE_SIZE, y: row * TILE_SIZE });
 
@@ -88,7 +88,7 @@ export function createEisLevel(): LevelData {
   addBlock('magnet', 59, ground - 4);
   addCoinRow(56, 4, ground - 4);
   addCoinArc(62, 4, ground - 5, 3);
-  // Vertikalität (Audit C1): vertikaler Aufzug (cols 65–67, siehe
+  // Vertikalität (Audit C1): vertikaler Aufzug (cols 63–65, siehe
   // movingPlatforms) vom Eis-Boden hoch zur Belohnungs-Terrasse. Optionaler
   // Hochweg, nie auf dem Flaggen-Pfad → 19/19 bleibt.
   addOneWayRow(64, 4, ground - 10);        // Belohnungs-Terrasse ganz oben (row 3)
@@ -222,7 +222,7 @@ export function createEisLevel(): LevelData {
     movingPlatforms: [
       { centerCol: 96, centerRow: ground - 2, widthTiles: 3, amplitudeTiles: 3, path: 'horizontal', speed: 0.8 },
       // Vertikaler Aufzug (Audit C1): Boden (row 12) hoch zur Terrasse (row 3).
-      { centerCol: 65, centerRow: ground - 5, widthTiles: 3, amplitudeTiles: 4, path: 'vertical', speed: 0.7 },
+      { centerCol: 63, centerRow: ground - 5, widthTiles: 3, amplitudeTiles: 4, path: 'vertical', speed: 0.7 },
     ],
     playerStart: { x: 3 * TILE_SIZE, y: (ground - 2) * TILE_SIZE },
     flagPosition: { x: 212 * TILE_SIZE, y: (ground - 10) * TILE_SIZE },

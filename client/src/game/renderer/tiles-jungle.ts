@@ -1,3 +1,4 @@
+import { Art, jungleObject, paintBamboo, jungleBush } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 import { TILE_SIZE } from '../constants.ts';
 import { getGlowDisc, stampGlow } from '../gfx/glow.ts';
@@ -236,6 +237,7 @@ function drawPlatformTile(this: Renderer, ctx: CanvasRenderingContext2D) {
 }
 
 function drawQuestionBlock(this: Renderer, ctx: CanvasRenderingContext2D, used: boolean) {
+  if (!used && jungleObject(this,Art.Block,0,0,TILE_SIZE,TILE_SIZE,-1,0,ctx)) return;
   const S = TILE_SIZE;
   // Drachenhöhle: statt des Fragezeichen-Blocks ein Fossil-Stein (Bernstein-
   // Ammonit im Fels), der genauso Superkraft/Bonbon freigibt.
@@ -507,6 +509,7 @@ function drawSchoolPipeTile(this: Renderer, ctx: CanvasRenderingContext2D, part:
 }
 
 function drawPipeTile(this: Renderer, ctx: CanvasRenderingContext2D, part: string) {
+  if (this.currentTheme === 'jungle') return paintBamboo(ctx,part);
   const S = TILE_SIZE;
   const isTop = part.includes('top');
   const isLeft = part.includes('left');
@@ -939,6 +942,7 @@ function drawVine(this: Renderer, ctx: CanvasRenderingContext2D) {
 }
 
 function drawFlower(this: Renderer, ctx: CanvasRenderingContext2D) {
+  if (this.currentTheme === 'jungle' && jungleBush(ctx)) return;
   const S = TILE_SIZE;
   const stemBaseX = S / 2;
   const flowerCX = S / 2 + 1;

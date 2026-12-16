@@ -110,7 +110,7 @@ export function runFlagCollision(engine: GameEngine): boolean {
     );
     if (bossAlive) {
       if (engine.renderer.time % 48 === 0) {
-        engine.acquireFloatingText(flagX - 24, flagY + 24, 'Erst das Legacy-System besiegen!');
+        engine.acquireFloatingText(flagX - 24, flagY + 24, level.theme==='alien' ? 'Erst das Alien besiegen!' : level.theme==='dragon' ? 'Erst den Drachen besiegen!' : 'Erst das Legacy-System besiegen!');
       }
       return false;
     }
@@ -129,7 +129,7 @@ export function runFlagCollision(engine: GameEngine): boolean {
       engine.emitEvent('unlock');
     }
     engine.grantAchievementById('first_steps');
-    // Per-theme clear stickers: each of the 19 worlds has its own badge so
+    // Per-theme clear stickers: each of the 20 worlds has its own badge so
     // kids can chase a complete album by finishing every theme at least
     // once. Mapping is keyed off the level's theme name (see level.ts).
     const themeStickers: Record<string, string> = {
@@ -151,7 +151,7 @@ export function runFlagCollision(engine: GameEngine): boolean {
       bluefield: 'bluefield_clear',
       dragon: 'dragon_clear',
       city: 'city_clear',
-      vacation: 'vacation_clear',
+      vacation: 'vacation_clear', alien: 'alien_clear',
     };
     const themeSticker = themeStickers[level.theme];
     if (themeSticker) engine.grantAchievementById(themeSticker);
@@ -163,7 +163,7 @@ export function runFlagCollision(engine: GameEngine): boolean {
     if (!engine.tookHitThisLevel) engine.grantAchievementById('no_hit_clear');
     // Time-trial: finish with > 250s left on the clock (out of LEVEL_TIME=300).
     if (Math.ceil(engine.time) > 250) engine.grantAchievementById('speedrun_clear');
-    if (engine.unlockedLevels >= LEVELS.length && nextUnlock >= LEVELS.length) {
+    if (clears >= LEVELS.length) {
       engine.grantAchievementById('all_levels');
     }
     audio.stopMusic();

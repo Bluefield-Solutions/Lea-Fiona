@@ -119,23 +119,20 @@ function drawGymProp(this: Renderer, ctx: CanvasRenderingContext2D, x: number, y
 /** Reck (BRICK): festes Hürden-Hindernis — zwei Metallpfosten + gelbe Holm-Stange oben. */
 function drawGymReckTile(this: Renderer, ctx: CanvasRenderingContext2D) {
   const S = TILE_SIZE;
-  // Pfosten (fast volle Höhe → die Kollision wirkt fair, ist ein „Gerät").
-  ctx.strokeStyle = '#c8ccd6'; ctx.lineWidth = 3.4;
-  ctx.beginPath();
-  ctx.moveTo(6, S); ctx.lineTo(6, 6);
-  ctx.moveTo(S - 6, S); ctx.lineTo(S - 6, 6);
-  ctx.stroke();
-  // Verstrebung.
-  ctx.strokeStyle = 'rgba(150,156,168,0.7)'; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(6, S * 0.5); ctx.lineTo(S - 6, S * 0.7); ctx.stroke();
-  // Holm-Stange oben (Reck-typisch gelb-golden).
-  ctx.strokeStyle = '#e6a53a'; ctx.lineWidth = 4.2;
-  ctx.beginPath(); ctx.moveTo(2, 6); ctx.lineTo(S - 2, 6); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,232,170,0.7)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(3, 4.5); ctx.lineTo(S - 3, 4.5); ctx.stroke();
-  // Füße.
-  ctx.fillStyle = '#9aa0ac';
-  ctx.fillRect(2, S - 3, 10, 3); ctx.fillRect(S - 12, S - 3, 10, 3);
+  // Match the top of the padded rail to its actual landing surface.
+  const pad=ctx.createLinearGradient(0,0,0,10);
+  pad.addColorStop(0,'#fff6b8');pad.addColorStop(.35,'#ffc540');pad.addColorStop(1,'#ae421a');
+  for(const x of [3,S-10]){
+    const post=ctx.createLinearGradient(x,0,x+7,0);
+    post.addColorStop(0,'#131f54');post.addColorStop(.42,'#629dfb');post.addColorStop(1,'#172256');
+    ctx.fillStyle=post;ctx.fillRect(x,6,7,S-6);
+    ctx.fillStyle='#19204a';ctx.fillRect(x-2,S-5,11,5);
+    ctx.fillStyle='#81bdff';ctx.fillRect(x-1,S-5,9,1);
+  }
+  ctx.beginPath();ctx.roundRect(.8,.8,S-1.6,9,3);
+  ctx.strokeStyle='#5e231c';ctx.lineWidth=1.6;ctx.stroke();
+  ctx.fillStyle=pad;ctx.fill();
+  ctx.fillStyle='#fff9bc';ctx.fillRect(4,2,S-8,1.3);
 }
 
 export const tilesGymMethods = {

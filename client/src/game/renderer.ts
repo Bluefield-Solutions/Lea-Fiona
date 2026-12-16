@@ -99,6 +99,12 @@ export class Renderer {
   skyCacheH = 0;
   skyCacheW = 0;
   time = 0;
+  jungleStride = 0;
+  growthRemaining = 0;
+  lowCeiling = false;
+  swimDepth = 0;
+  jungleSlope = 0;
+  jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur
   playerFlipAngle = 0; // Salto-Drehwinkel beim Trampolin-Absprung (0 = keiner)
   playerVineFling = 0;     // Tarzan-Absprung-Spur (1 → 0, klingt aus)
@@ -540,7 +546,7 @@ export class Renderer {
       case 'ice':        return { rim: 'rgba(190,235,255,0.45)', shadow: 'rgba(40,80,120,0.32)', glint: 'rgba(240,250,255,1)'    };
       case 'castle':     return { rim: 'rgba(190,130,225,0.35)', shadow: 'rgba(25,10,40,0.45)',  glint: 'rgba(225,200,255,1)'    };
       case 'underwater': return { rim: 'rgba(130,205,235,0.40)', shadow: 'rgba(10,40,80,0.38)',  glint: 'rgba(220,250,255,1)'    };
-      case 'space':      return { rim: 'rgba(195,150,255,0.50)', shadow: 'rgba(20,5,40,0.48)',   glint: 'rgba(255,240,255,1)'    };
+      case 'alien': case 'space':      return { rim: 'rgba(195,150,255,0.50)', shadow: 'rgba(20,5,40,0.48)',   glint: 'rgba(255,240,255,1)'    };
       case 'school':     return { rim: 'rgba(255,215,150,0.36)', shadow: 'rgba(90,65,35,0.30)', glint: 'rgba(255,248,225,1)'    };
       case 'gym':        return { rim: 'rgba(255,200,120,0.40)', shadow: 'rgba(90,55,25,0.30)', glint: 'rgba(255,240,205,1)'    };
       case 'trampoline': return { rim: 'rgba(180,255,220,0.42)', shadow: 'rgba(25,70,60,0.30)', glint: 'rgba(235,255,245,1)'    };

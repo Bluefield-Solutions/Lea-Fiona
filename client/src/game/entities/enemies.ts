@@ -44,7 +44,7 @@ export class Goomba extends Entity {
   deadTimer = 0;
   edgeBehavior = true;
 
-  constructor(x: number, y: number) {
+  constructor(x: number, y: number, readonly patrol?: [number, number]) {
     super(x, y, 28, 28, EntityType.GOOMBA);
     this.direction = Direction.LEFT;
     this.velX = -ENEMY_SPEED;
@@ -58,6 +58,10 @@ export class Goomba extends Entity {
       return;
     }
 
+    if (this.patrol) {
+      if (this.x <= this.patrol[0]) this.direction = Direction.RIGHT;
+      if (this.x >= this.patrol[1]) this.direction = Direction.LEFT;
+    }
     this.velX = this.direction === Direction.LEFT ? -ENEMY_SPEED : ENEMY_SPEED;
     this.velY += GRAVITY;
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
@@ -1106,6 +1110,7 @@ export class Deer extends Entity {
 
 
 export class Snake extends Entity {
+  blueTongue=false;
   isDead = false;
   deadTimer = 0;
   edgeBehavior = true;

@@ -160,6 +160,11 @@ const THEMES: Record<ThemeName, ThemeSong> = {
     waveLead: 'sine',
     waveBass: 'sine',
   },
+  alien: {
+    bpm: 112, bassNotes: [55,82,110,82,65,98,73,82],
+    leadNotes: [330,494,659,587,392,523,440,494],
+    chord:[110,165,247], waveLead:'triangle', waveBass:'sine',
+  },
   space: {
     bpm: 120,
     bassNotes: [55, 55, 73, 55, 65, 73, 87, 73],

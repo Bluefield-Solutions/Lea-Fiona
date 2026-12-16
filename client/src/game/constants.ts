@@ -597,11 +597,11 @@ export enum Direction {
 export type ThemeName =
   | 'jungle' | 'cave' | 'sky' | 'beach' | 'australia'
   | 'volcano' | 'ice' | 'castle' | 'underwater' | 'space' | 'school' | 'gym' | 'trampoline' | 'bluefield' | 'plush'
-  | 'dragon' | 'forest' | 'city' | 'vacation';
+  | 'dragon' | 'forest' | 'city' | 'vacation' | 'alien';
 
 export const THEME_NAMES: ThemeName[] = [
   'jungle', 'cave', 'sky', 'beach', 'australia',
-  'volcano', 'ice', 'castle', 'underwater', 'space', 'school', 'gym', 'trampoline', 'bluefield', 'plush', 'dragon', 'forest', 'city', 'vacation',
+  'volcano', 'ice', 'castle', 'underwater', 'space', 'school', 'gym', 'trampoline', 'bluefield', 'plush', 'dragon', 'forest', 'city', 'vacation', 'alien',
 ];
 
 // ---------------------------------------------------------------------------

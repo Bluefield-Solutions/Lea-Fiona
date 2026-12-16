@@ -42,6 +42,46 @@ async function clearEntities(page: Page) {
 }
 
 test.describe('Feel-Polish (Task #19)', () => {
+  test('Jungle spring launches immediately without a false grounded frame', async ({page}) => {
+    await bootEngine(page);
+    await clearEntities(page);
+    const result = await page.evaluate(() => {
+      const g = (window as any).__game;
+      const p = g.player;
+      p.x = 124 * 32;
+      p.y = 12 * 32 - p.height - 2;
+      p.velY = 4;
+      p.onGround = false;
+      g.testStep(1);
+      return {velocity: p.velY, grounded: p.onGround, feet: p.y + p.height};
+    });
+    expect(result.velocity).toBeLessThan(0);
+    expect(result.grounded).toBe(false);
+    expect(result.feet).toBe(12 * TILE);
+  });
+
+  test('Jungle bonus room and return pipe put the character in view on the first frame', async ({page}) => {
+    await bootEngine(page);
+    await clearEntities(page);
+    const visits = await page.evaluate(() => {
+      const g = (window as any).__game;
+      return g.level.warpPipes.map(({from,to}:any) => {
+        const p = g.player;
+        p.x = from.col*32;
+        p.y = from.row*32 - p.height;
+        p.velY = 0;
+        p.onGround = true;
+        g.warpCooldown = 0;
+        g.input.keys.set('ArrowDown',true);
+        g.testStep(1);
+        const c = g.camera;
+        const arrived = Math.abs(p.x-to.x)<8 && Math.abs(p.y-to.y)<40;
+        return arrived && p.x>=c.x && p.x+p.width<=c.x+c.width && p.y>=c.y && p.y+p.height<=c.y+c.height;
+      });
+    });
+    expect(visits).toEqual([true,true]);
+  });
+
   test('Stomp-Buffer: a jump press latched in the buffer still triggers a boosted bounce', async ({ page }) => {
     await bootEngine(page);
     await clearEntities(page);
@@ -53,7 +93,7 @@ test.describe('Feel-Polish (Task #19)', () => {
       // Drop player straight onto a single goomba. Crucially we do NOT
       // hold jump on the contact frame — only set jumpBufferTimer to
       // simulate a press a few frames earlier.
-      p.x = 320;
+      p.x = 96; // Flat start, before the first hill.
       p.y = 320;
       p.velX = 0;
       p.velY = 5;
@@ -62,7 +102,7 @@ test.describe('Feel-Polish (Task #19)', () => {
       p.isJumping = true;
       p.jumpHeld = false;
       p.jumpBufferTimer = 5; // press latched 5 frames ago
-      const goomba = g.testSpawnGoomba(320, 388);
+      const goomba = g.testSpawnGoomba(96, 388);
 
       // Make sure no key reports "jump held" — buffer is the ONLY signal.
       g.input.keys.clear();

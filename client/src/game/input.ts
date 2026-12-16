@@ -7,6 +7,18 @@ export class InputManager {
   touchRight = false;
   touchJump = false;
   touchRun = false;
+  stickRun = false;
+  stickDown = false;
+  sprintJumpHeld = false;
+  private jumpTap = false;
+
+  // A tap may begin and end between ticks. Consume its leading edge only once.
+  setJumpButton(pressed: boolean, sprint = false) {
+    if (pressed && !(this.touchJump || this.sprintJumpHeld)) this.jumpTap = true;
+    if (sprint) this.sprintJumpHeld = pressed;
+    else this.touchJump = pressed;
+  }
+
   // New: dedicated "down" / duck-slide button for the mobile gamepad.
   // Behaves like ArrowDown so the engine's existing `down` getter sees it.
   touchDown = false;
@@ -56,13 +68,7 @@ export class InputManager {
     };
     this.onBlur = () => {
       this.keys.clear();
-      this.touchLeft = false;
-      this.touchRight = false;
-      this.touchJump = false;
-      this.touchRun = false;
-      this.touchDown = false;
-      this.touchFire = false;
-      this.touchSuper = false;
+      this.resetTouchState();
     };
     // Listen on BOTH window (capture phase) and document so a focused button,
     // overlay div, or iframe-hosted preview doesn't swallow the keydown
@@ -99,8 +105,10 @@ export class InputManager {
     });
     this.previousKeys = new Map(this.keys);
 
-    this.touchJumpJustPressed = this.touchJump && !this.prevTouchJump;
-    this.prevTouchJump = this.touchJump;
+    const jumpHeld = this.touchJump || this.sprintJumpHeld;
+    this.touchJumpJustPressed = this.jumpTap || (jumpHeld && !this.prevTouchJump);
+    this.jumpTap = false;
+    this.prevTouchJump = jumpHeld;
 
     this.touchFireJustPressed = this.touchFire && !this.prevTouchFire;
     this.prevTouchFire = this.touchFire;
@@ -148,7 +156,7 @@ export class InputManager {
   }
 
   get jump(): boolean {
-    return this.isDown('ArrowUp') || this.isDown('w') || this.isDown('W') || this.isDown(' ') || this.touchJump;
+    return this.isDown('ArrowUp') || this.isDown('w') || this.isDown('W') || this.isDown(' ') || this.touchJump || this.sprintJumpHeld;
   }
 
   get jumpPressed(): boolean {
@@ -156,11 +164,11 @@ export class InputManager {
   }
 
   get down(): boolean {
-    return this.isDown('ArrowDown') || this.isDown('s') || this.isDown('S') || this.touchDown;
+    return this.isDown('ArrowDown') || this.isDown('s') || this.isDown('S') || this.touchDown || this.stickDown;
   }
 
   get run(): boolean {
-    return this.isDown('Shift') || this.isDown('x') || this.isDown('X') || this.touchRun || this.doubleTapRunDir !== null;
+    return this.isDown('Shift') || this.isDown('x') || this.isDown('X') || this.touchRun || this.stickRun || this.sprintJumpHeld || this.doubleTapRunDir !== null;
   }
 
   get enter(): boolean {
@@ -201,6 +209,8 @@ export class InputManager {
   }
 
   resetTouchState() {
+    this.stickRun = this.stickDown = this.sprintJumpHeld = this.jumpTap = false;
+    this.prevTouchDash = this.prevTouchGrapple = false;
     this.touchLeft = false;
     this.touchRight = false;
     this.touchJump = false;

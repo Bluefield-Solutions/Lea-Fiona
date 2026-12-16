@@ -47,17 +47,22 @@ function drawTrampolinePlatformTile(this: Renderer, ctx: CanvasRenderingContext2
 
 /** Trampolin (NOTE_BLOCK) — Sprungtuch-Oval, Federn, Neon-Rand, Polster-Abdeckung. */
 function drawTrampolineNote(this: Renderer, ctx: CanvasRenderingContext2D) {
-  const S = TILE_SIZE;
-  ctx.fillStyle = '#464c6c'; ctx.fillRect(3, S - 8, S - 6, 8);
-  ctx.fillStyle = '#363c58'; ctx.fillRect(5, S - 4, 3, 4); ctx.fillRect(S - 8, S - 4, 3, 4);
-  ctx.strokeStyle = '#96a0be'; ctx.lineWidth = 1.5;
-  for (let fx = 6; fx < S - 4; fx += 5) { ctx.beginPath(); ctx.moveTo(fx, 12); ctx.lineTo(fx, 6); ctx.stroke(); }
-  ctx.fillStyle = '#1e2034';
-  ctx.beginPath(); ctx.ellipse(S / 2, 12, S / 2 - 2, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#ff3caa'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.ellipse(S / 2, 12, S / 2 - 2, 6, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#f0b432'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(S / 2, 12, S / 2 - 2, 6, 0, 0.2, Math.PI - 0.2); ctx.stroke();
+  // The illuminated rim meets the top of the bounce collider.
+  const metal=ctx.createLinearGradient(0,8,0,31);
+  metal.addColorStop(0,'#1c1940');metal.addColorStop(.52,'#8294c0');metal.addColorStop(1,'#202543');
+  ctx.fillStyle=metal;
+  ctx.beginPath();ctx.roundRect(1,24,30,8,3);ctx.fill();
+  for (const x of [6,16,26]) {
+    ctx.beginPath();ctx.moveTo(x,7);
+    for(let i=0;i<7;i++)ctx.lineTo(x+(i%2?3:-3),9+i*2.7);
+    ctx.strokeStyle='#151732';ctx.lineWidth=3.5;ctx.stroke();
+    ctx.strokeStyle='#9ae8ff';ctx.lineWidth=1.5;ctx.stroke();
+  }
+  const rim=ctx.createLinearGradient(0,0,0,11);
+  rim.addColorStop(0,'#fff797');rim.addColorStop(.4,'#ffb620');rim.addColorStop(1,'#fa256b');
+  ctx.fillStyle=rim;ctx.beginPath();ctx.roundRect(0,0,32,11,5);ctx.fill();
+  ctx.fillStyle='#2c194a';ctx.beginPath();ctx.ellipse(16,4,13,3,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ffae37';ctx.fillRect(6,26,20,2);
 }
 
 /** Trampolinpark-Deko — vier Varianten je nach Spalte (col % 4). */

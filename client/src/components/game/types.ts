@@ -10,6 +10,7 @@ export interface HudStats {
   runChargePct: number;
   // Superkraft-Ladungen (0..3) für die HUD-/Button-Anzeige.
   superCharges?: number;
+  starSeconds?: number;
   // Sonder-Münzen (Task #30): Slot-Status für die HUD-Pille "★ X/3" und
   // letzte Sterne-Bewertung des abgeschlossenen Levels (0..3).
   specialCoins?: [boolean, boolean, boolean];

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import leaStand from '@assets/lea_n00_stand.webp';
-import fionaStand from '@assets/fiona_01.webp';
-import { STEPHAN_FRAME_URLS } from '../../game/assets/stephanSprites';
+import fionaStand from '@assets/jungle-fiona.webp';
+import leaStand from '@assets/jungle-lea.webp';
+import stephanStand from '@assets/jungle-stephan.webp';
+import vioStand from '@assets/jungle-vio.webp';
 import { SLOTS, itemsInSlot, slotMeta, getWardrobeItem, type WardrobeSlot } from '../../game/wardrobe';
 import {
   getWalletCoins, getTotalStars, ownsItem, getEquippedInSlot, getEquippedSlots,
@@ -10,16 +11,17 @@ import {
 import { drawCosmeticHat, drawCosmeticGlasses, drawCosmeticAccessory } from '../../game/engine_internal/render';
 import { audio } from '../../game/audio';
 
-type Character = 'fiona' | 'lea' | 'stephan';
+type Character = 'fiona' | 'lea' | 'stephan' | 'vio';
 type Filter = 'alle' | 'bezahlbar' | 'besessen';
 
 // Ankleide-Vorschau je Figur: Basis-Stand-Sprite + Hut-Anker (proportional wie
 // im Spiel: headTop ~6 % von oben, Skalierung = Körperbreite). Die Werte sind je
 // Sprite fein justiert, damit Hüte sauber sitzen.
 const PREVIEW: Record<Character, { src: string; aspect: number; headTopFrac: number; wFrac: number; eyeYFrac: number; glassesWFrac: number; neckYFrac: number; accWFrac: number }> = {
-  lea: { src: leaStand, aspect: 204 / 240, headTopFrac: 0.05, wFrac: 0.60, eyeYFrac: 0.165, glassesWFrac: 0.44, neckYFrac: 0.30, accWFrac: 0.52 },
-  fiona: { src: fionaStand, aspect: 144 / 220, headTopFrac: 0.06, wFrac: 0.72, eyeYFrac: 0.185, glassesWFrac: 0.52, neckYFrac: 0.32, accWFrac: 0.60 },
-  stephan: { src: STEPHAN_FRAME_URLS[0], aspect: 157 / 176, headTopFrac: 0.07, wFrac: 0.62, eyeYFrac: 0.205, glassesWFrac: 0.46, neckYFrac: 0.36, accWFrac: 0.52 },
+  fiona: { src: fionaStand, aspect: 0.9, headTopFrac: 0.05, wFrac: 0.5, eyeYFrac: 0.24, glassesWFrac: 0.36, neckYFrac: 0.42, accWFrac: 0.42 },
+  lea: { src: leaStand, aspect: 0.9, headTopFrac: 0.05, wFrac: 0.5, eyeYFrac: 0.24, glassesWFrac: 0.36, neckYFrac: 0.42, accWFrac: 0.42 },
+  stephan: { src: stephanStand, aspect: 0.9, headTopFrac: 0.05, wFrac: 0.5, eyeYFrac: 0.24, glassesWFrac: 0.36, neckYFrac: 0.42, accWFrac: 0.42 },
+  vio: { src: vioStand, aspect: 0.9, headTopFrac: 0.05, wFrac: 0.5, eyeYFrac: 0.24, glassesWFrac: 0.36, neckYFrac: 0.42, accWFrac: 0.42 },
 };
 
 const PREVIEW_H = 210;

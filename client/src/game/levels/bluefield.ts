@@ -141,7 +141,7 @@ export function createBluefieldLevel(): LevelData {
 
   // Boss-Tor: solide Barriere-Säule vor der Flagge (col 280). Verschwindet,
   // sobald der Boss besiegt ist (Engine entfernt die Tiles → Weg zur Flagge frei).
-  const gateCol = 280, gateTop = ground - 5, gateBot = ground - 1;
+  const gateCol = 280, gateTop = 0, gateBot = ground - 1;
   for (let r = gateTop; r <= gateBot; r++) set(gateCol, r, TileType.GROUND);
 
   // Boden-Gegner auf Hügelkurve heben (sonst stecken sie im Hang).

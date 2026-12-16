@@ -87,7 +87,7 @@ export function createAustraliaLevel(): LevelData {
   fillGround(47, 62, ground);
   addOneWayRow(50, 4, ground - 3);
   addOneWayRow(56, 3, ground - 5);
-  addBlock('magnet', 53, ground - 4);
+  addBlock('magnet', 53, ground - 6);
   addCoinRow(50, 4, ground - 4);
   addCoinArc(56, 4, ground - 5, 3);
   // Vertikalität (Audit C1): vertikaler Aufzug (cols 47–49, siehe
@@ -119,7 +119,7 @@ export function createAustraliaLevel(): LevelData {
   addRockFormation(98, 2, 2, ground);
   addBlock('cape', 104, ground - 4);
   addCoinArc(95, 4, ground - 4, 3);
-  Ka(100); Ka(109); // 96->100: aus Checkpoint-Zone 92
+  Ka(100); G(109); // 96->100: aus Checkpoint-Zone 92
 
   // BEAT 6 — Kombination (113–144): Kängurus + Schlangen + Koopas.
   fillGround(116, 144, ground);

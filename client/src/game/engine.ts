@@ -1,5 +1,7 @@
+import { keyboardContact, pressKeyboard } from './levels/alien';
+import { smoothGroundY } from './terrain';
 import {
-  TILE_SIZE, GameState, TileType, Direction,
+  TILE_SIZE, GameState, TileType, Direction, EntityType,
   LEVEL_TIME, PLAYER_START_LIVES,
   CANVAS_WIDTH, CANVAS_HEIGHT,
   P_METER_FRAMES,
@@ -44,7 +46,7 @@ import { isCullExempt, isFreezableEnemy } from './engine_internal/blocks';
 import { Compositor } from './engine_internal/compositor';
 import { runShellCollisions, runFlagCollision } from './engine_internal/collisions';
 import { spawnLevelEntities } from './engine_internal/spawn';
-import { liftCoinsOffSolids } from './levelHelpers';
+import { clearQuestionBlocks, liftCoinsOffSolids } from './levelHelpers';
 import { hitBlockAt } from './engine_internal/hit_block';
 import {
   runGroundPoundShockwave, runBombDetonation,
@@ -114,9 +116,9 @@ export class GameEngine {
   // flag-touch (level-complete carries the player's running stats).
   carryStats = { lives: PLAYER_START_LIVES, coins: 0, score: 0 };
   // Gewählte Spielfigur (persistent). Bestimmt das Sprite-Set für klein UND groß.
-  selectedCharacter: 'fiona' | 'lea' | 'stephan' = (() => {
+  selectedCharacter: 'fiona' | 'lea' | 'stephan' | 'vio' = (() => {
     const c = safeLocalGet('lf_character');
-    return c === 'lea' || c === 'stephan' ? c : 'fiona';
+    return c === 'lea' || c === 'stephan' || c === 'vio' ? c : 'fiona';
   })();
   private listeners: Map<EngineEvent, Set<() => void>> = new Map();
   private audioBootstrapTeardown: (() => void) | null = null;
@@ -212,6 +214,12 @@ export class GameEngine {
   // Active ground-pound shockwaves. Decoupled from particles so they can
   // own their own age/radius and render with a dedicated effect. Public
   // so engine_internal/* can mutate.
+  launched: Array<{ x:number; y:number; dir:number; age:number; entity:Entity; shell:boolean }> = [];
+  launchEnemy(e: Entity) {
+    if (!this.player.jungleControls || !(e instanceof Goomba || e instanceof Koopa)) return;
+    this.launched.push({ x:e.x, y:e.y, dir:this.player.direction, age:0, entity:e, shell:e instanceof Koopa });
+  }
+
   shockwaves: Array<{ x: number; y: number; age: number; max: number; radius: number }> = [];
   // Flügelschlag-Puffs beim Doppelsprung (Paket 2). Wie shockwaves entkoppelt,
   // damit sie ihr eigenes Alter/Ausblenden führen.
@@ -223,6 +231,7 @@ export class GameEngine {
   // Warp-Röhren: Cooldown verhindert sofortiges Zurück-Warpen, Flash blendet
   // den Übergang kurz hell auf (Screen-Space, im Post-Layer gerendert).
   warpCooldown = 0;
+  private inBonusRoom = false;
   warpFlash = 0;
 
   // --- Spielbarkeit & Fairness (Task #29) ---
@@ -377,6 +386,7 @@ export class GameEngine {
         this.specialCoinsThisRun[1],
         this.specialCoinsThisRun[2],
       ] as [boolean, boolean, boolean],
+      starSeconds: Math.ceil(this.player.starTimer/60),
       superCharges: this.player.superCharges,
       lastLevelStars: this.lastLevelStars,
     };
@@ -398,8 +408,8 @@ export class GameEngine {
   }
   isAudioMuted(): boolean { return audio.isMuted(); }
 
-  /** Spielfigur wählen (Lea/Fiona/Stephan). Persistiert + wirkt sofort. */
-  setCharacter(c: 'fiona' | 'lea' | 'stephan') {
+  /** Spielfigur wählen (Lea/Fiona/Stephan/Vio). Persistiert + wirkt sofort. */
+  setCharacter(c: 'fiona' | 'lea' | 'stephan' | 'vio') {
     this.selectedCharacter = c;
     if (this.player) this.player.character = c;
     safeLocalSet('lf_character', c);
@@ -1071,6 +1081,8 @@ export class GameEngine {
     this.cancelFanfare();
     this.hitStopFrames = 0;
     this.bossGateOpened = false;
+    this.inBonusRoom = false;
+    this.warpCooldown = 0;
     this.cityMonsterRoared = false;
     this.renderer.cityMonsterLunge = 0;
     this.renderer.cityFlash = 0;
@@ -1092,8 +1104,8 @@ export class GameEngine {
     }
     this.physics = new Physics(this.level.tiles, this.level.width, this.level.height);
     this.physics.terrainHills = this.level.terrainHills ?? [];
-    // Oberflächen-Wasser ist überall eine Gefahr — außer im Schwimm-Level.
-    this.physics.waterHazard = this.level.theme !== 'underwater';
+    // Only the two caves use the water tile as a lava pit.
+    this.physics.waterHazard = ['cave','dragon'].includes(this.level.theme);
     this.camera = new Camera(this.level.width * TILE_SIZE, this.level.height * TILE_SIZE);
     // Adopt the current (possibly widened/zoomed) viewport so a level
     // loaded after a resize keeps the right framing instead of reverting.
@@ -1101,6 +1113,15 @@ export class GameEngine {
     this.camera.height = this.renderer.viewportH;
     this.player = new Player(this.level.playerStart.x, this.level.playerStart.y, this.carryStats.lives);
     this.player.character = this.selectedCharacter;
+    this.player.jungleControls = true;
+    this.player.useJungleSize();
+    this.player.fitsGrowth = (x,y,w,h) => this.physics.canFitAt(x,y,w,h);
+    if (this.level.theme !== 'jungle') {
+      // Old starts use a two-tile offset. Anchor to the same floor on respawn.
+      this.level.playerStart.y += 2*TILE_SIZE - this.player.normalHeight;
+      this.player.y = this.level.playerStart.y;
+    }
+    this.camera.snapTo(this.player.x + this.player.width/2, this.player.y + this.player.height/2);
     // Kuschel-Shop: angelegten Hut aus dem Profil übernehmen (rein visuell).
     this.player.cosmetic = getEquippedCosmetic();
     this.player.cosmeticGlasses = getEquippedInSlot('brille'); // Boutique E3: Brille im Spiel
@@ -1118,7 +1139,10 @@ export class GameEngine {
 
     // QS-Invariante: keine Münze in einer Solid-Kachel (sonst „im Block" &
     // schwer einsammelbar) — betroffene Münzen in die erste freie Zelle heben.
+    if (!['plush','alien'].includes(this.level.theme)) this.ensureMinSuperBlocks(2);
+    clearQuestionBlocks(this.level,this.player.poweredHeight,14);
     liftCoinsOffSolids(this.level);
+    if (!['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
     spawnLevelEntities(this);
 
     // Sonder-Münzen (Task #30): bereits eingesammelte Slots (per Profil
@@ -1164,7 +1188,7 @@ export class GameEngine {
       // nach dem Tod direkt auf festem Grund.
       this.checkpointSpawn = {
         x: col * TILE_SIZE,
-        y: (row - 2) * TILE_SIZE,
+        y: row * TILE_SIZE - (this.player.jungleControls ? this.player.normalHeight : 2*TILE_SIZE),
       };
       // Trigger-X: Mitte der Säule. Sobald Spielerin diesen Wert
       // mit dem Body-Center kreuzt, gilt der Checkpoint als aktiviert.
@@ -1194,7 +1218,7 @@ export class GameEngine {
     // BEVOR die Block-Positions-Sets daraus aufgebaut werden.
     // Ausnahme Plüsch-Traumland (Kinderwelt): keine Super-Sterne — dort machen
     // nur Bonbon (→ Panda) und Feuerblume (→ Elefant) groß, sonst verwirrt es.
-    if (this.level.theme !== 'plush') this.ensureMinSuperBlocks(2);
+
     this.heartBlockPositions = new Set(this.level.heartBlocks || []);
     this.starBlockPositions = new Set(this.level.starBlocks || []);
     this.fireBlockPositions = new Set(this.level.fireBlocks || []);
@@ -1204,6 +1228,7 @@ export class GameEngine {
     this.clockBlockPositions = new Set(this.level.clockBlocks || []);
     this.superBlockPositions = new Set(this.level.superBlocks || []);
     this.shockwaves = [];
+    this.launched = [];
     this.wingFlutters = [];
     this.coinPops = [];
 
@@ -1294,7 +1319,91 @@ export class GameEngine {
     this.emit('checkpoint');
   }
 
+  // A low deck is one-way from below. Only the leading end can nudge a
+  // passer-by, never across a bank or into a wall. A rider stays on top over land.
+  private rideBridge(deck: MovingPlatform, oldFeet: number) {
+    const p = this.player;
+    if (p.isDead || p.x+p.width <= deck.x || p.x >= deck.x+deck.width) return;
+    const feet = p.y+p.height;
+    const overDeck = p.x+p.width-p.footInset > deck.x && p.x+p.footInset < deck.x+deck.width;
+    if (overDeck && oldFeet <= deck.prevY+3 && feet >= deck.y-.5 && p.velY >= 0) {
+      const y = deck.y-p.height;
+      if (!this.physics.canFitAt(p.x,y,p.width,p.height)) return;
+      p.y = y;
+      p.velY = 0;
+      p.onGround = true;
+      p.isJumping = p.isGroundPounding = false;
+      if (this.physics.canFitAt(p.x+deck.deltaX,y,p.width,p.height)) p.x += deck.deltaX;
+      return;
+    }
+    const dx = deck.deltaX;
+    if (!dx || feet <= deck.y || p.y >= deck.y+deck.height) return;
+    const edge = dx>0 ? deck.x+deck.width : deck.x-p.width;
+    const depth = (edge-p.x)*Math.sign(dx);
+    if (depth <= 0 || depth > Math.abs(dx)+.01) return;
+    const row = Math.floor((feet+1)/TILE_SIZE);
+    const front = Math.floor((edge+(dx>0 ? p.width-.01 : 0))/TILE_SIZE);
+    if (this.physics.getTile(front,row)===TileType.WATER_TOP || this.physics.isHazard(front,row) || !this.physics.canFitAt(edge,p.y,p.width,p.height)) return;
+    p.x = edge;
+  }
+
+  // Pools have a shallow, buoyant footing. Walk against either bank to
+  // climb out, or use the ordinary jump button as soon as the feet get wet.
+  private wadeInPool(wall: number) {
+    const p=this.player, cx=p.x+p.width/2, bottom=p.y+p.height;
+    const row=groundRowOf(this.level), surface=row*TILE_SIZE;
+    const wet=bottom>surface && bottom<surface+2*TILE_SIZE &&
+      this.physics.getTile(Math.floor(cx/TILE_SIZE),row)===TileType.WATER_TOP;
+    if (wet && !p.inPool) {
+      this.spawnDust(cx,surface,0);
+      p.isGroundPounding=false;
+      p.isSliding=false;
+      p.velY=Math.min(p.velY,3);
+    }
+    p.inPool=wet;
+    if (!wet || p.velY<0) return;
+    p.coyoteTimer=8;
+    // Swim at the surface, dip on Down, paddle upward on Jump. Follow a
+    // moving waterline without letting the player reach the basin floor.
+    const buoyancy=surface+(this.input.down ? 53 : 37)+2*Math.sin(this.levelFrame*.13);
+    if (bottom>=buoyancy) {
+      p.y=Math.max(bottom-2.6,buoyancy)-p.height;
+      p.velY=0;
+      p.onGround=true;
+      p.isJumping=false;
+    }
+    if ((wall>0 && this.input.right) || (wall<0 && this.input.left)) {
+      p.velY=-9.4;
+      p.onGround=false;
+      p.isJumping=true;
+      p.noJumpCutTimer=9;
+    }
+  }
+
+  // Place visible stars on the main route, never inside scenery or a pit.
+  private placeTrailStars() {
+    const level=this.level, ground=groundRowOf(level);
+    const targets=level.starBlocks?.length ? [12] : [12,Math.floor(level.width*.58)];
+    for (const target of targets) {
+      for (let d=0;d<40;d++) {
+        const col=target+Math.ceil(d/2)*(d%2 ? 1 : -1);
+        if (col<8 || col>=level.width-6 || !this.physics.isSolid(col,ground)) continue;
+        const x=col*TILE_SIZE+4;
+        const floor=smoothGroundY(this.physics.terrainHills,x+12) ?? ground*TILE_SIZE;
+        const y=floor-48;
+        if(!this.physics.canFitAt(x-3,floor-94,30,94) || this.physics.isHazard(col,ground)) continue;
+        if(level.entities.some(e=>Math.abs(e.x-x)<30 && Math.abs(e.y-y)<44)) continue;
+        level.entities.push({type:EntityType.STAR,x,y});
+        break;
+      }
+    }
+  }
+
   private updatePlaying() {
+    const oldFeet = this.player.y + this.player.height;
+    for (let i=this.launched.length-1;i>=0;i--) {
+      if (++this.launched[i].age>31) this.launched.splice(i,1);
+    }
     this.renderer.time++;
     if (this.levelIntroFramesRemaining > 0) this.levelIntroFramesRemaining--;
 
@@ -1314,8 +1423,8 @@ export class GameEngine {
     {
       const p = this.player;
       const footRow = Math.floor((p.y + p.height + 1) / TILE_SIZE);
-      const lc = Math.floor((p.x + 2) / TILE_SIZE);
-      const rc = Math.floor((p.x + p.width - 2) / TILE_SIZE);
+      const lc = Math.floor((p.x + p.footInset + 2) / TILE_SIZE);
+      const rc = Math.floor((p.x + p.width - p.footInset - 2) / TILE_SIZE);
       let oneWay = false, solid = false;
       for (let c = lc; c <= rc; c++) {
         if (this.physics.isOneWay(c, footRow)) oneWay = true;
@@ -1394,6 +1503,13 @@ export class GameEngine {
       }
     }
 
+    if (this.player.jungleControls) {
+      const p=this.player, cx=p.x+p.width/2;
+      const hills=this.physics.terrainHills;
+      const floor=smoothGroundY(hills,cx);
+      p.slope = floor!==null && Math.abs(p.y+p.height-floor)<5
+        ? ((smoothGroundY(hills,cx+6)??floor)-(smoothGroundY(hills,cx-6)??floor))/12 : 0;
+    }
     this.player.handleInput(this.input);
     this.updateGrapple();
     // Time-Attack-Geist: Lauf aufzeichnen (alle 2 Frames → kompakt).
@@ -1447,8 +1563,22 @@ export class GameEngine {
       }
       this.emitEvent('hud');
     }
+    const beforeGravity=this.player.velY;
     this.player.applyGravity();
+    if (!this.player.onGround && !this.player.isGroundPounding && !this.player.isDead) {
+      // Extra hang time on the moon, gentle sinking in the ocean.
+      if (this.level.theme==='space') {
+        this.player.velY=beforeGravity+(this.player.velY-beforeGravity)*.77;
+      } else if(this.level.theme==='underwater' && this.input.jumpPressed && beforeGravity>=0 && this.player.y>32){
+        this.player.velY=-6.4;
+        this.player.noJumpCutTimer=7;
+      } else if (this.level.theme==='underwater' && this.player.velY>0) {
+        this.player.velY=Math.min(this.input.jump ? 2.4 : 5,this.player.velY);
+      }
+    }
+    const hadStar=this.player.starTimer>0;
     this.player.update(1);
+    if (hadStar && this.player.starTimer%60===0) this.emitEvent('hud');
     // Warp-Röhren-Teleport: auf einer Pipe-Mündung stehen + "down" drücken
     // teleportiert in die Bonus-Kammer (oder über eine Rück-Röhre zurück).
     // Der Cooldown verhindert sofortiges Re-Warpen direkt am Zielort.
@@ -1459,8 +1589,12 @@ export class GameEngine {
       const pcol = Math.floor((this.player.x + this.player.width / 2) / TILE_SIZE);
       for (const wp of this.level.warpPipes) {
         if ((pcol === wp.from.col || pcol === wp.from.col + 1) && footRow === wp.from.row) {
-          this.player.x = wp.to.x;
-          this.player.y = wp.to.y;
+          const returning=wp.from.row>groundRowOf(this.level);
+          // The return address denotes a free tile, not the sprite's left
+          // edge. Centre both footprints so the next obstacle stays clear.
+          this.player.x = wp.to.x+(returning ? (TILE_SIZE-this.player.width)/2 : 0);
+          this.inBonusRoom=!returning;
+          this.player.y = wp.to.y+(returning ? 2*TILE_SIZE-this.player.height : 0);
           this.player.velX = 0;
           this.player.velY = 0;
           this.warpCooldown = 35;
@@ -1468,9 +1602,7 @@ export class GameEngine {
           audio.playSfx('powerup');
           this.shakeCamera(2.5, 5);
           // Kamera sofort auf den Zielort schnappen (kein langsames Nachziehen).
-          this.camera.follow(this.player.x, this.player.y, 0, 0, true);
-          this.camera.x = this.camera.targetX;
-          this.camera.y = this.camera.targetY;
+          this.camera.snapTo(this.player.x + this.player.width/2, this.player.y + this.player.height/2);
           break;
         }
       }
@@ -1532,7 +1664,7 @@ export class GameEngine {
     // Sauberer Kettenschwung (2+ Seile ohne Bodenkontakt): „Jane!"-Jubel.
     if (this.player.vineChainCheerThisFrame) {
       this.particles.push(this.acquireFloatingText(
-        this.player.x + this.player.width / 2, this.player.y - 10, 'Jane!', 1.15));
+        this.player.x + this.player.width / 2, this.player.y - 10, 'Kettenschwung!', 1.15));
       this.spawnSparks(this.player.x + this.player.width / 2, this.player.y);
       this.crowdExcite = 1;                 // Publikum springt auf (La-Ola)
       this.player.vineChainCheerThisFrame = false;
@@ -1678,14 +1810,24 @@ export class GameEngine {
     if (!this.player.isDead) {
       // If player wants to un-duck, only allow it if there's headroom.
       if (this.player.wantsUnduck && this.player.isDucking) {
-        const newH = this.player.isPoweredUp ? 80 : this.player.normalHeight;
+        const newH = this.player.isPoweredUp ? this.player.poweredHeight : this.player.normalHeight;
         const newY = this.player.y - (newH - this.player.height);
-        if (this.physics.canFitAt(this.player.x, newY, this.player.width, newH)) {
+        const inset=this.player.footInset;
+        if (this.physics.canFitAt(this.player.x+inset, newY, this.player.width-2*inset, newH)) {
           this.player.performUnduck();
         }
       }
 
+      if (this.player.inPool && this.player.velY>=0) {
+        this.player.velX *= .87;
+        this.player.velY = Math.min(3,this.player.velY);
+      }
+      const beforeX = this.player.x;
       const playerResult = this.physics.moveEntity(this.player);
+      if ((this.player.jungleControls || this.player.character === 'vio') && this.player.onGround && !this.player.isSliding) {
+        // Accumulate resolved travel only. Running against walls cannot advance a step.
+        this.player.groundDistance += Math.abs(this.player.x - beforeX);
+      }
       this.player.onIce = playerResult.onIce;
       // Wall-slide / wall-jump need to know which side the player is in
       // contact with on THIS frame. Physics returns -1/0/+1; we hand it
@@ -1719,23 +1861,30 @@ export class GameEngine {
         this.hitBlock(hitCol, headRow);
       }
 
+      if (this.level.theme==='alien') {
+        keyboardContact(this);
+        pressKeyboard(this,oldFeet);
+      }
+      if (!this.physics.waterHazard) this.wadeInPool(playerResult.wallDir);
       if (this.physics.intersectsHazard(this.player)) {
         this.playerHit();
       }
 
-      if (this.player.y > this.level.height * TILE_SIZE + 100 && !this.player.isDead) {
-        this.player.isPoweredUp = false;
-        if (getSettings().assistInvincible) {
-          // Paket 3 · Fairness: Im Assist-Modus ist ein Aus-der-Welt-Sturz
-          // kein Sofort-Tod mehr, sondern eine sanfte Rettung zurück zum
-          // Checkpoint — ohne Leben-Verlust. (Ohne diese Sonderbehandlung
-          // würde der Unverwundbar-Treffer den Sturz ignorieren und die
-          // Figur endlos weiterfallen.)
+      // A pit ends below the playable surface, not below the off-screen
+      // storage rows for warp rooms. Resolve it even during hit immunity.
+      const surface=groundRowOf(this.level)*TILE_SIZE;
+      const limit=this.inBonusRoom ? this.level.height*TILE_SIZE : surface+3*TILE_SIZE;
+      if (this.player.y>limit && !this.player.isDead) {
+        const p=this.player;
+        if (getSettings().assistInvincible || p.starTimer>0) {
           this.softRescue();
         } else {
-          // Falling out of the world is unconditional death (no powerup-shrink rescue).
+          if (p.isPoweredUp) p.shrink();
+          p.hasFire=p.hasCape=false;
+          p.shieldCharges=p.invincibleTimer=0;
           this.playerHit();
         }
+        return;
       }
 
       // Speed-Zoom vor dem Kamera-Follow aktualisieren (passt Viewport an).
@@ -1748,6 +1897,8 @@ export class GameEngine {
         this.player.onGround,
       );
 
+      // Keep the landing edge visible during a long fall.
+      if (!this.inBonusRoom) this.camera.y=Math.min(this.camera.y,Math.max(0,surface+3*TILE_SIZE-this.camera.height));
       this.checkEntityCollisions();
       this.checkCheckpointActivation();
       this.checkFlagCollision();
@@ -1772,29 +1923,8 @@ export class GameEngine {
 
     stepEntities(this);
 
-    // Bewegliche Plattformen: Carry. Die Spielerin wird nur dann von einer
-    // Plattform getragen, wenn sie von oben auf deren Oberkante trifft UND
-    // direkt darunter KEIN fester Boden liegt (also über einer echten Lücke).
-    // Steht fester Boden darunter (Pendel-Enden über Land), trägt der Tile-
-    // Boden — so kann die Figur nie über festem Grund in der Luft hängen.
     for (const e of this.entities) {
-      if (!(e instanceof MovingPlatform)) continue;
-      const p = this.player;
-      const pFeet = p.y + p.height;
-      const overlapX = p.x + p.width > e.x + 3 && p.x < e.x + e.width - 3;
-      const nearTop = pFeet >= e.y - 6 && pFeet <= e.y + e.height + Math.max(2, p.velY);
-      if (!overlapX || !nearTop || p.velY < -0.5) continue;
-      // Fester Boden am Boden-Niveau unter den Füßen? Dann normal stehen,
-      // kein Carry (verhindert Schweben über festem Land an den Pendel-Enden).
-      const groundRow = groundRowOf(this.level);
-      const cMid = Math.floor((p.x + p.width / 2) / TILE_SIZE);
-      const solidBelow = this.physics.isSolid(cMid, groundRow);
-      if (solidBelow) continue;
-      p.y = e.y - p.height;
-      p.velY = 0;
-      p.onGround = true;
-      p.x += e.deltaX;
-      p.y += e.deltaY;
+      if (e instanceof MovingPlatform) this.rideBridge(e, oldFeet);
     }
 
     // Sprungfeder: landet die Spielerin von oben auf der Feder (fallend), wird
@@ -1827,12 +1957,14 @@ export class GameEngine {
       if (!(e instanceof Crate) || !e.alive) continue;
       const p = this.player;
       if (!p.intersects(e)) continue;
+      if (p.ploughing || (p.jungleControls && p.starTimer>0)) { this.destroyCrate(e); continue; }
       const overlapX = Math.min(p.x + p.width, e.x + e.width) - Math.max(p.x, e.x);
       const overlapY = Math.min(p.y + p.height, e.y + e.height) - Math.max(p.y, e.y);
       const pcy = p.y + p.height / 2, ccy = e.y + e.height / 2;
       const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
       if (overlapY <= overlapX) {
         if (pcy < ccy) {
+          if (p.x+p.width-p.footInset <= e.x || p.x+p.footInset >= e.x+e.width) continue;
           // Spielerin über der Kiste: Bodenstampfer zerstört, sonst draufstehen.
           if (p.isGroundPounding) { this.destroyCrate(e); continue; }
           p.y = e.y - p.height;
@@ -1898,18 +2030,19 @@ export class GameEngine {
       }
     }
 
-    // Feuer-Barrieren: reine solide WAND (horizontaler Block), solange nicht
-    // verbrannt. Nur ein Feuerball der Spielerin brennt sie weg (Power-Up
-    // „Feuerblume" wird zur Voraussetzung). Bewusst rein horizontal aufgelöst:
-    // die Barriere sitzt auf einer Plattform mit Dach darüber, die Figur nähert
-    // sich immer seitlich — so kann sie nicht fälschlich obendrauf „klettern".
+    // Vines can be jumped onto or burned with fire.
     for (const e of this.entities) {
       if (!(e instanceof FireBarrier) || !e.solid) continue;
       const p = this.player;
       if (!p.intersects(e)) continue;
+      const inset=p.footInset;
+      if(p.x+p.width-inset<=e.x || p.x+inset>=e.x+e.width)continue;
+      if(oldFeet<=e.y+1 && p.velY>=0){
+        p.y=e.y-p.height;p.velY=0;p.onGround=true;continue;
+      }
       const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
-      if (pcx < ccx) { p.x = e.x - p.width; if (p.velX > 0) p.velX = 0; }
-      else { p.x = e.x + e.width; if (p.velX < 0) p.velX = 0; }
+      if (pcx < ccx) { p.x = e.x - p.width + inset; if (p.velX > 0) p.velX = 0; }
+      else { p.x = e.x + e.width - inset; if (p.velX < 0) p.velX = 0; }
     }
 
     // Feuerball ↔ Feuer-Barriere: der Ball entzündet die Ranke und zerschellt.
@@ -1979,7 +2112,7 @@ export class GameEngine {
     audio.playSfx('coin', pan);
     // Kleiner Rückprall nach dem Stampfer (belohnend, wie beim Block).
     this.player.isGroundPounding = false;
-    this.player.velY = -6;
+    if (!this.player.ploughing && !this.player.starTimer) this.player.velY = -6;
   }
 
   /** Kleine Staub-/Funken-Wolke beim Auslösen der Sprungfeder. */
@@ -2135,14 +2268,18 @@ export class GameEngine {
    * einen Fehltritt einen ganzen Versuch verliert.
    */
   private softRescue() {
+    this.inBonusRoom=false;
+    this.player.inPool=this.player.isSliding=this.player.isGroundPounding=false;
     const spawn = this.checkpointActive && this.checkpointSpawn
       ? this.checkpointSpawn
       : this.level.playerStart;
-    this.player.x = spawn.x;
-    this.player.y = spawn.y;
+    this.player.performUnduck();
+    this.player.x = spawn.x+(this.player.normalWidth-this.player.width)/2;
+    this.player.y = spawn.y+this.player.normalHeight-this.player.height;
     this.player.velX = 0;
     this.player.velY = 0;
     this.player.isJumping = false;
+    if (this.player.jungleControls) this.camera.snapTo(spawn.x + this.player.width/2, spawn.y + this.player.height/2);
     this.player.invincibleTimer = Math.max(this.player.invincibleTimer, 60);
     this.spawnHeartParticles(spawn.x + this.player.width / 2, spawn.y + this.player.height / 2);
     audio.playSfx('powerup');
@@ -2150,6 +2287,7 @@ export class GameEngine {
   }
 
   private respawnPlayer() {
+    this.inBonusRoom=false;
     // Spielbarkeit: wenn der Spieler den Mid-Level-Checkpoint passiert
     // hat, respawnen wir dort statt ganz am Anfang. Das gilt nur
     // innerhalb des laufenden Versuchs (Game-Over / Restart resetten
@@ -2157,13 +2295,15 @@ export class GameEngine {
     const spawn = this.checkpointActive && this.checkpointSpawn
       ? this.checkpointSpawn
       : this.level.playerStart;
-    this.player.x = spawn.x;
-    this.player.y = spawn.y;
+    this.player.performUnduck();
+    this.player.x = spawn.x+(this.player.normalWidth-this.player.width)/2;
+    this.player.y = spawn.y+this.player.normalHeight-this.player.height;
     this.player.velX = 0;
     this.player.velY = 0;
-    this.player.isDead = false;
+    this.player.isDead = this.player.inPool = this.player.isSliding = false;
     this.player.invincibleTimer = 120;
     this.player.isJumping = false;
+    if (this.player.jungleControls) this.camera.snapTo(spawn.x + this.player.width/2, spawn.y + this.player.height/2);
     this.player.deathTimer = 0;
     // Bugfix: Beim Tod (klein) wird die Musik gestoppt und das Todes-Jingle
     // gespielt. Beim Wiedereinstieg (noch Leben übrig) muss die Level-Musik

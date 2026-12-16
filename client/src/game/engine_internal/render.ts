@@ -1,3 +1,9 @@
+import { pipeMarker } from '../renderer/worldArt';
+import { drawCreature } from '../renderer/creatures';
+import { cockpit, keyboard, questionKey, saucer, alienPilot } from '../renderer/cockpit';
+import { lavaPool, ledge, worldBackdrop, worldGround, paintBank, bankTile, worldEnemy } from '../renderer/worldArt';
+import { bonusGrotto, pool, jungleStar, jungleBrick, poolSurface, jungleLandmarks, jungleTimber, isCliff } from '../renderer/jungleRocks';
+import { Art, jungleObject, jungleGround, paintJungleBank, jungleBackdrop, jungleForeground } from '../renderer/jungleArt';
 // All canvas drawing for the active frame. Pulled out of engine.render()
 // so the long per-entity-type switch + theme-ambient dispatch lives in
 // its own file. Reads engine state but does NOT mutate gameplay state.
@@ -89,10 +95,12 @@ function renderWorldLayer(engine: GameEngine): void {
   // Publikums-Erregung (Turnhalle) an den Renderer geben, BEVOR der Hintergrund
   // (mit der jubelnden Tribüne) gezeichnet wird.
   engine.renderer.crowdExcite = engine.crowdExcite;
-  engine.renderer.drawBackground(engine.camera, engine.level.width);
-  if (engine.level.theme === 'jungle') {
-    engine.renderer.drawJungleHaze(engine.camera.x, engine.renderer.viewportW, engine.renderer.viewportH);
-  } else {
+  const alien=engine.level.theme==='alien';
+  if (alien) cockpit(engine);
+  else if (engine.level.theme === 'jungle') {
+    if (!jungleBackdrop(engine.renderer, engine.camera)) engine.renderer.drawBackground(engine.camera, engine.level.width);
+  } else if (!worldBackdrop(engine.renderer,engine.camera)) {
+    engine.renderer.drawBackground(engine.camera, engine.level.width);
     // Aerial-Perspective-Dunst für alle übrigen Welten (Jungle hat seinen
     // eigenen, bereits abgestimmten Haze oben).
     engine.renderer.drawAerialHaze(engine.renderer.viewportW, engine.renderer.viewportH);
@@ -106,6 +114,8 @@ function renderWorldLayer(engine: GameEngine): void {
   // Bodenband (Etappe 1): In Gras-Welten liefert die durchgehende Kurve die
   // Oberfläche; die oberste Boden-Reihe wird daher als reine Erde gezeichnet.
   const groundBaseRow = groundRowOf(engine.level);
+  const jungle = engine.level.theme === 'jungle';
+  const textured = !!worldGround(engine.level.theme);
   const grassBand = engine.level.theme === 'jungle' || engine.level.theme === 'beach' || engine.level.theme === 'australia' || engine.level.theme === 'bluefield' || engine.level.theme === 'forest';
 
   // Waldbach-Schimmer: Tageslicht-Anteil aus dem Level-Fortschritt (wie im
@@ -121,7 +131,7 @@ function renderWorldLayer(engine: GameEngine): void {
   }
 
   // Nahe Vegetation (Büsche) hinter dem Spielfeld, an die Bodenlinie gekoppelt.
-  if (engine.renderer.quality !== 'low') {
+  if (!alien && engine.level.theme !== 'jungle' && engine.renderer.quality !== 'low') {
     renderNearBushes(engine, startCol, endCol);
   }
 
@@ -131,12 +141,92 @@ function renderWorldLayer(engine: GameEngine): void {
     if (!engine.camera.isVisible(entity.x, entity.y, entity.width, entity.height)) continue;
     const screen = engine.camera.worldToScreenInto(entity.x, entity.y, _s);
     const pipeScreen = engine.camera.worldToScreenInto(entity.pipeX, entity.pipeTopY, _s2);
+    if(engine.level.theme==='cave'){
+      const c=engine.renderer.ctx;
+      c.save();c.beginPath();c.rect(screen.x-10,pipeScreen.y-48,entity.width+20,48);c.clip();
+      const drawn=drawCreature(engine.renderer,entity,screen.x,screen.y);
+      c.restore();if(drawn)continue;
+    }
     engine.renderer.drawPiranhaPlant(screen.x, screen.y, entity.width, entity.height, entity.emergeOffset, entity.frame, pipeScreen.y);
   }
 
   for (let row = startRow; row <= endRow; row++) {
     for (let col = startCol; col <= endCol; col++) {
       const tile = engine.level.tiles[row][col];
+      if(alien) {
+        if(row>=groundBaseRow)continue;
+        if(tile===TileType.QUESTION_BLOCK || tile===TileType.QUESTION_BLOCK_USED) {
+          questionKey(engine.renderer.ctx,col*TILE_SIZE-engine.camera.x,row*TILE_SIZE-engine.camera.y,col,tile);
+          continue;
+        }
+      }
+      // Only hide solid ground owned by the terrain strip. Leave tunnels,
+      // hazards and interactable blocks untouched.
+      const gate=engine.level.bossGate;
+      if (gate && col===gate.col && row>=gate.rowTop && row<=gate.rowBottom && tile===TileType.GROUND) {
+        if (row===Math.max(startRow,gate.rowTop)) {
+          const p=engine.camera.worldToScreenInto(col*TILE_SIZE,gate.rowTop*TILE_SIZE,_s);
+          const c=engine.renderer.ctx, height=(gate.rowBottom+1-gate.rowTop)*TILE_SIZE;
+          c.save();c.translate(p.x,p.y);
+          const glow=engine.level.theme==='dragon'?'#ff963b':'#39eaff';
+          const g=c.createLinearGradient(0,0,TILE_SIZE,0);
+          g.addColorStop(0,glow);g.addColorStop(.14,'#291438e8');g.addColorStop(.5,'#664167db');
+          g.addColorStop(.86,'#291438e8');g.addColorStop(1,glow);
+          c.fillStyle=g;c.fillRect(0,0,TILE_SIZE,height);
+          c.strokeStyle=glow;c.lineWidth=2;
+          for(let y=height-12;y>0;y-=32) {
+            c.beginPath();c.moveTo(5,y-6);c.lineTo(16,y);c.lineTo(27,y-6);c.stroke();
+          }
+          c.restore();
+        }
+        continue;
+      }
+      if (textured && row>=groundBaseRow && row<groundBaseRow+3 &&
+          bankTile(engine.level.tiles[groundBaseRow][col]) && bankTile(tile)) continue;
+      if (textured && row===groundBaseRow+3 && bankTile(tile) && bankTile(engine.level.tiles[row-1][col])
+          && bankTile(engine.level.tiles[groundBaseRow][col])) {
+        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+        engine.renderer.ctx.fillStyle='#181529';
+        engine.renderer.ctx.fillRect(p.x,p.y-1,TILE_SIZE,33);
+        continue;
+      }
+      if (textured && (tile===TileType.BRICK || tile===TileType.STONE ||
+          (tile===TileType.WOOD_PLATFORM && !isVacation))) {
+        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+        let last=col;
+        if (tile===TileType.WOOD_PLATFORM) {
+          while (engine.level.tiles[row][last+1]===tile) last++;
+          while (engine.level.tiles[row][col-1]===tile) col--;
+          engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,p);
+        }
+        if (ledge(engine.renderer.ctx,engine.level.theme,p.x,p.y,(last-col+1)*TILE_SIZE,
+            tile===TileType.WOOD_PLATFORM ? 16 : TILE_SIZE,col,tile===TileType.BRICK && row===groundBaseRow)) {
+          col=last;
+          continue;
+        }
+      }
+      if (jungle) {
+        if (isCliff(col,row,groundBaseRow)) continue;
+        if (tile===TileType.BRICK) {
+          const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+          if (jungleBrick(engine.renderer.ctx,p.x,p.y,row===groundBaseRow)) continue;
+        }
+        if (tile === TileType.WOOD_PLATFORM && row <= groundBaseRow) {
+          let first = col, last = col;
+          while (engine.level.tiles[row][first-1] === tile) first--;
+          while (engine.level.tiles[row][last+1] === tile) last++;
+          const p = engine.camera.worldToScreenInto(first*TILE_SIZE, row*TILE_SIZE, _s);
+          if (jungleTimber(engine.renderer.ctx,p.x,p.y,(last-first+1)*TILE_SIZE,16)) {
+            col = last;
+            continue;
+          }
+        }
+        // The contour band owns these three rows, including the bases of cliffs.
+        const base = engine.level.tiles[groundBaseRow][col];
+        if (jungleGround?.naturalWidth && row>=groundBaseRow && row<groundBaseRow+3 &&
+          (base===TileType.GROUND || base===TileType.GROUND_TOP || base===TileType.MOSS_GROUND)
+          && (tile===TileType.GROUND || tile===TileType.GROUND_TOP || tile===TileType.MOSS_GROUND)) continue;
+      }
       // Schilder-Pfosten global ausgeblendet (Owner-Wunsch v460).
       if (tile === TileType.SIGN && !SHOW_TUTORIAL_SIGNS) continue;
       if (tile !== TileType.EMPTY) {
@@ -221,14 +311,58 @@ function renderWorldLayer(engine: GameEngine): void {
 
   // Glatte begehbare Hügel: gekrümmte Erd-Kurve über die flachen Boden-Tiles.
   // Perf-Paket 1: aus einem einmalig gerenderten Weltstreifen geblittet.
-  drawTerrainBand(engine, startCol, endCol);
+  if(alien)keyboard(engine,startCol,endCol);
+  else drawTerrainBand(engine, startCol, endCol);
+  if (jungle) jungleLandmarks(engine.renderer,engine.camera,engine.level.tiles,groundBaseRow,startCol,endCol,engine.player.y);
+  if (textured) {
+    const tiles=engine.level.tiles, c=engine.renderer.ctx;
+    const base=tiles[groundBaseRow], below=tiles[groundBaseRow+1];
+    // Shade the inside of recessed coin pockets even after the lid breaks.
+    // True gaps remain transparent all the way down.
+    for(let col=startCol;col<=endCol;col++){
+      const p=engine.camera.worldToScreenInto(col*TILE_SIZE,groundBaseRow*TILE_SIZE,_s);
+      if (base[col]===TileType.LAVA_TOP || (base[col]===TileType.WATER_TOP && engine.physics.waterHazard)) {
+        const start=col;
+        let first=col;
+        while(base[first-1]===base[start]) first--;
+        while(base[col+1]===base[start]) col++;
+        lavaPool(c,p.x-(start-first)*TILE_SIZE,p.y,(col-first+1)*TILE_SIZE,engine.renderer.time);
+      } else if (base[col]===TileType.WATER_TOP && !isVacation) {
+        const start=col;
+        let first=col;
+        while(base[first-1]===TileType.WATER_TOP) first--;
+        while(base[col+1]===TileType.WATER_TOP) col++;
+        // Continue the surrounding rock behind the translucent pool banks.
+        const left=first*TILE_SIZE,right=(col+1)*TILE_SIZE,top=groundBaseRow*TILE_SIZE;
+        paintBank(c,engine.camera,engine.level.theme,left,right,top+3*TILE_SIZE,()=>top);
+        pool(c,p.x-(start-first)*TILE_SIZE,p.y,right-left,engine.renderer.time);
+      } else if (below?.[col]===TileType.EMPTY && bankTile(tiles[groundBaseRow+2]?.[col])) {
+        // The large gym recesses have an open back and a padded landing.
+        if (engine.level.theme==='gym' && base[col]===TileType.EMPTY && col>=150) continue;
+        if(base[col]===TileType.BRICK || base[col]===TileType.EMPTY) {
+          const y=p.y+(base[col]===TileType.BRICK ? TILE_SIZE : 0);
+          const shade=c.createLinearGradient(0,y,0,p.y+2*TILE_SIZE);
+          shade.addColorStop(0,'#1b1426');shade.addColorStop(1,'#573335');
+          c.fillStyle=shade;c.fillRect(p.x-.4,y,TILE_SIZE+.8,p.y+2*TILE_SIZE-y);
+          ledge(c,engine.level.theme,p.x,p.y+2*TILE_SIZE,TILE_SIZE,TILE_SIZE,col);
+        }
+      }
+    }
+  }
   tintBluefieldGround(engine);
+  for(const {from} of engine.level.warpPipes??[]){
+    if(from.row>=groundBaseRow||from.col<startCol-2||from.col>endCol)continue;
+    const pos=engine.camera.worldToScreen((from.col+1)*TILE_SIZE,from.row*TILE_SIZE);
+    pipeMarker(engine.renderer,pos.x,pos.y,(groundBaseRow-from.row)*TILE_SIZE);
+  }
+  const exitPipe=engine.level.warpPipes?.find(p=>p.from.row>groundBaseRow);
+  if(exitPipe && engine.player.y+engine.player.height>=(exitPipe.from.row-5)*TILE_SIZE)bonusGrotto(engine.renderer,engine.camera,exitPipe.from);
 
   // Gras-Überhang der Grundlinie liefert jetzt das Bodenband (renderTerrainHills,
   // oben aufgerufen). Boden-Deko (Blumen etc.) bleibt für alle Welten.
   // Welt 19: KEINE Boden-Deko-Steine — die grauen Felsen (ROCKPALS.cave, da vacation
   // keinen Palette-Eintrag hat) liegen sonst als Fremdkörper auf dem Foto-Sandweg.
-  if (engine.renderer.quality !== 'low' && !isVacation) {
+  if (engine.renderer.quality !== 'low' && !alien && !isVacation && engine.level.theme !== 'jungle') {
     renderGroundDecor(engine, startCol, endCol, startRow, endRow);
   }
 
@@ -304,9 +438,15 @@ function renderWorldLayer(engine: GameEngine): void {
         stampGlow(gc, getGlowDisc(48, 255, 90, 70, 0.42), gcx, gcy, entity.width / 15);
       }
     }
-    if (entity.hitFlash > 0) engine.renderer.ctx.filter = 'brightness(0) invert(1)';
+    if (entity.hitFlash > 0 && !(alien && entity instanceof Boss)) engine.renderer.ctx.filter = 'brightness(0) invert(1)';
 
-    if (entity instanceof Coin) {
+    if (alien && entity instanceof Boss) {
+      if(entity.onGround)engine.renderer.drawGroundShadow(screen.x+entity.width/2,screen.y+entity.height,entity.width,.85);
+      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.direction,entity.hitFlash,entity.frame,entity.velY);
+    } else if (drawCreature(engine.renderer,entity,screen.x,screen.y)) {
+      // Keep shared hit flashes and warnings below the draw pass.
+    } else if (entity instanceof Coin) {
+      engine.renderer.jungleCoinPhase = entity.x * .019 + entity.y * .006;
       engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.time);
     } else if (entity instanceof MovingPlatform) {
       engine.renderer.drawMovingPlatform(screen.x, screen.y, entity.width, entity.height);
@@ -341,7 +481,9 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawBat(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.direction);
     } else if (entity instanceof PowerUp) {
       if (entity.kind === 'star') {
-        engine.renderer.drawStar(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
+        if (!jungleStar(engine.renderer.ctx,screen.x,screen.y,engine.renderer.time)) {
+          engine.renderer.drawStar(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
+        }
       } else if (entity.kind === 'fire') {
         engine.renderer.drawFireFlower(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
       } else if (entity.kind === 'magnet') {
@@ -351,7 +493,8 @@ function renderWorldLayer(engine: GameEngine): void {
       } else if (entity.kind === 'wings') {
         engine.renderer.drawWings(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
       } else if (entity.kind === 'shield') {
-        engine.renderer.drawShield(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
+        if(alien)saucer(engine.renderer.ctx,screen.x+12,screen.y+11,15,engine.renderer.time);
+        else engine.renderer.drawShield(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
       } else if (entity.kind === 'clock') {
         engine.renderer.drawClock(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
       } else if (entity.kind === 'super') {
@@ -611,11 +754,20 @@ function renderWorldLayer(engine: GameEngine): void {
     // Tarzan-Absprung-„Wusch": goldene Bewegungs-Spur (0..1) + Richtung.
     engine.renderer.playerVineFling = engine.player.vineFlingTimer / 16;
     engine.renderer.playerVineFlingDir = engine.player.vineReleaseDir;
+    engine.renderer.jungleStride = engine.player.groundDistance;
+    engine.renderer.growthRemaining = engine.player.growTimer;
+    const hero=engine.player;
+    engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
+      hero.x+hero.footInset,hero.y+hero.height-86,hero.width-2*hero.footInset,86);
+    engine.renderer.swimDepth=engine.player.inPool
+      ? Math.min(1,Math.max(0,(engine.player.y+engine.player.height-groundBaseRow*TILE_SIZE)/36))
+      : engine.level.theme==='underwater'&&!engine.player.onGround ? .74 : 0;
+    engine.renderer.jungleSlope = engine.player.slope;
     const drawPlayerSprite = () => engine.renderer.drawPlayer(
       playerScreen.x, playerScreen.y,
       engine.player.width, engine.player.height,
       engine.player.direction, engine.player.frame,
-      engine.player.isJumping, engine.player.isRunning,
+      engine.player.jungleControls ? !engine.player.onGround : engine.player.isJumping, engine.player.isRunning,
       engine.player.velY, engine.player.isDead,
       engine.player.invincibleTimer,
       engine.player.isDucking, engine.player.velX,
@@ -638,6 +790,8 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.player.hasFire,
       // Charakterwahl: Stephan-Sprite (echte Frames) global statt Lea/Fiona.
       engine.player.character === 'stephan',
+      engine.player.character === 'vio',
+      engine.player.hasCape, engine.player.isGliding,
     );
     // Stadt: kurze Pfützen-Spiegelung der Figur, wenn sie über einer Pfütze steht
     // (vertikal gespiegelt an der Fußlinie, auf die Pfützen-Ellipse geclippt).
@@ -688,13 +842,31 @@ function renderWorldLayer(engine: GameEngine): void {
       ctx.restore();
     }
     drawPlayerSprite();
+    if(engine.player.shieldCharges>0) {
+      const p=engine.player;
+      if(alien)saucer(engine.renderer.ctx,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.height*.61,engine.renderer.time);
+      else {
+        const c=engine.renderer.ctx;
+        c.save();c.beginPath();c.ellipse(playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.width*.96,p.height*.60,0,0,Math.PI*2);
+        c.strokeStyle='#7bfaff';c.lineWidth=2;c.stroke();c.fillStyle='#3fedff20';c.fill();c.restore();
+      }
+    }
+    if (engine.player.inPool) {
+      let col=Math.floor((engine.player.x+engine.player.width/2)/TILE_SIZE);
+      const row=engine.level.tiles[groundBaseRow];
+      while (row[col-1]===TileType.WATER_TOP) col--;
+      let count=0;
+      while (row[col+count]===TileType.WATER_TOP) count++;
+      const bank=engine.camera.worldToScreenInto(col*TILE_SIZE,groundBaseRow*TILE_SIZE,_s2);
+      if (count) poolSurface(engine.renderer.ctx,bank.x,bank.y,count*TILE_SIZE,engine.renderer.time);
+    }
 
     // Kuschel-Shop: gekaufter Kosmetik-Hut über dem Kopf (rein visuell).
     if (engine.player.cosmetic && !engine.player.isDead) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Kopf-Oberkante; beim Ducken sitzt der Kopf tiefer.
-      const headTop = playerScreen.y + ph * (engine.player.isDucking ? 0.42 : 0.06);
+      const headTop = playerScreen.y + ph * (engine.player.isDucking && !engine.player.jungleControls ? 0.42 : 0.06);
       const cx = playerScreen.x + pw / 2;
       // Sanfte Idle-Wippe synchron zur Figur.
       const bob = engine.player.onGround && !engine.player.isRunning
@@ -707,7 +879,7 @@ function renderWorldLayer(engine: GameEngine): void {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Augen-Höhe (beim Ducken sitzt der Kopf tiefer); leichte Idle-Wippe wie beim Hut.
-      const eyeY = playerScreen.y + ph * (engine.player.isDucking ? 0.52 : 0.20);
+      const eyeY = playerScreen.y + ph * (engine.player.isDucking ? (engine.player.jungleControls ? 0.39 : 0.52) : 0.20);
       const cx = playerScreen.x + pw / 2;
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
@@ -819,18 +991,30 @@ function renderWorldLayer(engine: GameEngine): void {
   // make ambient effects spill beyond the visible viewport.
   const VW = engine.renderer.viewportW;
   const VH = engine.renderer.viewportH;
+  if (theme !== 'jungle') for (const fx of engine.launched) {
+    const t=fx.age, r=engine.renderer;
+    const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
+    r.ctx.save();
+    r.ctx.globalAlpha*=Math.min(1,(32-t)/12);
+    if(drawCreature(r,fx.entity,pos.x,pos.y,t*.2*fx.dir)){r.ctx.restore();continue}
+    if (fx.shell) r.drawKoopa(pos.x,pos.y,32,28,fx.dir,t,true);
+    else worldEnemy(r,pos.x,pos.y,32,28,fx.dir,t,false,t*.2*fx.dir);
+    r.ctx.restore();
+  }
   if (theme === 'jungle') {
-    engine.renderer.drawCloudShadows(engine.camera.x, VW, VH);
-    engine.renderer.drawAtmosphericFog(engine.camera.x, VW, VH);
-    engine.renderer.drawLightRays(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') {
-      engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 238, 180);
-    }
     engine.renderer.drawFallingLeaves(engine.camera.x, VW, VH);
     // Grüne Glühwürmchen auf Wunsch entfernt (beide Leucht-Punkt-Effekte):
     // engine.renderer.drawJungleFireflies(engine.camera.x, VW, VH);
     // engine.renderer.drawAmbientEffects(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawJungleForeground(engine.camera.x, VW, VH);
+    for (const fx of engine.launched) {
+      const t=fx.age, r=engine.renderer;
+      const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
+      r.ctx.save();
+      r.ctx.globalAlpha*=Math.min(1,(32-t)/12);
+      jungleObject(r,fx.shell ? Art.Shell : Art.Boar,pos.x,pos.y,32,28,fx.dir,t*.2*fx.dir);
+      r.ctx.restore();
+    }
+    jungleForeground(engine.renderer, engine.camera);
   } else if (theme === 'cave') {
     engine.renderer.drawCaveAmbient(engine.camera.x, engine.camera.y, VW, VH);
     engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
@@ -862,12 +1046,16 @@ function renderWorldLayer(engine: GameEngine): void {
       }
       // Boss sichtbar halten: eigene Lichtquelle, solange er lebt und im Bild ist.
       for (const e of engine.entities) {
+        if (e.alive && (e instanceof DragonEgg || e instanceof BabyDragon || e instanceof Bat)) {
+          const spot=engine.camera.worldToScreen(e.x+e.width/2,e.y+e.height/2);
+          if(spot.x>-70&&spot.x<VW+70)lights.push({...spot,r:76});
+        }
         if (e instanceof Boss && !e.isDead) {
           const bs = engine.camera.worldToScreenInto(e.x + e.width / 2, e.y + e.height / 2, { x: 0, y: 0 });
           if (bs.x > -120 && bs.x < VW + 120) lights.push({ x: bs.x, y: bs.y, r: 210 });
         }
       }
-      engine.renderer.drawDynamicLighting(lights, 0.5, '5,12,8');
+      engine.renderer.drawDynamicLighting(lights, 0.39, '5,12,8');
     }
     engine.renderer.drawDragonLairForeground(engine.camera.x, VW, VH);
     if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 150, 70, 1.0);
@@ -936,11 +1124,9 @@ function renderWorldLayer(engine: GameEngine): void {
   } else if (theme === 'bluefield') {
     engine.renderer.drawBluefieldAmbient(engine.camera.x, engine.camera.y, VW, VH);
   } else if (theme === 'forest') {
-    // Wald: einzelne große Vordergrund-Bäume ÜBER der Spielfigur — sie läuft
-    // kurz dahinter und verschwindet dabei teilweise. Kritische Zonen (Wasser-
-    // gräben, Checkpoint, Zielfahne) werden ausgespart, damit nie eine Landung
-    // oder wichtige Sicht verdeckt wird.
-    engine.renderer.drawForestForeground(engine.camera, forestFgForbidden(engine.level));
+    // Keep the landing edge readable, even when the foreground scrolls past.
+    jungleForeground(engine.renderer,engine.camera);
+    engine.renderer.drawFallingLeaves(engine.camera.x,VW,VH);
   }
 
   // Phase 3: dynamisches Licht/Dunkelheit in dunklen Welten (experimentell,
@@ -2349,7 +2535,7 @@ function renderPostLayer(engine: GameEngine): void {
   const VH = engine.renderer.viewportH;
   // Final colour grade (per-world tint + vignette + tilt-shift) so the
   // parallax, tiles and sprites all sit under one cohesive atmosphere.
-  engine.renderer.drawSceneGrade(theme, VW, VH);
+  if (theme !== 'jungle') engine.renderer.drawSceneGrade(theme, VW, VH);
 
   // Welt 19: erst Wasser-Glitzern über die Lagune (unter den Palmen), dann die
   // Vordergrund-Occluder — dunkle Palmwedel in den oberen Ecken (Tropen/Küste),
@@ -2898,7 +3084,7 @@ function decorSeaweed(ctx: CanvasRenderingContext2D, bx: number, by: number, pal
 // über die flachen Boden-Tiles gelegt. Theme-Farben für die Gras-Welten.
 // Bluefield-Reise: Boden-Belag pro Sektion (folgt der Hügelkurve). Willkommen
 // bleibt blaue Wiese; U1 = heller Office-Boden, MatchSuite = Blueprint-Navy,
-// GKV = nebliger Grau-Boden. Deckend über das Gras-Bodenband gelegt.
+// GKV = nebliger Grau-Boden. Die Bodentextur bleibt sichtbar.
 function tintBluefieldGround(engine: GameEngine): void {
   if (engine.level.theme !== 'bluefield') return;
   const ctx = engine.renderer.ctx;
@@ -2929,8 +3115,11 @@ function tintBluefieldGround(engine: GameEngine): void {
     const surfY = (smoothGroundY(hills, worldX) ?? baseRow * T) + 2.5;
     const screenY = surfY - cam.y;
     if (screenY >= VH) continue;
+    ctx.save();
+    ctx.globalAlpha*=.23;
     ctx.fillStyle = fill;
-    ctx.fillRect(sxp, screenY, step + 1, VH - screenY);
+    ctx.fillRect(sxp,screenY,step,Math.max(0,(baseRow+3)*T-cam.y-screenY));
+    ctx.restore();
   }
 }
 
@@ -2948,7 +3137,7 @@ const TERRAIN_CACHE_THEMES = new Set(['jungle', 'beach', 'australia', 'bluefield
 
 function terrainCacheToken(engine: GameEngine): string {
   const l = engine.level;
-  return `${l.theme}|${l.width}|${l.name}`;
+  return `${l.theme}|${l.width}|${l.name}|${l.theme === 'jungle' ? jungleGround?.naturalWidth : !!worldGround(l.theme)}`;
 }
 
 function buildTerrainCache(engine: GameEngine): void {
@@ -2995,7 +3184,7 @@ function buildTerrainCache(engine: GameEngine): void {
 /** Ersetzt den pro-Frame-Aufruf von renderTerrainHills: baut den Cache bei Bedarf
  *  einmalig und blittet dann nur den sichtbaren Ausschnitt. */
 function drawTerrainBand(engine: GameEngine, startCol: number, endCol: number): void {
-  if (!TERRAIN_CACHE_THEMES.has(engine.level.theme)) {
+  if (!worldGround(engine.level.theme) && !TERRAIN_CACHE_THEMES.has(engine.level.theme)) {
     renderTerrainHills(engine, startCol, endCol); // Nicht-Graswelten: unverändert
     return;
   }
@@ -3004,7 +3193,10 @@ function drawTerrainBand(engine: GameEngine, startCol: number, endCol: number): 
   if (!cache) return;
   const cam = engine.camera;
   const vw = engine.renderer.viewportW;
-  const sx = Math.max(0, Math.min(cache.width - 1, Math.floor(cam.x)));
+  // Sample the shaken viewport too, otherwise a hit exposes a vertical
+  // strip of the backdrop at the edge of the terrain.
+  const origin = cam.worldToScreenInto(0, _terrainTopY, _s);
+  const sx = Math.max(0, Math.min(cache.width - 1, -origin.x));
   const sw = Math.min(cache.width - sx, vw + 2);
   if (sw <= 0) return;
   // Zielposition über die echte Kamera bestimmen (inkl. Shake + Rundung), damit
@@ -3022,7 +3214,7 @@ function renderTerrainHills(
   const isDry = theme === 'australia' || theme === 'beach'; // Sandkruste statt Gras (Outback/Strand)
   const isCloud = theme === 'sky';
   const isIce = theme === 'ice';
-  if (!isGrassWorld && !isCloud && !isIce) return; // Gras-Welten + Wolken + Eis
+  if (!isGrassWorld && !isCloud && !isIce && !worldGround(theme)) return; // Gras-Welten + Wolken + Eis
   const hills = engine.level.terrainHills ?? [];
   // Erd- und Gras-Töne exakt wie drawGroundTile / renderJungleGrass, damit der
   // Hügel in Farbe UND Textur (Kiesel, struppiges Gras) mit dem Boden verschmilzt.
@@ -3088,7 +3280,9 @@ function renderTerrainHills(
   const isGroundCol = (c: number): boolean => {
     if (c < 0 || c >= engine.level.width) return false;
     const t = tiles[baseRow][c];
-    return t === TileType.GROUND || t === TileType.GROUND_TOP || t === TileType.ICE || t === TileType.ICE_TOP;
+    if (theme!=='jungle' && worldGround(theme)) return bankTile(t);
+    return t === TileType.GROUND || t === TileType.GROUND_TOP || t === TileType.ICE || t === TileType.ICE_TOP
+      || (theme === 'jungle' && (t === TileType.MOSS_GROUND || t === TileType.WATER_TOP));
   };
   // Zusammenhängende Boden-Segmente im erweiterten Sichtbereich (echte Grenzen
   // an Wasser/Abgründen). Eine durchgehende Kurve pro Segment, Hügel inklusive.
@@ -3131,6 +3325,11 @@ function renderTerrainHills(
       }
       ctx.closePath();
     };
+
+    if (theme !== 'jungle' && paintBank(ctx, engine.camera,theme,x0,x1,bottomWorldY,
+      wx => surfY(wx)-RENDER_DROP)) continue;
+    if (theme === 'jungle' && paintJungleBank(ctx, engine.camera, x0, x1, bottomWorldY,
+      wx => surfY(wx) - RENDER_DROP)) continue;
 
     // Wolken-Hügel (Sky): weiche weiße Masse mit hellblauen Unterschatten und
     // fluffiger Bogen-Oberkante statt Erde/Gras.

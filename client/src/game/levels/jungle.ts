@@ -3,6 +3,10 @@ import { smoothGroundY } from '../terrain';
 import { bindHelpers, bindCoinHelpers, buildUndergroundRoom, clearHillHeadroom, fixPowerBlocksOverHills } from '../levelHelpers';
 import type { LevelData, EntitySpawn } from '../level';
 
+export const jungleCliffs = [
+  { col:88, rows:4 }, { col:94, rows:5 }, { col:100, rows:4 },
+];
+
 const _ = TileType.EMPTY;
 const Q = TileType.QUESTION_BLOCK;
 const FL = TileType.DECORATION_FLOWER;
@@ -31,6 +35,25 @@ export function createJungleLevel(): LevelData {
   const { set, fillGround, fillMossGround, addBricks, addPipe, addWoodBridge, addVines, addWater, addOneWayRow, addNoteBlock } =
     bindHelpers({ tiles, width, height, groundRow: ground });
 
+  const terrainHills = [
+    // Welliges Profil: lang gezogene Anstiege stark variierender Höhe.
+    { startCol: 9,  endCol: 15, peakTiles: 1.5, baseRow: ground, skew: 0 },     // kleiner Start-Hügel, 3 Kacheln vor Sprungfeder (18)
+    { startCol: 31, endCol: 55, peakTiles: 2.5, baseRow: ground, skew: 0.2 },    // niedrig, lang gezogen
+    { startCol: 128, endCol: 141, peakTiles: 3.5, baseRow: ground, skew: 0.2 },  // mittel-hoch, endet vor Sprungfeder-Sektion (144)
+    { startCol: 164, endCol: 192, peakTiles: 1.8, baseRow: ground, skew: 0.1 },  // ganz flach, sehr lang
+    { startCol: 199, endCol: 236, peakTiles: 4.8, baseRow: ground, skew: 0.3 },  // höchster, Finale-Anstieg
+  ];
+
+  // Sample the uphill side as well as the centre. Allow a full powered
+  // character (94px), half its width (31px) and one sprint tick at entry.
+  const clearanceRow = (col:number,row:number) => {
+    for(let x=col*TILE_SIZE-41;x<=(col+1)*TILE_SIZE+41;x+=2) {
+      const surface=smoothGroundY(terrainHills,x);
+      if (surface!==null) row=Math.min(row,Math.floor((surface-96)/TILE_SIZE)-1);
+    }
+    return row;
+  };
+
   // Power-up-/Herz-Blöcke zentral sammeln: für JEDEN wird garantiert ein
   // Q-Tile gesetzt, sonst feuert hitBlock() nie. Das verhindert die häufigste
   // Verdrahtungs-Falle.
@@ -38,6 +61,7 @@ export function createJungleLevel(): LevelData {
     super: [], heart: [], fire: [], magnet: [], cape: [], shield: [],
   };
   const addBlock = (kind: keyof typeof powerBlocks, col: number, row: number) => {
+    row = clearanceRow(col,row);
     set(col, row, Q);
     powerBlocks[kind].push(`${col},${row}`);
   };
@@ -65,7 +89,7 @@ export function createJungleLevel(): LevelData {
   addBlock('super', 5, ground - 4);
   set(6, ground - 1, TileType.SIGN);
   set(8, ground - 4, Q);
-  set(9, ground - 1, TileType.SIGN);   // Hinweis zu den Flügeln bei col 10
+  set(9, ground - 1, TileType.SIGN);   // Hinweis zu den Flügeln bei col 7
   addBlock('heart', 12, ground - 4);
   set(3, ground - 1, FL);
   set(21, ground - 1, FL);
@@ -76,10 +100,7 @@ export function createJungleLevel(): LevelData {
   // ====================================================================
   //  BEAT 2 — Erste Lücke (cols 25–44): Springen lernen.
   // ====================================================================
-  // Faires Telegraphing (Gameplay-Audit G-Wasser): Warnung vor tödlichem Wasser
-  // wird jetzt schild-frei über den globalen Gefahren-Marker gelöst (siehe
-  // render.ts drawWaterHazardWarnings) — Tutorial-Schilder sind Owner-seitig
-  // (v460) global ausgeblendet, ein SIGN-Tile wäre unsichtbar gewesen.
+  // Shallow pools can be crossed by wading or jumping.
   addWater(26, 27);
   fillGround(28, 44, ground);
   addBlock('fire', 32, ground - 4);
@@ -120,9 +141,7 @@ export function createJungleLevel(): LevelData {
   //  BEAT 5 — Höhe & Fledermäuse (cols 85–108): nach oben klettern.
   // ====================================================================
   fillMossGround(85, 108, ground);
-  fillMossGround(88, 90, ground - 4);
-  fillMossGround(94, 96, ground - 5);
-  fillMossGround(100, 102, ground - 4);
+  for (const { col, rows } of jungleCliffs) fillMossGround(col, col+2, ground-rows);
   addVines(87, ground - 9, ground - 6);
   addBlock('cape', 105, ground - 4);
   set(92, ground - 1, FL);
@@ -169,18 +188,20 @@ export function createJungleLevel(): LevelData {
   fillGround(181, 239, ground);
   addWater(196, 197);
   fillGround(198, 239, ground);
-  // Ziegel+Q von cols 205–207 (auf dem steilen Finale-Hügel 199–236, wo die
-  // ansteigende Kurve der großen Figur die Kopffreiheit nahm) auf den FLACHEN
-  // Abschnitt davor (185–187) verlegt — dort erreichbar UND ohne Lauf-Blockade.
-  addBricks(185, 3, ground - 4);
-  set(186, ground - 4, Q);
+  const lastRow = clearanceRow(185,ground-4);
+  addBricks(185, 3, lastRow);
+  set(186, lastRow, Q);
   set(232, ground - 1, FL);
 
   // -------------------------------------------------------------------
   //  Gegner — bewusst sparsam und gestaffelt.
   // -------------------------------------------------------------------
   const entities: EntitySpawn[] = [];
-  const G = (col: number, row = ground - 2) => entities.push({ type: EntityType.GOOMBA, x: col * TILE_SIZE, y: row * TILE_SIZE });
+  // Keep the arrival area, wing pickup and landing zones safe even after a long pause.
+  const G = (col: number, left: number, right: number) => entities.push({
+    type: EntityType.GOOMBA, x: col * TILE_SIZE, y: (ground-2) * TILE_SIZE,
+    patrol: [left*TILE_SIZE, right*TILE_SIZE],
+  });
   const K = (col: number, row = ground - 2) => entities.push({ type: EntityType.KOOPA, x: col * TILE_SIZE, y: row * TILE_SIZE });
   const Pi = (col: number, row: number) => entities.push({ type: EntityType.PIRANHA, x: col * TILE_SIZE, y: row * TILE_SIZE });
   const Ba = (col: number, row: number) => entities.push({ type: EntityType.BAT, x: col * TILE_SIZE, y: row * TILE_SIZE });
@@ -190,30 +211,37 @@ export function createJungleLevel(): LevelData {
   const Cr = (col: number) => entities.push({ type: EntityType.CRATE, x: col * TILE_SIZE, y: ground * TILE_SIZE });
 
   // Paket 2: Flügel = freispielbare Doppelsprung-Fähigkeit. Ganz früh in Welt 1
-  // auf dem flachen Ankunfts-Weg platziert (col 10, Kopfhöhe), damit sie mit
+  // auf dem flachen Ankunfts-Weg platziert (col 7, Kopfhöhe), damit sie mit
   // einem einzelnen Sprung sicher erreichbar ist und der frühe Teil auch ohne
   // Doppelsprung passierbar bleibt. Ab hier ist der Doppelsprung dauerhaft frei.
-  entities.push({ type: EntityType.WINGS, x: 10 * TILE_SIZE, y: (ground - 3) * TILE_SIZE });
+  entities.push({ type: EntityType.WINGS, x: 7 * TILE_SIZE, y: (ground - 2) * TILE_SIZE });
+
+  // One fixed star just after the wings and another after the checkpoint.
+  for (const col of [10,118]) {
+    const x=col*TILE_SIZE+4;
+    const floor=smoothGroundY(terrainHills,x+12) ?? ground*TILE_SIZE;
+    entities.push({type:EntityType.STAR,x,y:floor-48});
+  }
 
   // Level 1 = sehr leicht: nur wenige Goombas, ein Koopa zur Einführung.
   // Keine Piranhas, Fledermäuse, Stachelbälle oder Affen — die kommen später.
-  G(17);   // BEAT 1: erster Stomp
-  G(36);   // BEAT 2: nach der ersten Lücke
+  G(17, 16, 19);
+  G(36, 36, 40);
   K(66);   // BEAT 4: Koopa-Einführung
-  G(122);  // BEAT 6: Kombination (aus Checkpoint-Zone 113 verschoben)
+  G(122, 119, 122);
   K(157);  // BEAT 7: Höhepunkt (statt Stachelball/Affe)
 
   // Sprungfedern: neue Umwelt-Interaktion — hoch katapultieren, Münzen/Höhen
   // erreichen. Auf freiem Flachgrund platziert (rasten auf die Kurve ein).
   Sp(48);
-  Sp(113);   // (war 110 = über Wasser) → auf festen Boden verschoben
+  Sp(114);   // Freier Auslauf nach der beweglichen Brücke.
 
   // Schiebbare/zerstörbare Kisten (Umwelt-Interaktion): schieben, als Stufe
   // nutzen, per Bodenstampfer zerbrechen. Im gegnerfreien Münz-Garten (Beat 3),
   // offener Flachgrund ohne Brücken/Lücken → sauberer Spiel-Showcase.
   Cr(46);
   Cr(56);
-  G(202);  // BEAT 8: letzter Gegner vor dem Ziel
+  G(202, 202, 206);
 
   // Feuer-Ranke des Feuer-Tors (Beat 7, col 147): füllt die Grube (rows 14–15)
   // und sperrt die Münz-Kammer, bis ein Feuerball sie wegbrennt.
@@ -232,12 +260,12 @@ export function createJungleLevel(): LevelData {
   addOneWayRow(143, 4, ground - 6);
   addCoinRow(143, 4, ground - 7);
   addCoinRow(143, 4, ground - 8);
-  addCoinRow(17, 3, ground - 4); // Belohnung (Sprungfeder entfernt → auf Sprunghöhe)
+  addCoinRow(18, 3, ground - 4); // Belohnung (Sprungfeder entfernt → auf Sprunghöhe)
   addCoinRow(9, 4, ground - 3);
   // Paket 2 · Doppelsprung-Belohnung: hoher Münz-Bogen direkt nach den Flügeln.
-  // Die Enden (Boden-3) sind mit einem Sprung erreichbar, die Spitze (Boden-8)
+  // Die Enden (Boden-3) sind mit einem Sprung erreichbar, die Spitze (Boden-7)
   // NUR mit Doppelsprung → belohnt die neue Fähigkeit, ohne je zu blockieren.
-  addCoinArc(13, 5, ground - 3, 5);
+  addCoinArc(13, 5, ground - 3, 4);
   addCoinArc(26, 3, ground - 2, 2);
   addCoinRow(38, 4, ground - 5);
   addCoinRow(48, 3, ground - 5);
@@ -246,12 +274,12 @@ export function createJungleLevel(): LevelData {
   addCoinRow(80, 3, ground - 6);
   addCoinRow(88, 3, ground - 6);
   addCoinRow(94, 3, ground - 7);
-  addCoinRow(100, 3, ground - 6);
-  addCoinArc(109, 3, ground - 2, 2);
+  addCoinRow(99, 3, ground - 6); // 102 bleibt für den Tempelstein frei.
+  addCoinArc(109, 3, ground - 4, 1);
   addCoinArc(126, 3, ground - 2, 2);
   addCoinArc(160, 3, ground - 2, 2);
   addCoinRow(164, 3, ground - 6);
-  addCoinRow(169, 3, ground - 7);
+  addCoinRow(167, 3, ground - 7); // 170 bleibt für den Tempelstein frei.
   addCoinArc(196, 3, ground - 2, 2);
   addCoinRow(220, 5, ground - 6);
   // Belohnung unter der Ziegel-Brücke (Bodenstampf-Tor, Grube bei cols 71–73).
@@ -268,7 +296,6 @@ export function createJungleLevel(): LevelData {
   set(58, ground - 1, TileType.DECORATION_PROP);
   set(69, ground - 1, TileType.DECORATION_PROP);
   set(80, ground - 1, TileType.DECORATION_PROP);
-  set(94, ground - 1, TileType.DECORATION_PROP);
   set(107, ground - 1, TileType.DECORATION_PROP);
   set(118, ground - 1, TileType.DECORATION_PROP);
   set(129, ground - 1, TileType.DECORATION_PROP);
@@ -281,14 +308,6 @@ export function createJungleLevel(): LevelData {
 
   // Hügel-Zonen: Boden-Oberkante zu reiner Erde — die glatte Hügelkurve liefert
   // Gras und Oberfläche, das Tile-Gras würde sonst an den Rändern durchscheinen.
-  const terrainHills = [
-    // Welliges Profil: lang gezogene Anstiege stark variierender Höhe.
-    { startCol: 9,  endCol: 15, peakTiles: 1.5, baseRow: ground, skew: 0 },     // kleiner Start-Hügel, 3 Kacheln vor Sprungfeder (18)
-    { startCol: 31, endCol: 55, peakTiles: 2.5, baseRow: ground, skew: 0.2 },    // niedrig, lang gezogen
-    { startCol: 128, endCol: 141, peakTiles: 3.5, baseRow: ground, skew: 0.2 },  // mittel-hoch, endet vor Sprungfeder-Sektion (144)
-    { startCol: 164, endCol: 192, peakTiles: 1.8, baseRow: ground, skew: 0.1 },  // ganz flach, sehr lang
-    { startCol: 199, endCol: 236, peakTiles: 4.8, baseRow: ground, skew: 0.3 },  // höchster, Finale-Anstieg
-  ];
   // Boden-Oberkante in Hügel-Zonen zu reiner Erde (glatte Kurve liefert Gras).
   for (const h of terrainHills)
     for (let c = h.startCol; c <= h.endCol; c++) set(c, ground, TileType.GROUND);
@@ -336,10 +355,10 @@ export function createJungleLevel(): LevelData {
     tiles,
     entities,
     movingPlatforms: [
-      { centerCol: 108, centerRow: ground - 2, widthTiles: 3, amplitudeTiles: 3, path: 'horizontal', speed: 0.8 },
+      { centerCol: 108, centerRow: ground - 2, widthTiles: 3, amplitudeTiles: 1.5, path: 'horizontal', speed: 0.8 },
     ],
     terrainHills,
-    playerStart: { x: 3 * TILE_SIZE, y: (ground - 2) * TILE_SIZE },
+    playerStart: { x: 3 * TILE_SIZE, y: ground*TILE_SIZE-80 },
     flagPosition: { x: 235 * TILE_SIZE, y: (ground - 10) * TILE_SIZE },
     checkpoint: { col: 113, row: ground },
     warpPipes,

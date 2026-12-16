@@ -1,7 +1,8 @@
 import React from 'react';
-import runSheetFiona from '@assets/run_sheet_fiona.webp';
-import runSheetLea from '@assets/run_sheet_lea.webp';
-import { STEPHAN_FRAME_URLS } from '../../game/assets/stephanSprites';
+import fionaStand from '@assets/jungle-fiona.webp';
+import leaStand from '@assets/jungle-lea.webp';
+import stephanStand from '@assets/jungle-stephan.webp';
+import vioStand from '@assets/jungle-vio.webp';
 import { audio } from '../../game/audio';
 
 // Mathe-Modus: Rechenaufgaben nach jedem Level (oder als reiner Übungsmodus vom
@@ -106,13 +107,11 @@ function buildQuestions(cfg: MathCfg): Q[] {
   return out;
 }
 
-// Für Lea/Fiona ist sheetW = 4×fw (Streifen; die Anzeige zeigt statisch das
-// erste Frame). Für Stephan nutzen wir ein einzelnes Frame (sheetW = fw), auf
-// eine mascot-taugliche Größe herunterskaliert (Seitenverhältnis ~157:176).
 const MASCOT: Record<string, { sheet: string; fw: number; fh: number; sheetW: number }> = {
-  fiona: { sheet: runSheetFiona, fw: 47, fh: 72, sheetW: 188 },
-  lea: { sheet: runSheetLea, fw: 71, fh: 84, sheetW: 284 },
-  stephan: { sheet: STEPHAN_FRAME_URLS[0], fw: 54, fh: 60, sheetW: 54 },
+  fiona: { sheet: fionaStand, fw: 63, fh: 70, sheetW: 63 },
+  lea: { sheet: leaStand, fw: 63, fh: 70, sheetW: 63 },
+  stephan: { sheet: stephanStand, fw: 63, fh: 70, sheetW: 63 },
+  vio: { sheet: vioStand, fw: 63, fh: 70, sheetW: 63 },
 };
 
 export function MathQuiz(

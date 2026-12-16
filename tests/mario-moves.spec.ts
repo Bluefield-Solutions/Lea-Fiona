@@ -79,9 +79,10 @@ test.describe('Mario-feel movement regressions', () => {
     const initial = await page.evaluate(() => {
       const g: any = (window as any).__game;
       const p = g.player;
+      g.physics.terrainHills = []; // Isolate the 60-frame charge on level ground.
       p.x = 100;
       p.y = 348;          // PLAYER_FEET_Y
-      p.velX = 7.5;       // PLAYER_RUN_SPEED — start saturated
+      p.velX = 6.8;       // PLAYER_RUN_SPEED — start saturated
       p.velY = 0;
       p.onGround = true;
       // Hold right + sprint.
@@ -285,7 +286,7 @@ test.describe('Mario-feel movement regressions', () => {
       g.input.keys.clear();
 
       // ----- First stomp -----
-      const goombaA = setupForStompAt(320, 320);
+      const goombaA = setupForStompAt(96, 96);
       const scoreBeforeA = p.score;
       const framesA = stepUntilGoombaDies(goombaA);
       const scoreAfterA = p.score;
@@ -296,7 +297,7 @@ test.describe('Mario-feel movement regressions', () => {
       // Teleport player above Goomba B and reset fall velocity. Crucially
       // we do NOT touch onGround/airComboCount so the combo chain stays
       // intact (engine resets airComboCount only on landing/wall-jump).
-      const goombaB = setupForStompAt(500, 500);
+      const goombaB = setupForStompAt(608, 608);
       const scoreBeforeB = p.score;
       const framesB = stepUntilGoombaDies(goombaB);
       const scoreAfterB = p.score;
@@ -338,9 +339,8 @@ test.describe('Mario-feel movement regressions', () => {
       };
     });
     expect(initial.active, 'Checkpoint startet inaktiv').toBe(false);
-    expect(initial.spawnX, 'Jungle-Checkpoint sitzt grob bei col=120').toBeGreaterThan(3800);
-    expect(initial.spawnX).toBeLessThan(3900);
-    expect(initial.triggerX).toBeGreaterThan(3800);
+    expect(initial.spawnX).toBe(113 * TILE);
+    expect(initial.triggerX).toBe(113 * TILE + TILE / 2);
 
     // Spieler an die Checkpoint-Säule teleportieren und einen Frame
     // simulieren, damit checkCheckpointActivation() greift.
@@ -368,8 +368,7 @@ test.describe('Mario-feel movement regressions', () => {
       return g.player.x;
     });
     // Respawn muss in Checkpoint-Nähe sein (nicht am Levelanfang bei x=96).
-    expect(respawnX, 'Respawn beim Checkpoint, nicht am Levelanfang').toBeGreaterThan(3800);
-    expect(respawnX).toBeLessThan(3900);
+    expect(respawnX).toBe(initial.spawnX);
     expect(respawnX, 'Respawn liegt nicht mehr beim playerStart').not.toBe(initial.playerStartX);
   });
 

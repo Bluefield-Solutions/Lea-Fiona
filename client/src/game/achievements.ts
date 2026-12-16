@@ -31,7 +31,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'all_levels',
     name: 'Welten-Meisterin',
-    description: 'Schaffe alle 19 Welten.',
+    description: 'Schaffe alle 20 Welten.',
     icon: '🏆',
   },
   {
@@ -207,6 +207,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Schaffe Stephans Urlaub.',
     icon: '🏝️',
   },
+  { id: 'alien_clear', name: 'UFO-Pilotin', description: 'Besiege das Alien in Leas Raumschiff.', icon: '🛸' },
   // Sammelbare Kuschel-Sticker (versteckt im Plüsch-Traumland).
   {
     id: 'plush_teddy',

@@ -152,6 +152,7 @@ export function tryStarKill(engine: GameEngine, entity: Entity): boolean {
   if (engine.player.starTimer <= 0) return false;
   if ('isDead' in entity && (entity as { isDead?: boolean }).isDead) return false;
   entity.alive = false;
+  engine.launchEnemy(entity);
   audio.playSfx('stomp', engine.panForWorldX(entity.x + entity.width / 2));
   applyStompCombo(engine, STAR_KILL_SCORE, entity);
   engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height);
@@ -383,6 +384,7 @@ export function runEntityCollisions(engine: GameEngine): void {
         }
         if (entity.kind === 'shield') {
           player.applyShield();
+          if(engine.level.theme==='alien') engine.particles.push(engine.acquireFloatingText(entity.x,entity.y-34,'UFO-Schild aktiv!'));
           player.addScore(500);
           engine.carryStats.score = player.score;
           engine.spawnHeartParticles(entity.x + entity.width / 2, entity.y + entity.height / 2);
@@ -415,10 +417,11 @@ export function runEntityCollisions(engine: GameEngine): void {
         }
         if (entity.kind === 'star') {
           player.applyStar();
+
           player.addScore(1000);
           engine.carryStats.score = player.score;
           engine.spawnStarParticles(entity.x + entity.width / 2, entity.y + entity.height / 2);
-          engine.particles.push(engine.acquireFloatingText(entity.x, entity.y - 10, '+1000'));
+          if (!player.jungleControls) engine.particles.push(engine.acquireFloatingText(entity.x, entity.y - 10, '+1000'));
           engine.shakeCamera(5, 10);
           audio.playSfx('powerup');
         } else {
@@ -538,6 +541,16 @@ export function runEntityCollisions(engine: GameEngine): void {
     // generic-contact branch below (line ~550).
     if (entity instanceof BigBoo && entity.hidden) continue;
 
+    if (player.ploughing && player.intersects(entity) && isStarKillable(entity)) {
+      if ('isDead' in entity && entity.isDead) continue;
+      entity.alive=false;
+      engine.launchEnemy(entity);
+      applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
+      engine.spawnStarParticles(entity.x+entity.width/2,entity.y+entity.height/2);
+      audio.playSfx('stomp');
+      continue;
+    }
+
     // Superkraft aktiv: jeder berührte Gegner stirbt sofort, über die ganze
     // Move-Dauer (ergänzt den einmaligen Wipe beim Auslösen).
     if (player.superMoveTimer > 0 && player.intersects(entity)) {
@@ -601,8 +614,8 @@ export function runEntityCollisions(engine: GameEngine): void {
             engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height * 0.4);
             engine.shakeCamera(9, 22);
             engine.hitStopFrames = Math.max(engine.hitStopFrames, 6);
-            engine.acquireFloatingText(entity.x + entity.width / 2 - 34, entity.y - 12, 'SYSTEM DOWN!', 1.4);
-            engine.acquireFloatingText(entity.x + entity.width / 2 - 30, entity.y - 38, '→ GO LIVE frei!', 1.0);
+            engine.acquireFloatingText(entity.x + entity.width / 2 - 34, entity.y - 12, engine.level.theme==='alien' ? 'Alien besiegt!' : engine.level.theme==='dragon' ? 'Drache besiegt!' : 'SYSTEM DOWN!', 1.4);
+            engine.acquireFloatingText(entity.x + entity.width / 2 - 30, entity.y - 38, engine.level.theme!=='bluefield' ? 'Tor offen!' : '→ GO LIVE frei!', 1.0);
           } else {
             engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height * 0.4);
             engine.shakeCamera(3, 6);

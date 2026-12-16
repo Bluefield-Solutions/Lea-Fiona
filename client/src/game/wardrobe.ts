@@ -72,7 +72,7 @@ export interface WardrobeItem {
    * Ankleide-Vorschau dieses Bild deckungsgleich über das Basis-Sprite —
    * andernfalls wird (falls vorhanden) prozedural gezeichnet.
    */
-  img?: Partial<Record<'lea' | 'fiona' | 'stephan', string>>;
+  img?: Partial<Record<'lea' | 'fiona' | 'stephan' | 'vio', string>>;
 }
 
 /**

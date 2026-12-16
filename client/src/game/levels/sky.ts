@@ -118,7 +118,7 @@ export function createSkyLevel(): LevelData {
   addBricks(72, 3, ground - 4);
   set(73, ground - 4, Q);
   addOneWayRow(80, 3, ground - 4);
-  addBlock('super', 85, ground - 4);
+  addBlock('super', 85, ground - 6);
   G(78);
 
   // ====================================================================

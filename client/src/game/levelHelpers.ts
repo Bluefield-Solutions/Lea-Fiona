@@ -326,3 +326,33 @@ export function liftCoinsOffSolids(level: {
   }
   return lifted;
 }
+
+// Run after auto-placement, before pickups or physics are initialised. A
+// character can overlap either corner of a block while standing uphill.
+export function clearQuestionBlocks(level:import('./level').LevelData, height:number, halfFoot:number) {
+  const {tiles,terrainHills:hills,width}=level;
+  const ground=level.groundRow??level.height-2;
+  const groups=[level.starBlocks,level.heartBlocks,level.fireBlocks,level.shieldBlocks,
+    level.magnetBlocks,level.capeBlocks,level.clockBlocks,level.superBlocks];
+  for(let col=0;col<width;col++){
+    let floor=ground*TILE_SIZE;
+    for(let x=col*TILE_SIZE-halfFoot;x<=(col+1)*TILE_SIZE+halfFoot;x++){
+      floor=Math.min(floor,smoothGroundY(hills,x)??floor);
+    }
+    for(let row=1;row<ground;row++){
+      if(tiles[row][col]!==TileType.QUESTION_BLOCK)continue;
+      let top=Math.floor((floor-height-1)/TILE_SIZE)-1;
+      if(top>=row)continue;
+      while(top>0 && tiles[top][col]!==TileType.EMPTY)top--;
+      if(top<1)continue;
+      tiles[top][col]=TileType.QUESTION_BLOCK;
+      tiles[row][col]=TileType.EMPTY;
+      for(const list of groups){
+        if(!list)continue;
+        for(let i=0;i<list.length;i++){
+          if(list[i]===col+','+row)list[i]=col+','+top;
+        }
+      }
+    }
+  }
+}

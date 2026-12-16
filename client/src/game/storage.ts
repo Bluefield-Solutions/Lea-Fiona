@@ -404,14 +404,26 @@ function safeRead(): SaveData {
   }
 }
 
+function flushPendingSave() {
+  if (writeTimer === null) return;
+  window.clearTimeout(writeTimer);
+  writeTimer = null;
+  if (cache) safeLocalSet(KEY_V2, JSON.stringify(cache));
+}
+
+// Keep the debounce during play, but never abandon the last pickup on reload
+// or when a mobile browser suspends the tab in the background.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushPendingSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushPendingSave();
+  });
+}
+
 function scheduleWrite() {
   if (typeof window === 'undefined') return;
   if (writeTimer !== null) window.clearTimeout(writeTimer);
-  writeTimer = window.setTimeout(() => {
-    writeTimer = null;
-    if (!cache) return;
-    safeLocalSet(KEY_V2, JSON.stringify(cache));
-  }, 200);
+  writeTimer = window.setTimeout(flushPendingSave, 200);
 }
 
 function active(): Profile {

@@ -1,9 +1,20 @@
+import { worldEnemy } from './worldArt';
+import { Art, jungleObject } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 import { CHUCK_HITS_TO_KILL } from '../constants';
 import { drawDinoSprite, softShadowEllipse } from './enemies-core.ts';
 
 function drawPiranhaPlant(this: Renderer, x: number, y: number, w: number, h: number, emergeOffset: number, frame: number, pipeTopY: number) {
   if (emergeOffset <= 0) return;
+  if (this.currentTheme === 'jungle') {
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.rect(x-4,pipeTopY-h-3,w+8,h+3);
+    this.ctx.clip();
+    const drawn = jungleObject(this,Art.Flower,x,y,w,h,-1,Math.sin(frame*.09)*.04);
+    this.ctx.restore();
+    if (drawn) return;
+  }
   const ctx = this.ctx;
   ctx.save();
 
@@ -414,6 +425,7 @@ function drawSpider(this: Renderer, x: number, y: number, w: number, h: number, 
 }
 
 function drawCrab(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, isAngry: boolean) {
+  if (this.currentTheme==='beach' && !isAngry && worldEnemy(this,x,y,w,h,-1,frame,isDead)) return;
   const ctx = this.ctx;
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -1889,6 +1901,10 @@ function drawDragonEgg(this: Renderer, x: number, y: number, w: number, h: numbe
 
 // --- Baby-Drache (Welt 16): kleiner grüner Drache mit Flügelchen. ---------
 function drawBabyDragon(this: Renderer, x: number, y: number, w: number, h: number, direction: number, isDead: boolean, hatchPop: number, t: number) {
+  if (this.currentTheme==='dragon'){
+    const lift=h*Math.min(8,hatchPop||0)*.021;
+    if(worldEnemy(this,x,y-lift,w,h+lift,direction,t,isDead))return;
+  }
   const ctx = this.ctx;
   const cx = x + w / 2, cy = y + h / 2;
   ctx.save();

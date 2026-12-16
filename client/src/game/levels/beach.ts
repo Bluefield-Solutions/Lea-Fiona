@@ -88,20 +88,16 @@ export function createBeachLevel(): LevelData {
   addBlock('magnet', 55, ground - 4);
   addCoinRow(52, 4, ground - 4);
   addCoinArc(58, 4, ground - 5, 3);
-  // Bodenstampf-Tor (Audit C2): Ziegel über einer Münz-Grube — Bodenstampfer
-  // bricht durch, darunter Münzen. Drüberlaufen bleibt normal.
-  for (const c of [49, 50, 51]) { set(c, ground, TileType.BRICK); set(c, ground + 1, TileType.EMPTY); }
-  addCoinRow(49, 3, ground + 1);
   // Power-Up-gegatete Bonus-Nische (Audit C2): ein überdachter Tunnel (Decke →
   // nicht überspringbar), dessen Eingang eine Feuer-Ranke sperrt. Die Feuerblume
   // aus Beat 2 (col 38) brennt sie weg → das Feuer-Power-Up bekommt eine echte
   // Aufgabe. Rein optional (Sackgasse mit Münzen), nie auf dem Flaggen-Pfad.
-  addBricks(60, 4, ground - 3);            // Decke cols 60–63
+  addBricks(60, 4, ground - 4);            // Decke cols 60–63
   set(63, ground - 1, TileType.BRICK);     // rechte Wand
   set(63, ground - 2, TileType.BRICK);
   addCoinRow(61, 2, ground - 2);           // Belohnung im Tunnel
   addCoinRow(61, 2, ground - 1);
-  entities.push({ type: EntityType.FIRE_BARRIER, x: 60 * TILE_SIZE, y: ground * TILE_SIZE, hTiles: 2 });
+  entities.push({ type: EntityType.FIRE_BARRIER, x: 60 * TILE_SIZE, y: ground * TILE_SIZE, hTiles: 3 });
 
   // BEAT 4 — Klippen & Plattformen (67–92): Lücke + Aufstieg (Möwen entfernt).
   fillGround(70, 92, ground);
@@ -129,6 +125,10 @@ export function createBeachLevel(): LevelData {
   // hinüber und sammelt alles ein; ohne Cape springt man die 3-Kachel-Lücke
   // normal und bekommt die Münzen auch → nichts hängt fest, keine Sackgasse.
   addCoinArc(117, 6, ground - 4, 3);
+  // Bodenstampf-Tor (Audit C2): Ziegel über einer Münz-Grube — Bodenstampfer
+  // bricht durch, darunter Münzen. Drüberlaufen bleibt normal.
+  for (const c of [123, 124, 125]) { set(c, ground, TileType.BRICK); set(c, ground + 1, TileType.EMPTY); }
+  addCoinRow(123, 3, ground + 1);
   addBricks(127, 3, ground - 4);
   set(128, ground - 4, Q);
   addWater(135, 137);
@@ -179,10 +179,10 @@ export function createBeachLevel(): LevelData {
   // Meer-Lücken (27-29, 67-69, 93-95, 119-121, 135-137, 160-162, 178-180) gemieden.
   const terrainHills = [
     { startCol: 8, endCol: 22, peakTiles: 1.5, baseRow: ground, skew: 0.1 },    // sanfter Auftakt
-    { startCol: 32, endCol: 64, peakTiles: 2.8, baseRow: ground, skew: 0.2 },   // langer Sandbank-Hügel
+    { startCol: 32, endCol: 57, peakTiles: 2.55, baseRow: ground, skew: 0.2 },   // langer Sandbank-Hügel
     { startCol: 72, endCol: 90, peakTiles: 1.9, baseRow: ground, skew: 0 },     // flacher Möwen-Hügel
     { startCol: 98, endCol: 117, peakTiles: 3.6, baseRow: ground, skew: 0.3 },  // höchster, langer Anstieg
-    { startCol: 138, endCol: 158, peakTiles: 2.2, baseRow: ground, skew: 0.1 }, // mittlerer Hügel
+    { startCol: 138, endCol: 158, peakTiles: 2.4, baseRow: ground, skew: 0.1 }, // mittlerer Hügel
     { startCol: 182, endCol: 205, peakTiles: 2.5, baseRow: ground, skew: 0.2 }, // Finale vor der Flagge
   ];
   // Boden-Oberkante in Hügel-Zonen zu reiner Erde (glatte Kurve liefert Gras).
@@ -213,9 +213,12 @@ export function createBeachLevel(): LevelData {
     if (sy !== null && sy < (ground - 0.25) * TILE_SIZE) set(c, ground - 1, TileType.EMPTY);
   }
 
+  // Keep the fire-vine alcove on a flat bank. Its roof is a jumpable
+  // shortcut and the lower passage fits even the powered-up character.
   // Kopffreiheit über Anstiegen sichern (zentral, korrekte Groß-Figur-Höhe —
   // siehe clearHillHeadroom).
   clearHillHeadroom(tiles, terrainHills, width, height);
+  set(63,ground-3,TileType.BRICK);
   // QS-Fix: über Hügeln von clearHillHeadroom gelöschte Power-Up-Blöcke retten.
   fixPowerBlocksOverHills({ tiles, hills: terrainHills, width, height, groundRow: ground, powerBlocks });
 

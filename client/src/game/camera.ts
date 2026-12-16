@@ -34,6 +34,14 @@ export class Camera {
     this.worldHeight = worldHeight;
   }
 
+  snapTo(playerX: number, playerY: number) {
+    this.anchorInit = false;
+    this.vLookAhead = this.lookAhead = this.lookDirTimer = 0;
+    this.follow(playerX, playerY, 0, 0, true);
+    this.x = Math.max(0, Math.min(this.targetX, this.worldWidth - this.width));
+    this.y = Math.max(0, Math.min(this.targetY, this.worldHeight - this.height));
+  }
+
   follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false) {
     // ── Horizontal: geglätteter, tempoabhängiger Vorausblick ────────
     // Die Roh-Vorausschau folgt der Geschwindigkeit (mehr beim Sprinten),

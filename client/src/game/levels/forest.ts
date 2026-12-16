@@ -113,8 +113,8 @@ export function createForestLevel(): LevelData {
   const { addCoinRow, addCoinArc } = bindCoinHelpers(entities);
   // Bodenstampf-Tor (Audit C2): Ziegel über einer Münz-Grube (BEAT 3, Lichtung).
   // Bodenstampfer (↓ in der Luft) bricht durch → Münzen; Drüberlaufen bleibt normal.
-  for (const c of [74, 75, 76]) { set(c, ground, TileType.BRICK); set(c, ground + 1, TileType.EMPTY); }
-  addCoinRow(74, 3, ground + 1);
+  for (const c of [47, 48, 49]) { set(c, ground, TileType.BRICK); set(c, ground + 1, TileType.EMPTY); }
+  addCoinRow(47, 3, ground + 1);
   // Feuer-Tunnel (Audit C1 · Rollout): überdachte Bonus-Nische im flachen BEAT 4,
   // Eingang durch eine Feuer-Ranke gesperrt. Die Feuerblume aus BEAT 2 (col 45)
   // brennt sie weg → das Feuer-Power-Up bekommt eine echte Aufgabe. Optionale
