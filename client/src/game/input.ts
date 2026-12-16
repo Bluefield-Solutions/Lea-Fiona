@@ -11,6 +11,13 @@ export class InputManager {
   stickDown = false;
   sprintJumpHeld = false;
   private jumpTap = false;
+  private jumpGrace = 0;
+  private pending = new Set<'touchFire'|'touchDash'|'touchSuper'|'touchGrapple'>();
+
+  setAction(key: 'touchFire'|'touchDash'|'touchSuper'|'touchGrapple', pressed: boolean) {
+    if (pressed && !this[key]) this.pending.add(key);
+    this[key] = pressed;
+  }
 
   // A tap may begin and end between ticks. Consume its leading edge only once.
   setJumpButton(pressed: boolean, sprint = false) {
@@ -107,16 +114,20 @@ export class InputManager {
 
     const jumpHeld = this.touchJump || this.sprintJumpHeld;
     this.touchJumpJustPressed = this.jumpTap || (jumpHeld && !this.prevTouchJump);
+    // A very short tap still clears a low obstacle. Only the jump force
+    // sees the minimum hold, so releasing a ring or rope stays immediate.
+    if (this.touchJumpJustPressed) this.jumpGrace = 6;
+    else if (this.jumpGrace > 0) this.jumpGrace--;
     this.jumpTap = false;
     this.prevTouchJump = jumpHeld;
 
-    this.touchFireJustPressed = this.touchFire && !this.prevTouchFire;
+    this.touchFireJustPressed = this.pending.delete('touchFire') || (this.touchFire && !this.prevTouchFire);
     this.prevTouchFire = this.touchFire;
-    this.touchSuperJustPressed = this.touchSuper && !this.prevTouchSuper;
+    this.touchSuperJustPressed = this.pending.delete('touchSuper') || (this.touchSuper && !this.prevTouchSuper);
     this.prevTouchSuper = this.touchSuper;
-    this.touchDashJustPressed = this.touchDash && !this.prevTouchDash;
+    this.touchDashJustPressed = this.pending.delete('touchDash') || (this.touchDash && !this.prevTouchDash);
     this.prevTouchDash = this.touchDash;
-    this.touchGrappleJustPressed = this.touchGrapple && !this.prevTouchGrapple;
+    this.touchGrappleJustPressed = this.pending.delete('touchGrapple') || (this.touchGrapple && !this.prevTouchGrapple);
     this.prevTouchGrapple = this.touchGrapple;
 
     // ── Doppeltipp in eine Richtung = Rennen ────────────────────────
@@ -158,6 +169,8 @@ export class InputManager {
   get jump(): boolean {
     return this.isDown('ArrowUp') || this.isDown('w') || this.isDown('W') || this.isDown(' ') || this.touchJump || this.sprintJumpHeld;
   }
+
+  get sustainJump(): boolean { return this.jump || this.jumpGrace > 0; }
 
   get jumpPressed(): boolean {
     return this.justPressed('ArrowUp') || this.justPressed('w') || this.justPressed('W') || this.justPressed(' ') || this.touchJumpJustPressed;
@@ -209,6 +222,8 @@ export class InputManager {
   }
 
   resetTouchState() {
+    this.pending.clear();
+    this.jumpGrace = 0;
     this.stickRun = this.stickDown = this.sprintJumpHeld = this.jumpTap = false;
     this.prevTouchDash = this.prevTouchGrapple = false;
     this.touchLeft = false;

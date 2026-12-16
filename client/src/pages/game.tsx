@@ -294,6 +294,7 @@ export default function GamePage() {
   // Debug-Overlay-Telemetrie (AP 0.3) — alle 80 ms aus der Engine gepollt.
   const [debugInfo, setDebugInfo] = useState<ReturnType<GameEngine['getDebugInfo']> | null>(null);
   // Floating Virtual Stick (AP 1.8): Sicht-State + Ref auf den aktiven Finger.
+  const stickKnob=useRef<HTMLDivElement>(null);
   const [stickView, setStickView] = useState<{ baseX: number; baseY: number; knobX: number; knobY: number } | null>(null);
   const stickRef = useRef<{ id: number; baseX: number; baseY: number } | null>(null);
   const [stickers, setStickers] = useState<string[]>(() => getStickers());
@@ -489,10 +490,27 @@ export default function GamePage() {
   // Keyframe-Animationen pausieren (Compositor-Entlastung genau beim Bedienen).
   // Zusätzlich: „Bewegung reduzieren" (In-App) blendet CSS-Animationen ganz aus.
   useEffect(() => {
-    const open = modal !== null || showQuickSettings;
+    const open = modal !== null || showQuickSettings || (touch && isPortrait && smallPhone);
     engineRef.current?.setUiPaused?.(open);
     document.documentElement.classList.toggle('lf-reduce-motion', !!settings.reducedMotion);
-  }, [modal, showQuickSettings, settings.reducedMotion]);
+  }, [modal, showQuickSettings, settings.reducedMotion, touch, isPortrait, smallPhone]);
+
+  useEffect(() => {
+    const clear = () => {
+      stickRef.current = null;
+      setStickView(null);
+      engineRef.current?.input.resetTouchState();
+      dpadRunRef.current.running = null;
+      dpadRunRef.current.lastRelease = { left:-Infinity, right:-Infinity };
+    };
+    clear();
+    window.addEventListener('blur', clear);
+    document.addEventListener('visibilitychange', clear);
+    return () => {
+      window.removeEventListener('blur', clear);
+      document.removeEventListener('visibilitychange', clear);
+    };
+  },[gameState,modal,settings.touchControl,isPortrait]);
 
   // Auto-dismiss the head toast after 3s. Chain via length-dep effect so
   // backed-up toasts each get their own 3s window.
@@ -663,6 +681,7 @@ export default function GamePage() {
     e.input.stickRun = run;
   };
   const onStickStart = (ev: React.TouchEvent) => {
+    if (stickRef.current || !ev.changedTouches.length) return;
     const t = ev.changedTouches[0];
     stickRef.current = { id: t.identifier, baseX: t.clientX, baseY: t.clientY };
     setStickView({ baseX: t.clientX, baseY: t.clientY, knobX: t.clientX, knobY: t.clientY });
@@ -680,7 +699,9 @@ export default function GamePage() {
     const maxR = 56;
     const dist = Math.hypot(dx, dy) || 1;
     const clamp = dist > maxR ? maxR / dist : 1;
-    setStickView({ baseX: s.baseX, baseY: s.baseY, knobX: s.baseX + dx * clamp, knobY: s.baseY + dy * clamp });
+    // Dragging moves a composited layer, without rebuilding the entire HUD.
+    if (stickKnob.current) stickKnob.current.style.transform =
+      'translate3d(' + dx*clamp + 'px,' + dy*clamp + 'px,0)';
     // Hysterese: eine bereits aktive Richtung wird erst gelöst, wenn der Finger
     // DEUTLICH zurückgeht (OFF), während das Einschalten erst ab ON greift. So
     // lässt ein an der Schwelle wackelnder Daumen links/rechts/Ducken nicht
@@ -710,7 +731,7 @@ export default function GamePage() {
   // input.ts beim flachen Klick gesetzt, damit nur ein Feuerball pro Tap entsteht.
   const setFire = (v: boolean) => {
     const e = engineRef.current; if (!e) return;
-    e.input.touchFire = v;
+    e.input.setAction('touchFire', v);
     if (v) vibrate(10);
   };
 
@@ -718,21 +739,21 @@ export default function GamePage() {
   // Hüpfer aus, der alle Gegner auf dem Bildschirm besiegt.
   const setSuper = (v: boolean) => {
     const e = engineRef.current; if (!e) return;
-    e.input.touchSuper = v;
+    e.input.setAction('touchSuper', v);
     if (v) vibrate(18);
   };
 
   // Touch-Dash („Ship it!"): spiegelt die E-Taste. Kurzer Horizontal-Boost.
   const setDash = (v: boolean) => {
     const e = engineRef.current; if (!e) return;
-    e.input.touchDash = v;
+    e.input.setAction('touchDash', v);
     if (v) vibrate(12);
   };
 
   // Touch-Greifhaken: spiegelt die G-Taste. Haken schräg-oben in Blickrichtung.
   const setGrapple = (v: boolean) => {
     const e = engineRef.current; if (!e) return;
-    e.input.touchGrapple = v;
+    e.input.setAction('touchGrapple', v);
     if (v) vibrate(12);
   };
 
@@ -1045,6 +1066,83 @@ export default function GamePage() {
           .lf-level-card { min-height: 120px !important; padding: 7px 8px !important; }
           .lf-card-preview { height: 34px !important; margin-bottom: 5px !important; font-size: 16px !important; }
         }
+        /* Keep hands, camera cutouts and the home indicator clear of actions. */
+        [data-testid="game-container"] {
+          --lf-left:max(10px,env(safe-area-inset-left,0px));
+          --lf-right:max(10px,env(safe-area-inset-right,0px));
+          --lf-bottom:max(6px,env(safe-area-inset-bottom,0px));
+          --lf-top:max(6px,env(safe-area-inset-top,0px));
+        }
+        [data-testid="gamepad-left-cluster"], [data-testid="gamepad-right-cluster"] {
+          bottom:var(--lf-bottom) !important;
+        }
+        [data-testid="gamepad-left-cluster"], [data-testid="hud-bar"] {left:var(--lf-left) !important}
+        [data-testid="gamepad-right-cluster"], .lf-actions, .lf-fire {right:var(--lf-right) !important}
+        .lf-actions,[data-testid="hud-bar"] {top:var(--lf-top) !important}
+        [data-testid="hud-bar"]>span {white-space:nowrap}
+        .lf-fire {bottom:calc(var(--lf-bottom) + 99px) !important}
+        .lf-fire button {background:linear-gradient(#ff8934,#ac2b16) !important}
+        .lf-pause-shortcuts {display:none}
+        .lf-level-grid {touch-action:pan-y;overscroll-behavior:contain}
+        @media (orientation:landscape) and (max-height:560px) {
+          [role="dialog"]>div {touch-action:pan-y;overscroll-behavior:contain}
+          [data-testid="pause-overlay"]>div {padding:8px 18px!important;max-height:calc(100dvh - var(--lf-top) - var(--lf-bottom))!important}
+          [data-testid="pause-overlay"] h2 {margin-bottom:4px!important;font-size:17px!important}
+          [data-testid="pause-overlay"] details {margin:2px auto!important}
+          .lf-pause-tools {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+          .lf-pause-tools button {margin:0!important;min-width:0!important;padding:6px!important;min-height:40px}
+          .lf-pause-shortcuts {display:flex;justify-content:center;gap:12px;margin-top:4px}
+          .lf-pause-shortcuts button {width:44px!important;height:44px!important}
+          [data-testid="pause-overlay"] summary {padding:5px 0!important}
+          .lf-title-overlay {padding: var(--lf-top) var(--lf-right) var(--lf-bottom) var(--lf-left) !important}
+          .lf-title-overlay:not(.lf-adventure) .lf-profile-row {
+            position:absolute!important; top:var(--lf-top);
+            left:var(--lf-left);right:var(--lf-right);width:auto!important;max-width:none!important;
+          }
+          .lf-world-tools {display:flex!important;flex-direction:row!important;flex-wrap:wrap;
+            width:100%;justify-content:center;gap:4px 10px!important;flex-shrink:0}
+          .lf-world-tools>div:first-child {width:100%;min-height:44px;padding:0 62px 0 90px;box-sizing:border-box}
+          .lf-world-tools>div:first-child>span:first-child{font-size:clamp(14px,3vw,19px)!important}
+          .lf-world-tools [role="radiogroup"] {padding:2px!important}
+          .lf-world-tools button {padding:6px 12px!important;font-size:12px!important;min-height:38px!important}
+          .lf-world-tools [data-testid="progress-bar"], .lf-world-tools [data-testid="badge-super-collector"],
+          .lf-world-tools [role="radiogroup"] ~ div>span:first-child,
+          [data-testid="text-title-hint"], .lf-runwrap {display:none!important}
+          .lf-world-grid-wrap {max-height:none!important;flex:1 1 0%!important;width:100%!important}
+          .lf-level-grid {max-height:none!important; padding-bottom:36px!important}
+          [data-testid="level-scroll-hint"] {left:50%!important;transform:translateX(-50%);width:116px;height:32px!important;background:none!important}
+          [data-testid="level-scroll-hint"] span {background:#151636e6!important}
+          .lf-actions button {width:42px!important;height:42px!important}
+          .lf-actions.is-playing button:nth-child(-n+3){display:none!important}
+          [data-testid="hud-bar"] {max-width:calc(100vw - var(--lf-left) - var(--lf-right) - 190px)!important;
+            flex-wrap:wrap;align-items:center;font-size:12px!important;gap:4px 7px!important}
+          [data-testid="gamepad-right-cluster"],[data-testid="gamepad-left-cluster"] {gap:5px!important}
+          [data-testid^="gamepad-"] button,.lf-fire button {
+            width:var(--pad)!important;height:var(--pad)!important;font-size:18px!important;
+            flex-shrink:0
+          }
+          [data-testid="game-container"] {--pad:clamp(44px,min(8.5vw,16.3dvh),66px)}
+          [data-testid="gamepad-right-cluster"] [data-testid="button-touch-jump"] {
+            width:calc(var(--pad)*1.23)!important;height:calc(var(--pad)*1.23)!important;
+            font-size:26px!important
+          }
+          [data-testid="button-touch-super"] {position:absolute;bottom:calc(var(--pad)*1.32);right:calc(var(--pad)*1.18)}
+          .lf-fire {bottom:calc(var(--lf-bottom) + var(--pad)*1.32)!important}
+          .lf-build {font-size:8px!important;bottom:2px!important;right:var(--lf-right)!important}
+          .lf-title-overlay:not(.lf-adventure) .lf-build {display:none}
+          .lf-adventure .lf-portrait {height:min(28dvh,22vw)}
+          .lf-adventure .lf-pick h2 {margin-top:0}
+          .lf-adventure [data-testid="button-math-practice"] {margin:1vh 0 8px!important}
+        }
+        @media (orientation:landscape) and (max-width:650px){
+          .lf-world-tools>div:first-child>span:last-child {display:none}
+          .lf-world-tools button {padding:4px 8px!important}
+          .lf-actions.is-playing {max-width:none!important}
+          .lf-actions.is-playing [data-testid="button-fullscreen"] {display:none!important}
+          [data-testid="hud-bar"] {font-size:11px!important;max-width:calc(100vw - var(--lf-left) - var(--lf-right) - 150px)!important}
+          [data-testid="hud-bar"] [data-testid="text-pmeter"] {display:none!important}
+          .lf-build {max-width:25vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+        }
       `}</style>
 
       <div style={{ position: 'relative', display: 'block' }}>
@@ -1078,7 +1176,7 @@ export default function GamePage() {
           zIndex: 30,
         }}
         role="group"
-        className="lf-actions"
+        className={gameState===GameState.PLAYING ? "lf-actions is-playing" : "lf-actions"}
         aria-label="Schnellaktionen"
       >
         <HudButton
@@ -1243,7 +1341,7 @@ export default function GamePage() {
           })()}
           {/* Sichtbarer Build-/Versions-Stempel (Bauzeit) — unten rechts, dezent.
               So ist auf einen Blick prüfbar, ob die neueste Version live ist. */}
-          <div style={{
+          <div className="lf-build" style={{
             position: 'absolute', right: 8, bottom: 6, zIndex: 30, pointerEvents: 'none',
             fontSize: 10, fontWeight: 600, letterSpacing: '0.02em',
             color: 'rgba(255,255,255,0.42)', fontFamily: 'ui-monospace, Menlo, monospace',
@@ -1299,7 +1397,7 @@ export default function GamePage() {
           )}
 
           {/* Top-Bar: Profil (links) + Einstellungen (rechts). */}
-          <div style={{
+          <div className="lf-profile-row" style={{
             width: '100%', maxWidth: 880, display: 'flex',
             alignItems: 'center', justifyContent: 'space-between',
             pointerEvents: 'none', position: 'relative', zIndex: 2,
@@ -1481,7 +1579,7 @@ export default function GamePage() {
           {/* Abenteuer-Kopf der Level-Auswahl: klare Überschrift + Fortschritt.
               Auf smallPhone (flaches Handy-Querformat) enger stapeln, damit unten
               mehr Level-Reihen sichtbar bleiben. */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: smallPhone ? 3 : 6, margin: smallPhone ? '0 0 3px' : '0 0 12px', pointerEvents: 'auto' }}>
+          <div className="lf-world-tools" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: smallPhone ? 3 : 6, margin: smallPhone ? '0 0 3px' : '0 0 12px', pointerEvents: 'auto' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
               <span style={{ fontSize: 'clamp(15px,3vw,22px)', fontWeight: 900, color: '#fff', letterSpacing: '0.05em', textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>🗺️ Wähle deine Welt</span>
               {(() => {
@@ -1622,7 +1720,7 @@ export default function GamePage() {
             </div>
           </div>
 
-          <div style={{
+          <div className="lf-world-grid-wrap" style={{
             position: 'relative', width: 'min(94vw, 880px)', maxWidth: 880, zIndex: 1,
             // Das Grid darf schrumpfen, damit es (samt „mehr Level ↓") auch im
             // flachen Handy-Querformat im sichtbaren Bereich bleibt und intern
@@ -1832,7 +1930,7 @@ export default function GamePage() {
             <span data-testid="star-time" style={{
               position:'absolute', left:0, top:'calc(100% + 6px)', background:'#073e3bf2', border:'2px solid #ffc447',
               borderRadius:18, padding:'5px 12px', fontWeight:800, color:'#fff3ae', whiteSpace:'nowrap',
-            }}>★ {starNames[levelInfo?.index===18 ? 'stephan' : character]} · {hud.starSeconds} s</span>
+            }}>★ {starNames[character]} · {hud.starSeconds} s</span>
           )}
           <span data-testid="text-lives" aria-label={`Leben: ${hud.lives}`}>{levelInfo?.index === 0 ? <JungleIcon column={3}/> : '❤'} {hud.lives}</span>
           <span data-testid="text-coins" aria-label={`Münzen: ${hud.coins}`}>{levelInfo?.index === 0 ? <JungleIcon column={1}/> : '🪙'} {hud.coins}</span>
@@ -1907,7 +2005,7 @@ export default function GamePage() {
       )}
 
       {/* Pause overlay. */}
-      {gameState === GameState.PAUSED && (
+      {gameState === GameState.PAUSED && !modal && (
         <ModalOverlay testId="pause-overlay" title="Pause" onClose={togglePause}>
           <div style={{ width: '100%', marginBottom: 6 }}>
             <CharacterChooser value={character} onChange={handleCharacterChange} />
@@ -1924,10 +2022,18 @@ export default function GamePage() {
               </dl>
             </details>
           )}
+          <div className="lf-pause-tools">
           <PrimaryButton testId="button-resume" onClick={togglePause}>Weiterspielen</PrimaryButton>
           <PrimaryButton testId="button-pause-levelselect" onClick={goLevelSelect}>Levelauswahl</PrimaryButton>
           <PrimaryButton testId="button-mute-pause" onClick={toggleMute}>{muted ? 'Ton an' : 'Ton aus'}</PrimaryButton>
           <PrimaryButton testId="button-quit-to-title" onClick={goTitle}>Zum Titel</PrimaryButton>
+          </div>
+          <div className="lf-pause-shortcuts">
+            <HudButton testId="pause-profile" title="Profil" onClick={() => {refreshProfileState(); setModal('profiles');}}>👤</HudButton>
+            <HudButton testId="pause-album" title="Sticker-Album" onClick={() => {refreshProfileState(); setModal('album');}}>🏅</HudButton>
+            <HudButton testId="pause-shop" title="Kuschel-Shop" onClick={() => {refreshProfileState(); setModal('shop');}}>🛍️</HudButton>
+            <HudButton testId="pause-fullscreen" title="Vollbild" onClick={toggleFullscreen}>{isFullscreen ? '⛶' : '⤢'}</HudButton>
+          </div>
         </ModalOverlay>
       )}
 
@@ -2263,7 +2369,7 @@ export default function GamePage() {
       )}
 
       {/* Mobile gamepad — only on touch devices, only while PLAYING. */}
-      {touch && gameState === GameState.PLAYING && (
+      {touch && gameState === GameState.PLAYING && !modal && !showQuickSettings && !(isPortrait && smallPhone) && (
         <>
           {settings.touchControl === 'stick' ? (
             <>
@@ -2280,20 +2386,21 @@ export default function GamePage() {
                   wo sie tippen müssen. Ein dezenter Ring + Knauf zeigt die Zone;
                   beim Berühren übernimmt der schwebende Stick (stickView). */}
               {!stickView && (
-                <div aria-hidden style={{ position: 'absolute', left: 34, bottom: 46, width: 86, height: 86, borderRadius: '50%', border: '2px solid rgba(255,248,207,0.65)', background: 'rgba(7,44,48,0.43)', boxShadow: 'inset 0 2px 6px #0005, 0 2px 4px #071f3460', zIndex: 25, pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div aria-hidden style={{ position: 'absolute', left: 'calc(var(--lf-left) + 19px)', bottom: 'calc(var(--lf-bottom) + 30px)', width: 86, height: 86, borderRadius: '50%', border: '2px solid rgba(255,248,207,0.65)', background: 'rgba(7,44,48,0.43)', boxShadow: 'inset 0 2px 6px #0005, 0 2px 4px #071f3460', zIndex: 25, pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'linear-gradient(#aff2cfaa,#429b8dbb)', border: '2px solid #fff8cfa0' }} />
                 </div>
               )}
               {stickView && (
                 <>
                   <div style={{ position: 'absolute', left: stickView.baseX - 46, top: stickView.baseY - 46, width: 92, height: 92, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', zIndex: 26, pointerEvents: 'none' }} />
-                  <div style={{ position: 'absolute', left: stickView.knobX - 28, top: stickView.knobY - 28, width: 56, height: 56, borderRadius: '50%', background: 'rgba(255,255,255,0.45)', border: '2px solid rgba(255,255,255,0.65)', zIndex: 27, pointerEvents: 'none' }} />
+                  <div ref={stickKnob} style={{ position: 'absolute', left: stickView.knobX - 28, top: stickView.knobY - 28, width: 56, height: 56, borderRadius: '50%', background: 'rgba(255,255,255,0.45)', border: '2px solid rgba(255,255,255,0.65)', zIndex: 27, pointerEvents: 'none' }} />
                 </>
               )}
             </>
           ) : (
             <div
               data-testid="gamepad-left-cluster"
+              className="lf-jungle-pad"
               style={{
                 position: 'absolute',
                 left: 12,
@@ -2302,7 +2409,7 @@ export default function GamePage() {
                 gap: 10,
                 zIndex: 25,
                 touchAction: 'none',
-                opacity: 0.4,
+                opacity: 0.8,
               }}
             >
               <PadButton testId="button-touch-left" small {...bindHold(setLeft)}>◀</PadButton>
@@ -2356,7 +2463,7 @@ export default function GamePage() {
           </div>
           {/* Feuerball-Knopf nach oben rechts versetzt (selten gebraucht, stört
               so den Daumen an Sprung/Ducken nicht). */}
-          <div style={{ position: 'absolute', right: 18, bottom: 104, zIndex: 25, touchAction: 'none', opacity: 0.45 }}>
+          <div hidden={!hud.hasFire} className="lf-fire" style={{ position: 'absolute', right: 18, bottom: 104, zIndex: 25, touchAction: 'none', opacity: 0.85 }}>
             <PadButton testId="button-touch-fire" {...bindHold(setFire)} small>F</PadButton>
           </div>
         </>

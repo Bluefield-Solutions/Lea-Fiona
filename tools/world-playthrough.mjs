@@ -30,7 +30,10 @@ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROM
 const out=process.env.WORLD_CAPTURES;
 if(out)fs.mkdirSync(out,{recursive:true});
 try{
- const page=await browser.newPage({viewport:{width:864,height:456}});
+ const mobile=process.env.MOBILE_QA==='1';
+ const page=await browser.newPage(mobile
+   ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:3}
+   : {viewport:{width:864,height:456}});
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(process.argv[2]||'dist-standalone/index.html').href);
@@ -45,11 +48,12 @@ try{
  for(const form of matrix?['normal','gross','stern','grossStern','feuer','umhang']:['normal'])
  for(const selected of matrix?heroes:[null])
  for(let i=0;i<plans.length;i++){
-   const result=await page.evaluate(async({i,plan,capture,who,form,matrix})=>{
+   const result=await page.evaluate(async({i,plan,capture,who,form,matrix,mobile})=>{
      const g=window.__game,keys=g.input.keys;
      const random=Math.random;
      let state=456+i;
      Math.random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+     if(mobile)g.input.resetTouchState();
      keys.clear();g.setCharacter(who);
      g.startLevelByIndex(i);g.testStep(16);
      const p=g.player,r=g.renderer;
@@ -89,6 +93,18 @@ try{
        }
        if(t%12===0)keys.set('f',true);
        const oldX=p.x;
+       // Replay the same route through the touch flags. Real pointer events
+       // and menu interactions are covered separately in mobile-quality.mjs.
+       if(mobile){
+         const input=g.input;
+         input.touchLeft=keys.has('ArrowLeft');
+         input.touchRight=keys.has('ArrowRight');
+         input.stickRun=keys.has('Shift');
+         input.setJumpButton(keys.has('ArrowUp'));
+         input.setAction('touchFire',keys.has('f'));
+         input.setAction('touchSuper',keys.has('q'));
+         keys.clear();
+       }
        g.testStep(1);
        const height=p.isDucking?(p.isPoweredUp?63:60):(p.isPoweredUp?94:80);
        if(p.height!==height||p.width!==(p.isPoweredUp?61:52)||p.x<oldX-64)
@@ -103,7 +119,7 @@ try{
      if(!matrix)draw();if(capture)snap();
      Math.random=random;
      return {who,form,maxY,drop,level:i+1,theme:g.level.theme,t,state:g.state,dead:p.isDead,col:Math.round(p.x/32),coins:g.coinsThisLevel,frames};
-   },{i,plan:routes[form+i]??plans[i],capture:!!out&&!matrix,who:selected??heroes[i%4],form,matrix});
+   },{i,plan:routes[form+i]??plans[i],capture:!!out&&!matrix,who:selected??heroes[i%4],form,matrix,mobile});
    const {frames,...info}=result;
    if(out)frames.forEach((f,j)=>fs.writeFileSync(out+'/'+(i+1)+'-'+j+'.jpg',Buffer.from(f,'base64')));
    results.push(info);if(matrix)console.log(JSON.stringify(info));else console.log(i+1,info.theme,info.state,info.col,info.t,Math.round(info.maxY),info.drop,info.dead?'dead':'');

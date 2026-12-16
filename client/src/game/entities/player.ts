@@ -988,7 +988,7 @@ export class Player extends Entity {
       this.doubleJumpedThisFrame = true;
     }
 
-    if (this.isJumping && input.jump && this.jumpHeld) {
+    if (this.isJumping && input.sustainJump && this.jumpHeld) {
       this.jumpTimer++;
       if (this.jumpTimer < VARIABLE_JUMP_FRAMES) {
         const holdForce = PLAYER_JUMP_FORCE * 0.04 * (1 - this.jumpTimer / VARIABLE_JUMP_FRAMES);
@@ -997,7 +997,7 @@ export class Player extends Entity {
     }
 
     if (this.noJumpCutTimer > 0) this.noJumpCutTimer--;
-    if (!input.jump) {
+    if (!input.sustainJump) {
       this.jumpHeld = false;
       // Feder-/Erzwungener-Launch: kurzes Fenster ohne variablen Sprung-Cut,
       // damit die volle Katapult-Höhe erhalten bleibt (auch ohne Sprung halten).

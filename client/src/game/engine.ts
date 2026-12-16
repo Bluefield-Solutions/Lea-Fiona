@@ -272,6 +272,8 @@ export class GameEngine {
   // can spawn fewer / shorter-lived effects. Public so engine_internal
   // particle helpers can early-return on heavy bursts.
   private fpsAccum = 0;
+  private longestFrame = 0;
+  private touchDisplay = false;
   private fpsSamples = 0;
   lowFx = false;
   // Live-Telemetrie fürs Debug-Overlay (AP 0.3). Werden im selben ~60-Frame-
@@ -387,6 +389,7 @@ export class GameEngine {
         this.specialCoinsThisRun[2],
       ] as [boolean, boolean, boolean],
       starSeconds: Math.ceil(this.player.starTimer/60),
+      hasFire: this.player.hasFire,
       superCharges: this.player.superCharges,
       lastLevelStars: this.lastLevelStars,
     };
@@ -814,6 +817,7 @@ export class GameEngine {
     // particle bursts can self-throttle. Hysteresis: clear the flag
     // once deltas drop back below 17 ms (~58 FPS).
     this.fpsAccum += delta;
+    this.longestFrame = Math.max(this.longestFrame, delta);
     this.fpsSamples++;
     if (this.fpsSamples >= 30) {   // P0: schnellere Reaktion (~0,5 s statt ~1 s)
       const avg = this.fpsAccum / this.fpsSamples;
@@ -822,7 +826,11 @@ export class GameEngine {
       if (!this.lowFx && avg > 20) this.lowFx = true;
       else if (this.lowFx && avg < 17) this.lowFx = false;
       // AP 0.3-Erweiterung: bei 'auto' die effektive Grafikstufe nachführen.
-      if (getSettings().quality === 'auto') this.tickAutoQuality(avg);
+      // Exclude a single loading spike only from the quality decision.
+      if (this.state === GameState.PLAYING && this.levelFrame >= 30 && getSettings().quality === 'auto') {
+        this.tickAutoQuality((this.fpsAccum - this.longestFrame) / (this.fpsSamples - 1));
+      }
+      this.longestFrame = 0;
       this.fpsAccum = 0;
       this.fpsSamples = 0;
     }
@@ -1091,6 +1099,7 @@ export class GameEngine {
     this.cityThunderDelay = 0;
     // Time-Attack-Geist: Aufzeichnung zurücksetzen, gespeicherten Geist laden.
     this.levelFrame = 0;
+    this.fpsSamples = this.fpsAccum = this.longestFrame = 0;
     this.ghostRec = [];
     this.ghostPlay = getGhost(levelIndex);
     const levelInfo = LEVELS[levelIndex];
@@ -2379,7 +2388,7 @@ export class GameEngine {
         ctx.restore();
       }
       // W1.5 · Grain/Dither: dezentes Filmkorn gegen Banding (nicht auf 'low').
-      if (this.effectiveQuality !== 'low') {
+      if (this.effectiveQuality !== 'low' && (!this.touchDisplay || this.effectiveQuality === 'high')) {
         const pat = getNoisePattern(ctx);
         if (pat) {
           ctx.save();
@@ -2420,7 +2429,10 @@ export class GameEngine {
   /** P0 (Touch-Profil): true = ein Menü/Modal ist offen → gameLoop hält Update
    *  UND Render an, damit die UI den Main-Thread bekommt (reaktive Knöpfe). */
   private uiPaused = false;
-  setUiPaused(paused: boolean): void { this.uiPaused = paused; }
+  setUiPaused(paused: boolean): void {
+    if (paused) this.input.resetTouchState();
+    this.uiPaused = paused;
+  }
   /** W1.6: gecachter gerichteter Licht-Gradient (nur bei Viewport-Änderung neu). */
   private lightGrad: CanvasGradient | null = null;
   private lightGradKey = '';
@@ -2430,7 +2442,7 @@ export class GameEngine {
     // P0: Auf Touch-Geräten (iPad) DPR hart auf 1,5 deckeln — 2× bedeutet 4×
     // Pixel (Füllrate killt die FPS), 1,5× reicht optisch auf Retina locker.
     const touch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-    if (touch) dprCap = Math.min(dprCap, 1.5);
+    if (touch) dprCap = Math.min(dprCap, this.effectiveQuality === 'mid' ? 1.25 : 1.5);
     const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     let dpr = Math.min(rawDpr, dprCap);
     // Füllraten-Deckel: das Backing-Canvas nie über ein Pixel-Budget wachsen
@@ -2486,6 +2498,7 @@ export class GameEngine {
     // view; desktop keeps a slightly wider overview.
     const isTouch = typeof window !== 'undefined'
       && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    this.touchDisplay = isTouch;
     const ZOOM = isTouch ? CAMERA_TOUCH_ZOOM : CAMERA_DESKTOP_ZOOM; // >1 = zoom in
     const MAX_W = 1400;           // cap horizontal reveal (raised so the
                                   // view still fills the width even when a
@@ -2535,7 +2548,7 @@ export class GameEngine {
     if (getSettings().quality === 'auto' && !this.autoStarted) {
       this.autoStarted = true;
       const projMP = (displayWidth * displayHeight * 4) / 1e6; // 'high' ≈ DPR 2
-      this.autoTier = projMP > 4 ? 'low' : projMP > 2.5 ? 'mid' : 'high';
+      this.autoTier = projMP > 4 ? 'low' : (isTouch || projMP > 2.5) ? 'mid' : 'high';
     }
     this.refreshEffectiveQuality();
     this.applyBackingStore();
@@ -2558,8 +2571,10 @@ export class GameEngine {
     const dpr = this.currentDpr();
     const backingW = Math.max(1, Math.round(displayWidth * dpr));
     const backingH = Math.max(1, Math.round(displayHeight * dpr));
-    this.canvas.width = backingW;
-    this.canvas.height = backingH;
+    const resized = this.canvas.width !== backingW || this.canvas.height !== backingH
+      || this.baseViewportW !== logicalW || this.baseViewportH !== logicalH;
+    if (this.canvas.width !== backingW) this.canvas.width = backingW;
+    if (this.canvas.height !== backingH) this.canvas.height = backingH;
     this.canvas.style.width = `${displayWidth}px`;
     this.canvas.style.height = `${displayHeight}px`;
     this.baseRenderScaleX = backingW / logicalW;
@@ -2571,7 +2586,7 @@ export class GameEngine {
     // nach einem Backing-Wechsel nicht mehr passt. Läuft nur bei Resize/Quality,
     // NICHT im Per-Frame-Zoom → kein Cache-Thrash.
     this.renderer.baseDeviceScale = this.baseRenderScaleX;
-    this.renderer.clearBgSpriteCaches();
+    if (resized) this.renderer.clearBgSpriteCaches();
     // Aktuellen Speed-Zoom sofort anwenden (kein 1-Frame-Sprung nach resize).
     this.applyDynamicZoom();
     // WebGL-Overlay an dieselbe Anzeigegröße koppeln (Spike, Gate G2).
@@ -2703,25 +2718,24 @@ export class GameEngine {
     this.level.superBlocks = [...(lv.superBlocks || []), ...added];
   }
 
-  /** Auto-Qualität (AP 0.3-Erweiterung): stuft effectiveQuality anhand der
-   *  durchschnittlichen Frame-Zeit. Schnell runter (2 schlechte Sekunden),
-   *  langsam hoch (5 gute Sekunden) → keine Oszillation. Nur bei 'auto'. */
+  // Evaluate 30-frame windows. Allow recovery at a normal 60 Hz refresh rate.
   private tickAutoQuality(avgMs: number) {
     const order: ('low' | 'mid' | 'high')[] = ['low', 'mid', 'high'];
     const idx = order.indexOf(this.autoTier);
-    if (avgMs > 18) {            // < ~55 FPS → herunterstufen
+    if (avgMs > 18.8) {
       this.autoBadEvals++;
-      this.autoGoodEvals = 0;
-      if (this.autoBadEvals >= 1 && idx > 0) {   // P0: sofort herunterstufen (schnellere Selbstheilung)
+      if (this.autoGoodEvals > 0) this.autoGoodEvals = 0;
+      if ((this.autoBadEvals >= 2 || avgMs > 26) && idx > 0) {
         this.autoTier = order[idx - 1];
         this.autoBadEvals = 0;
+        this.autoGoodEvals = -20; // wait before retrying a tier that proved too expensive
         this.effectiveQuality = this.autoTier;
         this.applyBackingStore();
       }
-    } else if (avgMs < 14.5) {   // > ~69 FPS Headroom → vorsichtig hochstufen
+    } else if (avgMs < 17.15) {
       this.autoGoodEvals++;
       this.autoBadEvals = 0;
-      if (this.autoGoodEvals >= 5 && idx < 2) {
+      if (this.autoGoodEvals >= 10 && idx < 2) {
         this.autoTier = order[idx + 1];
         this.autoGoodEvals = 0;
         this.effectiveQuality = this.autoTier;
@@ -2729,7 +2743,7 @@ export class GameEngine {
       }
     } else {                     // stabiler Mittelbereich → Zähler abbauen
       this.autoBadEvals = Math.max(0, this.autoBadEvals - 1);
-      this.autoGoodEvals = Math.max(0, this.autoGoodEvals - 1);
+      if (this.autoGoodEvals > 0) this.autoGoodEvals--;
     }
   }
 }
