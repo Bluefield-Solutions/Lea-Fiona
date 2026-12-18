@@ -96,63 +96,33 @@ export class Physics {
     return false;
   }
 
-  // Substep collision to avoid tunneling at high speeds (e.g. apex of jump,
-  // long fall, kicked shells). We split the move into chunks of <= TILE_SIZE - 1.
-  // wallDir: -1 if the entity hit a wall on its LEFT side this frame, +1 on
-  // its RIGHT side, 0 if no wall contact. Used by the player for wall-slide
-  // and wall-jump detection.
-  moveEntity(entity: Entity, bounds?: {left: number; right: number} | null): { hitWall: boolean; hitCeiling: boolean; hitFloor: boolean; edgeDetected: boolean; onIce: boolean; wallDir: -1 | 0 | 1 } {
-    let hitWall = false;
-    let hitCeiling = false;
-    let hitFloor = false;
+  // Speeds are in pixels per 60 Hz gameplay tick. Integrate contacts twice
+  // per tick (120 Hz), further subdividing fast motion to stay below half a
+  // tile. Controls, timers, enemy AI and animation events still run once.
+  moveEntity(entity: Entity, bounds?: {left: number; right: number} | null, gravityDelta = 0) {
+    let hitWall = false, hitCeiling = false, hitFloor = false;
     let wallDir: -1 | 0 | 1 = 0;
-    const wasOnGround = entity.onGround; // pre-move ground state (for slope stick)
-
-    const maxStep = TILE_SIZE - 2;
-    const totalDx = entity.velX;
-    const totalDy = entity.velY;
-    const stepsX = Math.max(1, Math.ceil(Math.abs(totalDx) / maxStep));
-    const stepsY = Math.max(1, Math.ceil(Math.abs(totalDy) / maxStep));
-    const steps = Math.max(stepsX, stepsY);
-    const dx = totalDx / steps;
-    const dy = totalDy / steps;
-
-    let lastOnGround = false;
-
-    for (let step = 0; step < steps; step++) {
-      const r = this.moveStep(entity, dx, dy, wasOnGround);
-      if (r.hitWall) hitWall = true;
-      if (r.hitCeiling) hitCeiling = true;
-      if (r.hitFloor) hitFloor = true;
-      if (r.hitFloor) lastOnGround = true;
-      if (r.hitCeiling && entity.velY < 0) entity.velY = 0;
-      // Latest non-zero wall contact wins so the wall-slide flag tracks the
-      // side the entity is currently pressing into.
+    const wasOnGround = entity.onGround;
+    const vx = entity.velX, vy = entity.velY;
+    const steps = 2 * Math.max(1, Math.ceil(Math.max(Math.abs(vx),Math.abs(vy))/TILE_SIZE));
+    const dx = vx / steps;
+    let supported = wasOnGround;
+    for (let i=0; i<steps; i++) {
+      // Centre acceleration about the original tick displacement to preserve
+      // the tuned jump envelope. Stop the blocked component on first contact.
+      const dy = hitCeiling ? 0 : hitFloor ? .04
+        : (vy + gravityDelta * ((i+.5)/steps-.5)) / steps;
+      const r = this.moveStep(entity,hitWall ? 0 : dx,dy,supported);
+      hitWall ||= r.hitWall;
+      hitCeiling ||= r.hitCeiling;
+      hitFloor ||= r.hitFloor;
       if (r.wallDir !== 0) wallDir = r.wallDir;
-      if (r.hitWall) {
-        // Don't keep stepping into the wall.
-      }
+      if (this.resolveSlopeCollision(entity,supported) || this.resolveSmoothHills(entity,supported)) hitFloor=true;
+      supported = entity.onGround;
+      // Preserve a spring impulse. A second floor probe must not consume it.
+      if (hitFloor && entity.velY<0) break;
     }
 
-    // Slopes: non-solid for AABB, resolved here via a per-tile height map.
-    // Lifts the entity onto an ascending slope and sticks it to a descending
-    // one so it walks smoothly instead of clipping in or hopping off.
-    if (this.resolveSlopeCollision(entity, wasOnGround)) {
-      hitFloor = true;
-    }
-
-    // Glatte Hügel: gekrümmte Höhenkurve, hebt/hält die Figur auf der Kurve.
-    if (this.resolveSmoothHills(entity, wasOnGround)) {
-      hitFloor = true;
-    }
-
-    // Kanten-Fall-Anschub (nur Player): Verliert die laufende Figur diesen Frame
-    // den Boden (volle Breite → Füße ganz über der Lücke), bekommt der Fall einen
-    // kleinen Startschub nach unten, damit er SOFORT sichtbar einsetzt statt über
-    // mehrere Frames anzulaufen (sonst läuft sie weit über die Kante, bevor man sie
-    // fallen sieht). KEIN y-Versatz → kein Durchsacken durch den Block; greift erst,
-    // wenn die Figur ohnehin frei über der Lücke ist (Hügelkurve ausgenommen, da
-    // trägt sie weiter). Nur in Bewegung → am Rand still stehen bleibt ruhig.
     const CORNER_FALL_KICK = 2.0;
     if (
       wasOnGround && !entity.onGround &&
@@ -192,8 +162,9 @@ export class Physics {
     }
 
     if (entity.onGround) {
-      const leftCol = Math.floor((entity.x + 1) / TILE_SIZE);
-      const rightCol = Math.floor((entity.x + entity.width - 1.01) / TILE_SIZE);
+      const inset = (entity as Entity & {footInset?:number}).footInset ?? 0;
+      const leftCol = Math.floor((entity.x + inset + .5) / TILE_SIZE);
+      const rightCol = Math.floor((entity.x + entity.width - inset - .51) / TILE_SIZE);
       const belowRow = Math.floor((entity.y + entity.height + 1) / TILE_SIZE);
       if (this.isIce(leftCol, belowRow) || this.isIce(rightCol, belowRow)) {
         onIce = true;
@@ -216,9 +187,6 @@ export class Physics {
       hitWall = true;
       wallDir = 1;
     }
-
-    // A spring block reports a floor hit, but has already launched us upwards.
-    if (lastOnGround && entity.velY >= 0) entity.onGround = true;
 
     return { hitWall, hitCeiling, hitFloor, edgeDetected, onIce, wallDir };
   }
@@ -339,8 +307,8 @@ export class Physics {
     // Landing edge forgiveness: while descending, if the feet just barely
     // miss a solid ledge (within a few px), nudge onto it so a near-miss
     // landing still connects. Same opt-in flag (player only).
-    if (dy > 0 && !inset && (entity as Entity & { cornerCorrect?: boolean }).cornerCorrect === true) {
-      this.tryLedgeLandCorrect(entity);
+    if (dy > 0 && !wasOnGround && !startOnGround && (entity as Entity & { cornerCorrect?: boolean }).cornerCorrect === true) {
+      this.tryLedgeLandCorrect(entity,preFeetY,inset);
     }
 
     {
@@ -417,11 +385,9 @@ export class Physics {
   // Guarded by canFitAt so we never nudge into a wall. Returns true if a
   // nudge was applied.
   private tryHeadCornerCorrect(entity: Entity): boolean {
-    const skin = 0.5;
-    const MAX = 10; // largest clip we forgive (px). Leicht großzügiger als
-    // zuvor (8) — Celeste-Stil-Forgiveness gegen „Kopf-Bonk" an Plattform-
-    // ecken. Knapp ein Drittel Kachel; verhindert hängenbleiben beim Sprung
-    // durch enge Lücken, ohne echte Decken zu „durchlöchern".
+    const inset = (entity as Entity & {footInset?: number}).footInset ?? 0;
+    const skin = inset + .5;
+    const MAX = inset ? 4 : 10; // Keep the assist small with a narrow footprint.
     const headRow = Math.floor(entity.y / TILE_SIZE);
     const leftX = entity.x + skin;
     const rightX = entity.x + entity.width - skin - 0.01;
@@ -451,7 +417,7 @@ export class Physics {
         const penetration = (leftCol + 1) * TILE_SIZE - leftX;
         if (penetration > 0 && penetration <= MAX) {
           const newX = entity.x + penetration + 0.01;
-          if (this.canFitAt(newX, entity.y, entity.width, entity.height)) {
+          if (this.canFitAt(newX+inset, entity.y, entity.width-2*inset, entity.height)) {
             entity.x = newX;
             return true;
           }
@@ -469,7 +435,7 @@ export class Physics {
         const penetration = rightX - rightCol * TILE_SIZE;
         if (penetration > 0 && penetration <= MAX) {
           const newX = entity.x - penetration - 0.01;
-          if (this.canFitAt(newX, entity.y, entity.width, entity.height)) {
+          if (this.canFitAt(newX+inset, entity.y, entity.width-2*inset, entity.height)) {
             entity.x = newX;
             return true;
           }
@@ -486,58 +452,28 @@ export class Physics {
   // ledge so a near-miss landing connects. Guarded by canFitAt on the body
   // ABOVE the landing surface, so it never shoves into a wall. Returns true
   // if a nudge was applied.
-  private tryLedgeLandCorrect(entity: Entity): boolean {
-    const skin = 0.5;
-    const SNAP = 5; // largest near-miss we forgive (px)
-    const feetY = entity.y + entity.height;
-    const footRow = Math.floor((feetY - 0.01) / TILE_SIZE);
-    const leftX = entity.x + skin;
-    const rightX = entity.x + entity.width - skin - 0.01;
-    const leftCol = Math.floor(leftX / TILE_SIZE);
-    const rightCol = Math.floor(rightX / TILE_SIZE);
-
-    // Only assist when the feet sit over empty space — a genuine miss.
-    for (let c = leftCol; c <= rightCol; c++) {
-      if (this.isSolid(c, footRow)) return false;
+  private tryLedgeLandCorrect(entity: Entity, previousFeet: number, inset: number) {
+    const feet = entity.y + entity.height;
+    const row = Math.floor((feet-.01)/TILE_SIZE);
+    const top = row*TILE_SIZE;
+    // Only on crossing the top from above. Never pull a falling player
+    // through the side of a wall or back onto the ledge just walked off.
+    if (previousFeet>top+.01 || Math.abs(entity.velX)<.1) return;
+    const left = entity.x+inset+.5, right = entity.x+entity.width-inset-.51;
+    const first = Math.floor(left/TILE_SIZE), last = Math.floor(right/TILE_SIZE);
+    const drop = (entity as Entity & {dropThrough?:boolean}).dropThrough;
+    for (let col=first; col<=last; col++) {
+      if (this.isSolid(col,row) || (!drop && this.isOneWay(col,row))) return;
     }
-    const bodyH = footRow * TILE_SIZE - entity.y; // body above the landing surface
-
-    // Never nudge against the direction of travel — otherwise a player walking
-    // off a block narrower than their body gets yanked back onto it every
-    // frame (infinite trap). Only assist toward a ledge being approached.
-    const movingRight = entity.velX > 0.1;
-    const movingLeft = entity.velX < -0.1;
-
-    // Ledge just past the RIGHT edge → nudge right onto it.
-    if (!movingLeft && this.isSolid(rightCol + 1, footRow)) {
-      const gap = (rightCol + 1) * TILE_SIZE - rightX;
-      if (gap > 0 && gap <= SNAP) {
-        const newX = entity.x + gap + 0.01;
-        if (bodyH <= 0 || this.canFitAt(newX, entity.y, entity.width, bodyH)) {
-          entity.x = newX;
-          return true;
-        }
-      }
-    }
-    // Ledge just past the LEFT edge → nudge left onto it.
-    if (!movingRight && this.isSolid(leftCol - 1, footRow)) {
-      const gap = leftX - leftCol * TILE_SIZE;
-      if (gap > 0 && gap <= SNAP) {
-        const newX = entity.x - gap - 0.01;
-        if (bodyH <= 0 || this.canFitAt(newX, entity.y, entity.width, bodyH)) {
-          entity.x = newX;
-          return true;
-        }
-      }
-    }
-    return false;
+    const dir = Math.sign(entity.velX);
+    const col = dir>0 ? last+1 : first-1;
+    const gap = dir>0 ? col*TILE_SIZE-right : left-(col+1)*TILE_SIZE;
+    if (gap<0 || gap>4 || this.isHazard(col,row) || this.isHazard(col,row-1)) return;
+    if (!this.isSolid(col,row) && (drop || !this.isOneWay(col,row))) return;
+    const target = entity.x+dir*(gap+.1);
+    if (this.canFitAt(target+inset,top-entity.height,entity.width-2*inset,entity.height)) entity.x=target;
   }
 
-  // Resolve a 45° slope under the entity via its height map. Lifts the entity
-  // onto an ascending slope it penetrated, and sticks a grounded entity to a
-  // descending slope so it follows the surface instead of hopping off. Slopes
-  // are non-solid for the AABB pass, so this is the only thing holding the
-  // entity up on them. Returns true if it ended up resting on a slope.
   private resolveSlopeCollision(entity: Entity, wasOnGround: boolean): boolean {
     if (entity.velY < -0.5) return false; // clearly rising/jumping → let go
 
@@ -549,7 +485,8 @@ export class Physics {
     const STICK = 10; // px below the feet we still snap up a descending slope
 
     // Check the feet row first, then the rows just below/above for fast motion.
-    for (const row of [feetRow, feetRow + 1, feetRow - 1]) {
+    for (let i=0; i<3; i++) {
+      const row = i===0 ? feetRow : i===1 ? feetRow+1 : feetRow-1;
       const t = this.getTile(col, row);
       if (!isSlopeTile(t)) continue;
       const surfaceY = slopeSurfaceY(t, col, row, localX);

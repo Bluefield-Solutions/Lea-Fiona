@@ -1,3 +1,4 @@
+import { HeroMotion } from '../heroMotion';
 import {
   ACCELERATION, AIR_ACCELERATION, AIR_ACCELERATION_LOCKED, AIR_FRICTION,
   GROUND_POUND_SPEED, SKID_DECEL_MULT,
@@ -29,17 +30,19 @@ export class Player extends Entity {
   jumpTimer = 0;
   /** Frames, in denen der variable Sprung-Cut ausgesetzt ist (Feder-Launch). */
   noJumpCutTimer = 0;
-  // Local to the first world while the new controls are being playtested.
+  // Shared by all current campaigns.
   jungleControls = false;
   // The animation box includes swinging arms. Only shoes support the player.
   get footInset() {
     return this.jungleControls ? (this.width - (this.isPoweredUp ? 26 : 22))/2 : 0;
   }
   slope = 0;
+  footing: 'ground'|'sand'|'wood'|'ice' = 'ground';
   inPool = false;
   get ploughing() {
     return this.jungleControls && this.isSliding && !this.inPool && this.onGround && Math.abs(this.velX) >= 2.4;
   }
+  readonly motion = new HeroMotion();
   groundDistance = 0;
   coyoteTimer = 0;
   jumpBufferTimer = 0;
@@ -640,8 +643,9 @@ export class Player extends Entity {
     // mid-air direction changes can't fully cancel high horizontal momentum.
     const reducedAir = this.speedAtJump > PLAYER_SPEED;
     const baseAir = reducedAir ? AIR_ACCELERATION_LOCKED : AIR_ACCELERATION;
+    const grip = this.footing==='ice' ? .61 : this.footing==='sand' ? .87 : this.footing==='wood' ? .96 : 1;
     const accel = this.onGround
-      ? (input.run ? RUN_ACCELERATION : ACCELERATION * (this.jungleControls && !this.onIce ? 1.24 : 1))
+      ? grip * (input.run ? RUN_ACCELERATION : ACCELERATION * (this.jungleControls && !this.onIce ? 1.24 : 1))
       : baseAir * (this.jungleControls && !reducedAir ? 1.12 : 1);
     this.isRunning = input.run;
 
@@ -830,7 +834,7 @@ export class Player extends Entity {
         // stehenbleibt statt 2-3 Nachlaufschritte zu machen. Deutlich stärker als
         // die normale Lauf-Reibung; in der Luft und auf Eis bleibt der weiche
         // Auslauf (Eis = rutschig, Luft = Sprung-Momentum).
-        const STOP_FRICTION = this.jungleControls ? 0.58 : 0.67;
+        const STOP_FRICTION = this.footing==='sand' ? .48 : this.footing==='wood' ? .65 : this.jungleControls ? .58 : .67;
         const baseFric = this.onGround ? (this.onIce ? ICE_FRICTION : STOP_FRICTION) : AIR_FRICTION;
         this.velX *= baseFric;
         const stopCut = this.onGround && !this.onIce ? 0.45 : 0.05;
@@ -868,7 +872,7 @@ export class Player extends Entity {
     }
 
     if (this.onGround) {
-      this.coyoteTimer = COYOTE_TIME + (this.jungleControls ? 2 : 0);
+      this.coyoteTimer = COYOTE_TIME;
       this.isJumping = false;
       this.canDoubleJump = true;
       this.hasDoubleJumped = false;
@@ -901,7 +905,7 @@ export class Player extends Entity {
     }
 
     if (input.jumpPressed) {
-      this.jumpBufferTimer = JUMP_BUFFER_TIME + (this.jungleControls ? 3 : 0);
+      this.jumpBufferTimer = JUMP_BUFFER_TIME;
     } else if (this.jumpBufferTimer > 0) {
       this.jumpBufferTimer--;
     }
@@ -1049,19 +1053,14 @@ export class Player extends Entity {
     const absVelY = Math.abs(this.velY);
     let grav: number;
 
-    if (absVelY < APEX_THRESHOLD && this.velY < 0) {
-      // Floaty apex NUR beim Aufsteigen/am Sprung-Scheitel (velY < 0) — gibt dem
-      // Sprung sein weiches Gefühl. Beim beginnenden FALLEN gilt bewusst die
-      // volle Fallgravitation, damit die Figur beim Verlassen einer Block-/
-      // Plattform-Kante sofort sauber runterfällt, statt über die Kante zu
-      // schweben. (Nutzer-Wunsch: „muss sich anfühlen, als ob sie auf dem Block steht".)
-      grav = GRAVITY_APEX;
-    } else if (this.velY > 0) {
-      grav = this.jumpHeld ? GRAVITY_FALLING * 0.85 : GRAVITY_FALLING;
+    if (this.velY < 0) {
+      // Blend into hang time without a sudden acceleration change at the apex.
+      const t = Math.max(0,Math.min(1,(absVelY-APEX_THRESHOLD+.85)/1.7));
+      grav = GRAVITY_APEX + (PLAYER_GRAVITY_RISE-GRAVITY_APEX)*t*t*(3-2*t);
     } else {
-      // MOV-001: spieler-eigene Steig-Gravitation (nicht die geteilte Gegner-
-      // GRAVITY), damit „Entfloaten" die Gegner-Physik nicht mitverändert.
-      grav = PLAYER_GRAVITY_RISE;
+      const falling = this.jumpHeld ? GRAVITY_FALLING*.85 : GRAVITY_FALLING;
+      const blend = this.isJumping ? Math.min(1,absVelY/1.6) : 1;
+      grav = GRAVITY_APEX+(falling-GRAVITY_APEX)*blend;
     }
 
     this.velY += grav;

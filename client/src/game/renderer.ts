@@ -101,6 +101,9 @@ export class Renderer {
   time = 0;
   jungleStride = 0;
   poseTime = 0;
+  heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
+  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
+  heroFacing=1;
   stillScenery = false;
   growthRemaining = 0;
   lowCeiling = false;

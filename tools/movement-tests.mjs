@@ -174,6 +174,7 @@ const M = await pg.evaluate(() => {
   //    Kante; Edge-Press am Airborne-Frame delayF → feuert der Sprung? ───────
   const coyoteFires = (delayF) => {
     const edge = A + 12, ggr = freshLab(edge), p = g.player;
+    p.doubleJumpUnlocked = false;  // Nur den Kantensprung messen.
     p.x = (edge - 3) * TS; p.y = (ggr - 4) * TS; p.velX = 0; p.velY = 0;
     K.clear(); for (let i = 0; i < 25; i++) { K.clear(); g.testStep(1); }
     let air = false, ac = 0, fired = false;
@@ -182,6 +183,7 @@ const M = await pg.evaluate(() => {
       if (air) { ac++; if (ac === delayF) keys.ArrowUp = 1; }
       set(keys); g.testStep(1);
       if (!p.onGround) air = true;
+      if (p.isDead) break; // Die Todesanimation setzt ebenfalls einen Aufwärtsimpuls.
       if (air && ac >= delayF && p.velY < -5) { fired = true; break; }
       if (p.y > (ggr + 8) * TS) break;
     }

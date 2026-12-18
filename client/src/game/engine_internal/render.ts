@@ -423,20 +423,33 @@ function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
   if (p.isDead || p.inPool) return;
   const cx=x+p.width/2, bottom=y+p.height;
   if (p.onGround) {
-    r.drawGroundShadow(cx, bottom+1, p.width*1.16, 1.45);
+    if (p.slope) {
+      r.ctx.save();
+      r.ctx.translate(cx,bottom);
+      r.ctx.rotate(Math.atan(p.slope));
+      r.drawGroundShadow(0,1,p.width*1.16,1.45);
+      r.ctx.restore();
+    } else r.drawGroundShadow(cx,bottom+1,p.width*1.16,1.45);
     return;
   }
   const wx=cx+cam.x, col=Math.floor(wx/TILE_SIZE), feet=bottom+cam.y;
+  let gap=155;
+  for(const actor of engine.entities) {
+    if(!(actor instanceof MovingPlatform || actor instanceof Crate) || !actor.alive) continue;
+    const support=cam.projectActor(actor,engine.renderLag,_s2);
+    if(cx<support.x || cx>support.x+actor.width || support.y<bottom) continue;
+    gap=Math.min(gap,support.y-bottom);
+  }
   for(let row=Math.max(0,Math.floor(feet/TILE_SIZE)); row<l.height && row*TILE_SIZE-feet<180;row++){
     const tile=l.tiles[row]?.[col];
     if(tile==null || !(isSolidForCollision(tile)||isOneWayPlatform(tile)))continue;
     const floor=row===ground ? smoothGroundY(l.terrainHills,wx)??row*TILE_SIZE : row*TILE_SIZE;
-    const gap=floor-feet;
-    if(gap>=-3 && gap<155){
-      const f=1-Math.max(0,gap)/155;
-      r.drawGroundShadow(cx,bottom+gap+1,p.width*(.62+.54*f),1.35*f);
-    }
-    return;
+    if (floor>=feet-3) gap=Math.min(gap,floor-feet);
+    break;
+  }
+  if (gap<155) {
+    const f=1-Math.max(0,gap)/155;
+    r.drawGroundShadow(cx,bottom+gap+1,p.width*(.62+.54*f),1.35*f);
   }
 }
 
@@ -790,6 +803,9 @@ function renderWorldLayer(engine: GameEngine): void {
     engine.renderer.jungleStride = stride + (engine.previousStride - stride) * engine.renderLag;
     engine.renderer.growthRemaining = engine.player.growTimer;
     const hero=engine.player;
+    engine.renderer.heroPose=hero.motion.sample(engine.renderLag);
+    engine.renderer.heroFacing=hero.direction;
+    engine.renderer.heroAnchor.active=false;
     engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
       hero.x+hero.footInset,hero.y+hero.height-86,hero.width-2*hero.footInset,86);
     engine.renderer.swimDepth=engine.player.inPool
@@ -897,16 +913,17 @@ function renderWorldLayer(engine: GameEngine): void {
     }
 
     // Kuschel-Shop: gekaufter Kosmetik-Hut über dem Kopf (rein visuell).
+    const anchor=engine.renderer.heroAnchor;
     if (engine.player.cosmetic && !engine.player.isDead) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Kopf-Oberkante; beim Ducken sitzt der Kopf tiefer.
       const headTop = playerScreen.y + ph * (engine.player.isDucking && !engine.player.jungleControls ? 0.42 : 0.06);
-      const cx = playerScreen.x + pw / 2;
+      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
       // Sanfte Idle-Wippe synchron zur Figur.
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticHat(engine.renderer.ctx, engine.player.cosmetic, cx, headTop + bob, pw, facing);
+      drawCosmeticHat(engine.renderer.ctx, engine.player.cosmetic, cx, anchor.active ? playerScreen.y+anchor.crownY : headTop + bob, pw, facing);
     }
 
     // Boutique (E3): angelegte Brille als Gesichts-Overlay über den Augen.
@@ -915,10 +932,10 @@ function renderWorldLayer(engine: GameEngine): void {
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Augen-Höhe (beim Ducken sitzt der Kopf tiefer); leichte Idle-Wippe wie beim Hut.
       const eyeY = playerScreen.y + ph * (engine.player.isDucking ? (engine.player.jungleControls ? 0.39 : 0.52) : 0.20);
-      const cx = playerScreen.x + pw / 2;
+      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticGlasses(engine.renderer.ctx, engine.player.cosmeticGlasses, cx, eyeY + bob, pw, facing);
+      drawCosmeticGlasses(engine.renderer.ctx, engine.player.cosmeticGlasses, cx, anchor.active ? playerScreen.y+anchor.eyeY : eyeY + bob, pw, facing);
     }
 
     // Boutique (E3): angelegtes Hals-Accessoire (Schal/Kette) am Hals.
@@ -926,10 +943,10 @@ function renderWorldLayer(engine: GameEngine): void {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       const neckY = playerScreen.y + ph * (engine.player.isDucking ? 0.62 : 0.34);
-      const cx = playerScreen.x + pw / 2;
+      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticAccessory(engine.renderer.ctx, engine.player.cosmeticAccessory, cx, neckY + bob, pw, facing);
+      drawCosmeticAccessory(engine.renderer.ctx, engine.player.cosmeticAccessory, cx, anchor.active ? playerScreen.y+anchor.neckY : neckY + bob, pw, facing);
     }
 
     // Stadt: Regenschirm-Figur — bei kräftigem Regen öffnet die Spielerin im

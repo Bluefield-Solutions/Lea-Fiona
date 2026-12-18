@@ -12,6 +12,7 @@ export class Camera {
   worldHeight: number;
   shakeIntensity = 0;
   shakeTimer = 0;
+  private shakeLength = 1;
   private lastShakeX = 0;
   private lastShakeY = 0;
   // Platform-snapping anchor: the vertical world position the camera centres
@@ -43,7 +44,7 @@ export class Camera {
     this.y = Math.max(0, Math.min(this.targetY, this.worldHeight - this.height));
   }
 
-  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false) {
+  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false, landingDistance = 0) {
     // ── Horizontal: geglätteter, tempoabhängiger Vorausblick ────────
     // Die Roh-Vorausschau folgt der Geschwindigkeit (mehr beim Sprinten),
     // wird aber über `lookAhead` weich nachgeführt, damit Stops und
@@ -62,7 +63,9 @@ export class Camera {
     } else {
       this.lookDirTimer = 0;
     }
-    const rawLook = this.lookDir * Math.abs(playerVelX) * CAMERA_LOOKAHEAD;
+    // Stop looking into the old direction as soon as the player brakes.
+    const rawLook = moveDir === this.lookDir
+      ? this.lookDir * Math.min(this.width*.24,Math.abs(playerVelX)*CAMERA_LOOKAHEAD) : 0;
     this.lookAhead += (rawLook - this.lookAhead) * CAMERA_LOOKAHEAD_SMOOTH;
     this.targetX = playerX - this.width / 2 + this.lookAhead;
 
@@ -97,6 +100,11 @@ export class Camera {
         vLook = Math.max((playerVelY + 3) * CAMERA_RISE_LOOKAHEAD, -CAMERA_RISE_LOOKAHEAD_MAX);
       }
     }
+    if (landingDistance > 0) {
+      // A landing close to the take-off plane should not bob the camera.
+      const below = playerY + landingDistance - this.groundAnchorY;
+      vLook = Math.max(0,Math.min(CAMERA_FALL_LOOKAHEAD_MAX,below*.75));
+    }
     // Aufbau nach unten (Fallen) schneller als Abbau/Steigen, damit man beim
     // Sturz früh sieht, wohin es geht.
     const lookSmooth = (vLook > this.vLookAhead) ? CAMERA_FALL_LOOK_SMOOTH_FAST : CAMERA_FALL_LOOK_SMOOTH;
@@ -124,14 +132,17 @@ export class Camera {
     if (intensity > this.shakeIntensity || this.shakeTimer <= 0) {
       this.shakeIntensity = intensity;
       this.shakeTimer = duration;
+      this.shakeLength = Math.max(1,duration);
     }
   }
 
   tickShake() {
     if (this.shakeTimer > 0) {
+      const t = this.shakeLength-this.shakeTimer;
+      const amplitude = this.shakeIntensity * (this.shakeTimer/this.shakeLength)**1.5;
       this.shakeTimer--;
-      this.lastShakeX = (Math.random() - 0.5) * this.shakeIntensity * 2;
-      this.lastShakeY = (Math.random() - 0.5) * this.shakeIntensity * 2;
+      this.lastShakeX = Math.sin(t*2.35+.35)*amplitude*.68;
+      this.lastShakeY = Math.cos(t*2.1)*amplitude;
     } else {
       this.lastShakeX = 0;
       this.lastShakeY = 0;

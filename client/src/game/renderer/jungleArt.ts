@@ -1,3 +1,4 @@
+import { drawRig } from './heroRig';
 import monkeyUrl from '@assets/plush-monkey.webp';
 import pandaUrl from '@assets/plush-panda.webp';
 import gymUrl from '@assets/jungle-gym.webp';
@@ -261,6 +262,11 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
     : moving ? gait[Math.floor(phase)%4] : 0;
   const sit = sliding && !airborne && !dead && !!slides?.naturalWidth;
   const suit = star > 0 && starForms[row].img?.naturalWidth ? starForms[row] : null;
+  // Keep the illustrated costumes and special-move sequences.
+  if (r.heroPose && !dead && !suit && !toy && !superProgress && (row!==2 || normalDad.img?.naturalWidth)) {
+    drawRig(r,row,row===2 ? normalDad.img! : heroes,w,h,idleFace);
+    return true;
+  }
   const sheet = suit ?? toy ?? (row === 2 && normalDad.img?.naturalWidth ? normalDad : null);
   const img = sheet?.img ?? (sit ? slides! : heroes);
   const body = poseHeights[row][pose];

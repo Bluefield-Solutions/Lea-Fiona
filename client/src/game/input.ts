@@ -11,6 +11,7 @@ export class InputManager {
   stickDown = false;
   sprintJumpHeld = false;
   private jumpTap = false;
+  private keyEdges = new Set<string>();
   private jumpGrace = 0;
   private pending = new Set<'touchFire'|'touchDash'|'touchSuper'|'touchGrapple'>();
 
@@ -68,6 +69,7 @@ export class InputManager {
            'm', 'M', 'f', 'F', 'Alt'].includes(e.key)) {
         e.preventDefault();
       }
+      if (!e.repeat && !this.keys.get(e.key)) this.keyEdges.add(e.key);
       this.keys.set(e.key, true);
     };
     this.onKeyUp = (e: KeyboardEvent) => {
@@ -75,6 +77,8 @@ export class InputManager {
     };
     this.onBlur = () => {
       this.keys.clear();
+      this.keyEdges.clear();
+      this.previousKeys.clear();
       this.resetTouchState();
     };
     // Listen on BOTH window (capture phase) and document so a focused button,
@@ -102,15 +106,14 @@ export class InputManager {
 
   update() {
     this.justPressedKeys.clear();
-    const allKeys = new Set<string>();
-    this.keys.forEach((_v, k) => allKeys.add(k));
-    this.previousKeys.forEach((_v, k) => allKeys.add(k));
-    allKeys.forEach((key) => {
-      if (this.keys.get(key) === true && this.previousKeys.get(key) !== true) {
-        this.justPressedKeys.set(key, true);
-      }
-    });
-    this.previousKeys = new Map(this.keys);
+    // Preserve taps that begin and end between two simulation ticks.
+    for (const key of this.keyEdges) this.justPressedKeys.set(key,true);
+    this.keyEdges.clear();
+    for (const [key,down] of this.keys) {
+      if (down && !this.previousKeys.get(key)) this.justPressedKeys.set(key,true);
+    }
+    this.previousKeys.clear();
+    for (const [key,down] of this.keys) if (down) this.previousKeys.set(key,true);
 
     const jumpHeld = this.touchJump || this.sprintJumpHeld;
     this.touchJumpJustPressed = this.jumpTap || (jumpHeld && !this.prevTouchJump);
@@ -222,6 +225,7 @@ export class InputManager {
   }
 
   resetTouchState() {
+    this.keyEdges.clear();
     this.pending.clear();
     this.jumpGrace = 0;
     this.stickRun = this.stickDown = this.sprintJumpHeld = this.jumpTap = false;

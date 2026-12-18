@@ -63,7 +63,7 @@ const env = await pg.evaluate(() => {
 // ── 2) je Level das Gitter + Anker extrahieren
 const levels = await pg.evaluate(() => {
   const out = [];
-  for (let idx = 0; idx < 19; idx++) {
+  for (let idx = 0; idx < 20; idx++) {
     const g = window.__game; g.startLevel(idx); for (let i = 0; i < 6; i++) g.testStep(1);
     const TS = 32, T = g.level.tiles, W = g.level.width, H = g.level.height;
     const gr = g.level.groundRow ?? (H - 2);
@@ -137,5 +137,5 @@ for (const L of levels) {
   console.log(String(L.id).padStart(2), (L.theme || '').padEnd(11), String(a.flagCol).padStart(4), String(a.reachMaxCol).padStart(8), '  ', status, a.reachable ? '' : '  ' + L.name);
 }
 console.log('-------------------------------------------------------');
-if (fails === 0) { console.log(`✓ ERREICHBARKEIT: alle 19 Welten bis zur Flagge durchspielbar.`); process.exit(0); }
+if (fails === 0) { console.log(`✓ ERREICHBARKEIT: Flagge in allen ${levels.length} Welten rechnerisch erreichbar.`); process.exit(0); }
 else { console.log(`✗ ERREICHBARKEIT: ${fails} Welt(en) NICHT bis zur Flagge erreichbar (siehe oben).`); process.exit(3); }

@@ -1143,6 +1143,7 @@ export class GameEngine {
     // loaded after a resize keeps the right framing instead of reverting.
     this.camera.width = this.renderer.viewportW;
     this.camera.height = this.renderer.viewportH;
+    this.riding=null;
     this.player = new Player(this.level.playerStart.x, this.level.playerStart.y, this.carryStats.lives);
     this.player.character = this.selectedCharacter;
     this.player.jungleControls = true;
@@ -1351,6 +1352,27 @@ export class GameEngine {
     this.emit('checkpoint');
   }
 
+  // Probe a short arc ahead. Only a clear, lower landing moves the camera.
+  private landingPreview(x:number, feet:number) {
+    const p=this.player;
+    if(p.onGround || p.velY<1 || p.inPool || p.isClimbing || this.bonusRoom) return 0;
+    let y=feet, vy=p.velY;
+    for(let i=1;i<=16;i++){
+      x+=p.velX;
+      const prev=y;
+      y+=vy; vy=Math.min(12,vy+.88);
+      const col=Math.floor(x/TILE_SIZE),row=Math.floor(y/TILE_SIZE);
+      if (this.physics.isHazard(col,row))return 0;
+      const hill=smoothGroundY(this.physics.terrainHills,x);
+      if (hill!==null && prev<=hill && y>=hill)return hill-feet;
+      if (this.physics.isSolid(col,row)||this.physics.isOneWay(col,row))
+        return prev<=row*TILE_SIZE ? row*TILE_SIZE-feet : 0;
+    }
+    return 0;
+  }
+
+  private riding: MovingPlatform | null = null;
+
   // A low deck is one-way from below. Only the leading end can nudge a
   // passer-by, never across a bank or into a wall. A rider stays on top over land.
   private rideBridge(deck: MovingPlatform, oldFeet: number) {
@@ -1358,9 +1380,11 @@ export class GameEngine {
     if (p.isDead || p.x+p.width <= deck.x || p.x >= deck.x+deck.width) return;
     const feet = p.y+p.height;
     const overDeck = p.x+p.width-p.footInset > deck.x && p.x+p.footInset < deck.x+deck.width;
-    if (overDeck && oldFeet <= deck.prevY+3 && feet >= deck.y-.5 && p.velY >= 0) {
+    const attached = Math.abs(oldFeet-deck.prevY)<.6 && feet>=oldFeet-.1;
+    if (overDeck && oldFeet<=deck.prevY+3 && (attached||feet>=deck.y-.5) && p.velY>=0 && !p.dropThrough) {
       const y = deck.y-p.height;
-      if (!this.physics.canFitAt(p.x,y,p.width,p.height)) return;
+      if (!this.physics.canFitAt(p.x+p.footInset,y,p.width-2*p.footInset,p.height)) return;
+      this.riding = deck;
       p.y = y;
       p.velY = 0;
       p.onGround = true;
@@ -1433,6 +1457,7 @@ export class GameEngine {
 
   private updatePlaying() {
     const oldFeet = this.player.y + this.player.height;
+    let travel=0;
     for (let i=this.launched.length-1;i>=0;i--) {
       if (++this.launched[i].age>31) this.launched.splice(i,1);
     }
@@ -1462,7 +1487,7 @@ export class GameEngine {
         if (this.physics.isOneWay(c, footRow)) oneWay = true;
         if (this.physics.isSolid(c, footRow)) solid = true;
       }
-      p.onOneWayGround = oneWay && !solid;
+      p.onOneWayGround = (oneWay || !!this.riding) && !solid;
     }
 
     // Kletterseil: prüfen, ob ein ROPE-Tile den Körper überlappt (Center-Spalte).
@@ -1539,10 +1564,21 @@ export class GameEngine {
       const p=this.player, cx=p.x+p.width/2;
       const hills=this.physics.terrainHills;
       const floor=smoothGroundY(hills,cx);
+      const tile=this.physics.getTile(Math.floor(cx/TILE_SIZE),Math.floor((p.y+p.height+.01)/TILE_SIZE));
       p.slope = floor!==null && Math.abs(p.y+p.height-floor)<5
-        ? ((smoothGroundY(hills,cx+6)??floor)-(smoothGroundY(hills,cx-6)??floor))/12 : 0;
+        ? ((smoothGroundY(hills,cx+6)??floor)-(smoothGroundY(hills,cx-6)??floor))/12
+        : tile===TileType.SLOPE_RIGHT_45 ? -1 : tile===TileType.SLOPE_LEFT_45 ? 1 : 0;
     }
+    const body = this.player;
+    const carried = this.riding;
+    this.riding = null;
+    body.footing = body.onIce ? 'ice' : carried || body.onOneWayGround ? 'wood'
+      : this.level.theme==='beach' || this.level.theme==='australia' ? 'sand' : 'ground';
     this.player.handleInput(this.input);
+    if (carried && body.jumpedThisFrame && Math.abs(oldFeet-carried.y)<1) {
+      body.velX+=Math.max(-2,Math.min(2,carried.deltaX))*.72;
+      body.velY+=Math.max(-1.5,Math.min(.6,carried.deltaY))*.65;
+    }
     this.updateGrapple();
     // Time-Attack-Geist: Lauf aufzeichnen (alle 2 Frames → kompakt).
     this.levelFrame++;
@@ -1856,11 +1892,10 @@ export class GameEngine {
         this.player.velY = Math.min(3,this.player.velY);
       }
       const beforeX = this.player.x;
-      const playerResult = this.physics.moveEntity(this.player, this.bonusRoom);
-      if ((this.player.jungleControls || this.player.character === 'vio') && this.player.onGround && !this.player.isSliding) {
-        // Accumulate resolved travel only. Running against walls cannot advance a step.
-        this.player.groundDistance += Math.abs(this.player.x - beforeX);
-      }
+      const gravityDelta=this.player.velY-beforeGravity;
+      const playerResult = this.physics.moveEntity(this.player,this.bonusRoom,
+        gravityDelta>0 && gravityDelta<=1.1 ? gravityDelta : 0);
+      travel=Math.abs(this.player.x-beforeX);
       this.player.onIce = playerResult.onIce;
       // Wall-slide / wall-jump need to know which side the player is in
       // contact with on THIS frame. Physics returns -1/0/+1; we hand it
@@ -1920,24 +1955,6 @@ export class GameEngine {
         return;
       }
 
-      // Speed-Zoom vor dem Kamera-Follow aktualisieren (passt Viewport an).
-      this.updateSpeedZoom();
-      this.camera.follow(
-        this.player.x + this.player.width / 2,
-        this.player.y + this.player.height / 2,
-        this.player.velX,
-        this.player.velY,
-        this.player.onGround,
-      );
-
-      // Keep the landing edge visible during a long fall.
-      // Keep both walls and the exit in view. Normal look-ahead would
-      // point the camera into solid rock when sprinting towards a wall.
-      if (this.bonusRoom) {
-        const {left, right, top, bottom} = this.bonusRoom;
-        this.camera.x = (left + right - this.camera.width) / 2;
-        this.camera.y = (top + bottom - this.camera.height) / 2 + 6;
-      } else this.camera.y=Math.min(this.camera.y,Math.max(0,surface+3*TILE_SIZE-this.camera.height));
       this.checkEntityCollisions();
       this.checkCheckpointActivation();
       this.checkFlagCollision();
@@ -1962,8 +1979,20 @@ export class GameEngine {
 
     stepEntities(this);
 
+    // Use the nearby actors already visited for platform contacts as gaze targets.
+    let nearest=155, glance=0;
     for (const e of this.entities) {
-      if (e instanceof MovingPlatform) this.rideBridge(e, oldFeet);
+      if (e instanceof MovingPlatform) {
+        this.rideBridge(e, oldFeet);
+        continue;
+      }
+      const dx=(e.x+e.width/2-body.x-body.width/2)*body.direction;
+      if (!e.alive || dx<12 || dx>=nearest) continue;
+      const dy=e.y+e.height/2-(body.y+body.height*.24);
+      if (Math.abs(dy)<95 && (e instanceof Boss || isAoeKillable(e))) {
+        nearest=dx;
+        glance=Math.max(-.9,Math.min(.9,dy/(dx+28)));
+      }
     }
 
     // Sprungfeder: landet die Spielerin von oben auf der Feder (fallend), wird
@@ -2082,6 +2111,27 @@ export class GameEngine {
       const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
       if (pcx < ccx) { p.x = e.x - p.width + inset; if (p.velX > 0) p.velX = 0; }
       else { p.x = e.x + e.width - inset; if (p.velX < 0) p.velX = 0; }
+    }
+
+    // Track the resolved position, including decks and crates. Platform
+    // carriage never advances a planted foot's walk cycle.
+    if (!this.player.isDead && body===this.player) {
+      const p=this.player;
+      if(p.onGround&&!p.isSliding)p.groundDistance+=travel;
+      const look=this.input.down ? 1 : p.isClimbing || p.grappleActive ? -1 : glance;
+      p.motion.advance(p,travel,this.level.theme==='underwater',look);
+      this.updateSpeedZoom();
+      const cx=p.x+p.width/2, feet=p.y+p.height;
+      const support=this.landingPreview(cx,feet);
+      this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support);
+      if (this.bonusRoom) {
+        const {left,right,top,bottom}=this.bonusRoom;
+        this.camera.x=(left+right-this.camera.width)/2;
+        this.camera.y=(top+bottom-this.camera.height)/2+6;
+      } else {
+        const limit=(groundRowOf(this.level)+3)*TILE_SIZE-this.camera.height;
+        this.camera.y=Math.min(this.camera.y,Math.max(0,limit));
+      }
     }
 
     // Feuerball ↔ Feuer-Barriere: der Ball entzündet die Ranke und zerschellt.
@@ -2689,7 +2739,7 @@ export class GameEngine {
   private updateSpeedZoom() {
     if (!this.baseViewportW) return;
     const speedFrac = Math.min(Math.abs(this.player.velX) / PLAYER_RUN_SPEED, 1);
-    const speedZoom = 1 - speedFrac * CAMERA_SPEED_ZOOM_MAX;
+    const speedZoom = this.motionReduced() ? 1 : 1 - speedFrac*speedFrac*(3-2*speedFrac)*CAMERA_SPEED_ZOOM_MAX;
     const targetZoom = speedZoom * this.activeCameraZoneZoom();
     if (this.bonusRoom) {
       const roomWidth = this.bonusRoom.right - this.bonusRoom.left;
