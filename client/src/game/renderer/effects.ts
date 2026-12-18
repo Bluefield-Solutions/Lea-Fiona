@@ -1418,7 +1418,7 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
   const ctx = this.ctx;
   // Live per-world tint (overlay blend depends on the scene → not cacheable).
   const tint = SCENE_TINTS[theme];
-  const fast = this.quality !== 'high';
+  const fast = this.cachedGrade;
   if (!fast && tint) {
     ctx.save();
     ctx.globalCompositeOperation = 'overlay';

@@ -93,9 +93,9 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
   const spring=(.46-1.6*run)*beat*gait*style.spring;
   const crouch=m.crouch*(1-m.slide);
   const lunge=s.row===2?s.action*s.swing:0;
-  const hip={x:-3.8*crouch-6*m.slide+2*m.brake-4*m.wall-6*m.swim+2*lunge,
+  const hip={x:-3.2*m.balance-3.8*crouch-6*m.slide+2*m.brake-4*m.wall-6*m.swim+2*lunge,
     y:-(2*len+4.6)-breath*.18-spring+m.spring+1.6*m.turn+2.6*m.brake
-      +crouch*11.7+m.slide*17.4+m.dive*4.7+s.wheel*3+m.impact*1.6+3*lunge};
+      +m.load*2.9+m.balance*1.35+crouch*11.7+m.slide*17.4+m.dive*4.7+s.wheel*3+m.impact*1.6+3*lunge};
   hip.y=Math.min(-10,hip.y);
   const drive=smooth(.56-m.vertical*.047);
   const activity=Math.max(m.air,m.climb,m.swim,m.grip,m.slide,m.wall,m.dive,m.glide,s.action);
@@ -114,7 +114,9 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
     const clear=Math.max(0,Math.sin(roll)*(roll>0?8:-5)+5.6*(Math.cos(roll)-1));
     let y=Math.min(mix(-5.6,sy,free),-5.6-clear);
     x=mix(x,-3+side*8.4,m.brake);
-    x+=3*crouch;
+    x+=3*crouch-m.balance*(side>0?3:5.5);
+    y-=side<0?m.balance*3:0;
+    roll-=side<0?m.balance*.32:0;
     const extend=1-m.brace;
     x=mix(x,front?5+3*drive:-4-(3+4*drive)*extend,m.air);
     y=mix(y,-5.6-(front?1+(8+style.spring)*drive:5+5*drive)*extend,m.air);
@@ -196,6 +198,19 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
   const rise=clamp(.5-m.vertical*.052);
   let swing=side*.09-.1+amount*(pump*(.52+.39*m.pace)-.38*m.pace);
   let bend=.21+amount*(.54+.77*m.pace+.14*Math.sin(phase-.82));
+  // Idle beats: stretch, wave, check watch, hand on hip.
+  if(m.idle>.001){
+    const gesture=s.row===0?-side*2.55:s.row===1?(side>0?-.44:1.75+.28*m.wave):
+      s.row===2?(side>0?.71:-.29):(side>0?-.99:1.23);
+    const flex=s.row===0?.12:s.row===1?(side>0?.48:1.12):s.row===2?(side>0?1.86:.33):(side>0?2.23:.44);
+    swing=mix(swing,gesture,m.idle);
+    bend=mix(bend,flex,m.idle);
+  }
+  swing=mix(swing,-side*1.33,m.balance);
+  swing=mix(swing,side>0?-1.03:.7,m.load*.8);
+  const cheer=m.delight*(1-m.gait)*(1-m.balance);
+  swing=mix(swing,side>0?-.54:1.82,cheer);
+  bend=mix(bend,.84,cheer);
   swing=mix(swing,front?.66+rise*.6:-.98-.48*rise,m.air);
   bend=mix(bend,front?.63+.7*rise:.45+.5*rise,m.air);
   swing=mix(swing,side>0?.64:-1.22,m.brake);

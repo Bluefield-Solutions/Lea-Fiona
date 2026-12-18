@@ -13,7 +13,7 @@ const scene = (sun:string,rim:string,shade:string,accent:string,material:Materia
   ({sun,rim,shade,accent,material,detail,source});
 
 // The source is a fraction of the panorama width. Match its painted key light.
-const palettes:Record<ThemeName,Palette> = {
+export const palettes:Record<ThemeName,Palette> = {
   jungle: scene('#ffe995','#d7fa66','#073e37','#43ecff','leaf','butterfly',.65),
   plush: scene('#ffd7b1','#fff0ad','#733259','#ff80ba','thread','petal',.83),
   forest: scene('#fff4ab','#b4f87c','#0a3440','#ffe884','leaf','firefly',.38),
@@ -183,7 +183,7 @@ export function finishBank(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:numb
 
 // Flexible tufts anchored to real ground. Sparse enough to keep ledges visible.
 export function wind(r:Renderer,cam:Camera,theme:ThemeName,left:number,right:number,
-    floor:number,solid:(col:number)=>boolean,heightAt:(x:number)=>number|null){
+    floor:number,solid:(col:number)=>boolean,heightAt:(x:number)=>number|null,heroX:number,feet:number,vx:number){
   const p=palettes[theme];
   if(r.quality==='low'||(p.material!=='leaf'&&theme!=='underwater'&&theme!=='beach'&&theme!=='vacation'))return;
   const c=r.ctx, t=r.stillScenery?0:r.poseTime;
@@ -192,7 +192,12 @@ export function wind(r:Renderer,cam:Camera,theme:ThemeName,left:number,right:num
     if(!solid(col)||noise(col)<.48)continue;
     const wx=col*32+8+noise(col+3)*16, x=wx-cam.x;
     const y=(heightAt(wx)??floor)-cam.y+1;
-    const lean=3*Math.sin(t*.042+wx*.026)+1.2*Math.sin(t*.077+wx*.056);
+    // Sweep stems down at contact and follow with a damped rebound.
+    const d=heroX-wx, trail=d*Math.sign(vx);
+    const bend=r.stillScenery || Math.abs(y+cam.y-feet)>26 ? 0 :
+      Math.abs(d)<20 ? (vx===0?-d*.32:Math.sign(vx)*8*(1-Math.max(0,-trail)/20)):
+      trail>0 && trail<88 ? Math.sign(vx)*8*Math.cos((trail-20)*.093)*(88-trail)/68:0;
+    const lean=bend+3*Math.sin(t*.042+wx*.026)+1.2*Math.sin(t*.077+wx*.056);
     for(let j=-2;j<=2;j++){
       const size=(5+noise(col*13+j)*8)*(theme==='underwater'?1.65:1);
       const root=x+j*1.7, tip=root+j*1.8+lean;

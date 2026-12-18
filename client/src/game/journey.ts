@@ -44,7 +44,7 @@ const routes:Record<ThemeName,Plan> = {
   vacation: ['Inselhüpfen','tide','speed','canopy','ferry','peaks','train','bubbles','wind'],
   alien: ['Sternenklavier','piano','orbit','moon','switch','prisms','speed'],
 };
-const SPAN=42;
+export const SPAN=42;
 const blockLists = ['specialCoins','starBlocks','heartBlocks','shieldBlocks','magnetBlocks',
   'clockBlocks','superBlocks','fireBlocks','capeBlocks'] as const;
 

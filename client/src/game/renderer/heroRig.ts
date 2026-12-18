@@ -230,7 +230,7 @@ function drawArm(c:Ctx,a:Parts,look:Costume,m:Pose,chain:ReturnType<typeof arm>,
 // Rotate the legs in the terrain plane. Counter-rotate the spine to keep
 // the centre of mass above the feet, except during a seated slide.
 export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,width:number,height:number,
-    progress:number,powered:boolean,blink:(c:Ctx,row:number,t:number)=>void) {
+    progress:number,powered:boolean,blink:(c:Ctx,row:number,t:number,m:Pose)=>void) {
   const c=r.ctx,m=r.heroPose!,look=costumes[id],style=styles[costumes[row].name];
   const a=parts[id]??=assemble(img,id);
   const toy=id>=8,adult=!toy&&row>=2;
@@ -247,7 +247,7 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
     +special.accent*signatureLean[row];
   const spine=(look.hip-look.neck)*k+breath*.37;
   const neck=polar(hip,Math.PI-tilt,spine);
-  const headTilt=m.pitch+m.glance*.15-m.hurt*.21-m.impact*.2+tilt*.31-angle*.58;
+  const headTilt=(row===2?.29:-.11)*m.idle-.14*m.delight+m.load*.13+m.pitch+m.glance*.15-m.hurt*.21-m.impact*.2+tilt*.31-angle*.58;
   const headHeight=(look.neck-top)*k;
   const crown=polar(neck,Math.PI-headTilt,headHeight);
   const worldY=(p:Point)=>Math.cos(angle)*p.y+Math.sin(angle)*p.x;
@@ -309,9 +309,9 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   c.fillStyle=look.skin[1];c.fillRect(-3,-4,7,7);
   c.scale(k,k);c.translate(-look.spine,-look.neck);
   c.drawImage(a.head,0,0);
-  if(!r.stillScenery && id<4){
+  if(!r.stillScenery && id<8 && id!==6){
     c.translate(0,top);
-    blink(c,row,m.hurt>.48?4-row*49:t);
+    blink(c,id,t,m);
   }
   c.restore();
   drawArm(c,a,look,m,front,toy,true,k,special,r.stillScenery);

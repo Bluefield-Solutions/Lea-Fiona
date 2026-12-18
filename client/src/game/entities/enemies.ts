@@ -89,6 +89,7 @@ export class Boss extends Entity {
   maxHp = BOSS_HP;
   hitStun = 0;
   jumpTimer = BOSS_JUMP_INTERVAL;
+  get jumpIn(){return this.jumpTimer;}
   throwTimer = BOSS_THROW_INTERVAL;
   throwThisFrame = false;
   windupTimer = 0;                 // Telegraphing (v404)
@@ -160,6 +161,7 @@ export class Boss extends Entity {
 /** Braunes Reh — Verhalten identisch zum Eisreh (Deer), nur ein anderes Fell.
  *  Eigene Klasse, damit der Renderer die braunen Frames wählt (instanceof). */
 export class BrownDeer extends Entity {
+  get jumpIn(){return DEER_JUMP_INTERVAL-this.jumpTimer;}
   isDead = false;
   deadTimer = 0;
   jumpTimer = 0;
@@ -183,7 +185,7 @@ export class BrownDeer extends Entity {
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      if (this.jumpTimer >= DEER_JUMP_INTERVAL) {
+      if (this.jumpIn<=0) {
         this.velY = DEER_JUMP_FORCE;
         this.jumpTimer = 0;
         this.onGround = false;
@@ -216,6 +218,7 @@ export class DeerBoss extends Entity {
   hp = DEER_BOSS_HP;
   maxHp = DEER_BOSS_HP;
   hitStun = 0;
+  get jumpIn(){return Math.max(60, DEER_BOSS_JUMP_INTERVAL - (this.maxHp-this.hp)*20)-this.jumpTimer;}
   jumpTimer = 0;
 
   constructor(x: number, y: number) {
@@ -239,8 +242,7 @@ export class DeerBoss extends Entity {
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      const interval = Math.max(60, DEER_BOSS_JUMP_INTERVAL - phase * 20);
-      if (this.jumpTimer >= interval) {
+      if (this.jumpIn<=0) {
         this.velY = DEER_BOSS_JUMP_FORCE;
         this.jumpTimer = 0;
         this.onGround = false;
@@ -276,6 +278,7 @@ export class DeerBoss extends Entity {
 export class Sheep extends Entity {
   isDead = false;
   deadTimer = 0;
+  get jumpIn(){return SHEEP_JUMP_INTERVAL-this.jumpTimer;}
   jumpTimer = 0;
   edgeBehavior = true;
 
@@ -297,7 +300,7 @@ export class Sheep extends Entity {
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      if (this.jumpTimer >= SHEEP_JUMP_INTERVAL) {
+      if (this.jumpIn<=0) {
         this.velY = SHEEP_JUMP_FORCE;
         this.jumpTimer = 0;
         this.onGround = false;
@@ -634,6 +637,7 @@ export class RatBoss extends Entity {
   hp = RAT_BOSS_HP;
   maxHp = RAT_BOSS_HP;
   hitStun = 0;
+  get jumpIn(){return Math.max(70, RAT_BOSS_JUMP_INTERVAL - (this.maxHp-this.hp)*22)-this.jumpTimer;}
   jumpTimer = 0;
   // Erster-Sichtkontakt-Auftritt (in entity_step ausgelöst): kurz aufbäumen.
   sighted = false;
@@ -666,8 +670,7 @@ export class RatBoss extends Entity {
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      const interval = Math.max(70, RAT_BOSS_JUMP_INTERVAL - phase * 22);
-      if (this.jumpTimer >= interval) { this.velY = RAT_BOSS_JUMP_FORCE; this.jumpTimer = 0; this.onGround = false; }
+      if (this.jumpIn<=0) { this.velY = RAT_BOSS_JUMP_FORCE; this.jumpTimer = 0; this.onGround = false; }
     }
   }
 
@@ -1006,6 +1009,7 @@ export class Jellyfish extends Entity {
 
 
 export class Kangaroo extends Entity {
+  get jumpIn(){return KANGAROO_JUMP_INTERVAL*(this.gentle?1.4:1)-this.jumpTimer;}
   isDead = false;
   deadTimer = 0;
   jumpTimer = 0;
@@ -1030,13 +1034,12 @@ export class Kangaroo extends Entity {
     }
     const speed = this.gentle ? KANGAROO_SPEED * 0.6 : KANGAROO_SPEED;
     const jumpForce = this.gentle ? KANGAROO_JUMP_FORCE * 0.7 : KANGAROO_JUMP_FORCE;
-    const jumpInterval = this.gentle ? KANGAROO_JUMP_INTERVAL * 1.4 : KANGAROO_JUMP_INTERVAL;
     this.velX = this.direction === Direction.LEFT ? -speed : speed;
     this.velY += GRAVITY;
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      if (this.jumpTimer >= jumpInterval) {
+      if (this.jumpIn<=0) {
         this.velY = jumpForce;
         this.jumpTimer = 0;
         this.onGround = false;
@@ -1066,6 +1069,7 @@ export class Kangaroo extends Entity {
 export class Deer extends Entity {
   isDead = false;
   deadTimer = 0;
+  get jumpIn(){return DEER_JUMP_INTERVAL-this.jumpTimer;}
   jumpTimer = 0;
   edgeBehavior = true;
 
@@ -1087,7 +1091,7 @@ export class Deer extends Entity {
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
     if (this.onGround) {
       this.jumpTimer++;
-      if (this.jumpTimer >= DEER_JUMP_INTERVAL) {
+      if (this.jumpIn<=0) {
         this.velY = DEER_JUMP_FORCE;
         this.jumpTimer = 0;
         this.onGround = false;
@@ -1349,7 +1353,19 @@ export class SpikeBall extends Entity {
 // downward push. Stompable from above; contact damages otherwise.
 // ===========================================================================
 
+// Exit a dive on a curved path, matching the height and velocity of the
+// patrol sine before a new target can be acquired.
+function recoverFlight(bird:Hornet|Seagull,patrolY:number,speed:number,dt:number){
+  bird.velX+=(bird.direction*speed-bird.velX)*.16;
+  bird.velY+=Math.max(-1,Math.min(1,(patrolY-bird.y)*.055-bird.velY*.39))*dt;
+  bird.velY=Math.max(-4.8,Math.min(4.8,bird.velY));
+  bird.x+=bird.velX*dt;
+  bird.y+=bird.velY*dt;
+  if(Math.abs(patrolY-bird.y)<2 && Math.abs(bird.velY)<1.9)bird.recovering=false;
+}
+
 export class Hornet extends Entity {
+  recovering=false;
   isDead = false;
   deadTimer = 0;
   startY: number;
@@ -1395,6 +1411,8 @@ export class Hornet extends Entity {
     const dx = this.targetingValid ? this.targetX - cx : 0;
     const dy = this.targetingValid ? this.targetY - cy : 0;
     const dist = this.targetingValid ? Math.hypot(dx, dy) : Number.POSITIVE_INFINITY;
+    const patrolY=this.startY+Math.sin(this.flyTimer*HORNET_FLY_SPEED)*HORNET_AMPLITUDE;
+    if(this.recovering)return recoverFlight(this,patrolY,HORNET_SPEED,dt);
     const inAggro = this.targetingValid && dist < HORNET_AGGRO_RANGE;
 
     // Telegraphing (D1): Bevor der Sturz startet, kurz sichtbar ausholen
@@ -1406,7 +1424,8 @@ export class Hornet extends Entity {
         if (this.windupTimer > 0) {
           this.windupTimer -= dt;
           this.x -= Math.sign(dx || 1) * 0.4 * dt;                 // minimal zurückziehen
-          this.y = this.startY + Math.sin(this.flyTimer * HORNET_FLY_SPEED) * HORNET_AMPLITUDE - 5;
+          this.direction=dx<0?Direction.LEFT:Direction.RIGHT;
+          this.y+=(patrolY-5-this.y)*.46;
           if (this.windupTimer <= 0) { this.windupTimer = 0; this.diving = true; }
           return;
         }
@@ -1420,9 +1439,8 @@ export class Hornet extends Entity {
       // Ruheflug steigen und neu telegraphieren dürfen.
       if (!inAggro || this.y > this.startY + 160) {
         this.diving = false; this.windupArmed = false;
-        this.x += this.velX * dt * 0.5;
-        if (this.y > this.startY) this.y -= 2 * dt;
-        return;
+        this.recovering=true;
+        return recoverFlight(this,patrolY,HORNET_SPEED,dt);
       }
       // Dive: aim at player. Normalise so X and Y feel proportional.
       // Clamp each component to HORNET_DIVE_SPEED so a tiny dist (player
@@ -1438,9 +1456,10 @@ export class Hornet extends Entity {
       this.y += this.velY * dt;
     } else {
       // Idle drift: gentle horizontal pace + sine bobbing on Y.
-      this.x += this.velX * dt;
-      const yOff = Math.sin(this.flyTimer * HORNET_FLY_SPEED) * HORNET_AMPLITUDE;
-      this.y = this.startY + yOff;
+      this.velX=this.direction*HORNET_SPEED;
+      this.x+=this.velX*dt;
+      this.velY=Math.max(-2,Math.min(2,patrolY-this.y));
+      this.y+=this.velY;
     }
   }
 
@@ -1730,6 +1749,7 @@ export class Ape extends Entity {
 
 // --- Möwe (Beach): kreist und stürzt herab -------------------------------
 export class Seagull extends Entity {
+  recovering=false;
   startY: number;
   flyTimer = 0;
   diving = false;
@@ -1765,22 +1785,25 @@ export class Seagull extends Entity {
     }
     if (this.diveCooldown > 0) this.diveCooldown--;
     this.flyTimer += SEAGULL_FLY_SPEED;
+    const patrolY=this.startY+Math.sin(this.flyTimer)*SEAGULL_AMPLITUDE;
+    if(this.recovering)return recoverFlight(this,patrolY,SEAGULL_SPEED,dt);
     if (this.diving) {
       this.velY = SEAGULL_DIVE_SPEED;
       this.y += this.velY;
       const horizDir = this.targetX < this.x + this.width / 2 ? -1 : 1;
-      this.velX = horizDir * SEAGULL_SPEED * 1.6;
+      this.velX+= (horizDir*SEAGULL_SPEED*1.6-this.velX)*.34;
+      if(Math.abs(this.velX)>.6)this.direction=this.velX<0?Direction.LEFT:Direction.RIGHT;
       this.x += this.velX;
       if (this.y > this.startY + 110) {
         this.diving = false;
         this.diveCooldown = 80;
-        this.y = this.startY;
-        this.velY = 0;
+        this.recovering=true;
       }
     } else {
       this.velX = this.direction === Direction.LEFT ? -SEAGULL_SPEED : SEAGULL_SPEED;
       this.x += this.velX;
-      this.y = this.startY + Math.sin(this.flyTimer) * SEAGULL_AMPLITUDE;
+      this.velY=patrolY-this.y;
+      this.y=patrolY;
       if (this.targetingValid && this.diveCooldown === 0) {
         const dx = this.targetX - (this.x + this.width / 2);
         if (Math.abs(dx) < SEAGULL_AGGRO_RANGE) {

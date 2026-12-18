@@ -44,7 +44,7 @@ export class Camera {
     this.y = Math.max(0, Math.min(this.targetY, this.worldHeight - this.height));
   }
 
-  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false, landingDistance = 0) {
+  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false, landingDistance = 0, focus = 0, edge = 0) {
     // ── Horizontal: geglätteter, tempoabhängiger Vorausblick ────────
     // Die Roh-Vorausschau folgt der Geschwindigkeit (mehr beim Sprinten),
     // wird aber über `lookAhead` weich nachgeführt, damit Stops und
@@ -64,7 +64,9 @@ export class Camera {
       this.lookDirTimer = 0;
     }
     // Stop looking into the old direction as soon as the player brakes.
-    const rawLook = moveDir === this.lookDir
+    // Ease toward the midpoint during a duel, keeping the player in the
+    // middle half of the viewport, including on narrow phone screens.
+    const rawLook = focus ? Math.max(-this.width*.22,Math.min(this.width*.22,focus*.44)) : moveDir === this.lookDir
       ? this.lookDir * Math.min(this.width*.24,Math.abs(playerVelX)*CAMERA_LOOKAHEAD) : 0;
     this.lookAhead += (rawLook - this.lookAhead) * CAMERA_LOOKAHEAD_SMOOTH;
     this.targetX = playerX - this.width / 2 + this.lookAhead;
@@ -92,7 +94,7 @@ export class Camera {
     // Steigt sie anhaltend (velY unter -Schwelle), schiebt sich die Sicht
     // weich nach oben (Celeste-Drittel-Regel). Beim Stehen/kleinen Sprüngen
     // bleibt der Vorausblick dank langsamer Glättung praktisch auf 0.
-    let vLook = 0;
+    let vLook = edge*Math.min(42,this.height*.1);
     if (!playerOnGround) {
       if (playerVelY > 3) {
         vLook = Math.min((playerVelY - 3) * CAMERA_FALL_LOOKAHEAD, CAMERA_FALL_LOOKAHEAD_MAX);

@@ -1,6 +1,7 @@
 import { difficulties } from './journey';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
+import { Melody } from './melody';
 import { smoothGroundY } from './terrain';
 import {
   TILE_SIZE, GameState, TileType, Direction, EntityType,
@@ -1145,6 +1146,7 @@ export class GameEngine {
     // loaded after a resize keeps the right framing instead of reverting.
     this.camera.width = this.renderer.viewportW;
     this.camera.height = this.renderer.viewportH;
+    this.sceneWide=0;
     this.riding=null;
     this.player = new Player(this.level.playerStart.x, this.level.playerStart.y, this.carryStats.lives);
     this.player.character = this.selectedCharacter;
@@ -1179,6 +1181,7 @@ export class GameEngine {
     liftCoinsOffSolids(this.level);
     if (!['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
     spawnLevelEntities(this);
+    this.melody.reset(this);
 
     // Sonder-Münzen (Task #30): bereits eingesammelte Slots (per Profil
     // pro Level persistiert) werden NICHT mehr ge-spawned — die Spielerin
@@ -1340,35 +1343,64 @@ export class GameEngine {
     return 0;
   }
 
+  readonly melody=new Melody();
+
+  private atEdge(x:number,y:number) {
+    const p=this.player;
+    if(!p.onGround || Math.abs(p.velX)>2 || this.bonusRoom || Math.abs(p.slope)>.02)return 0;
+    const ahead=x+16*p.direction;
+    if(this.riding)return +(ahead<this.riding.x || ahead>this.riding.x+this.riding.width);
+    const col=Math.floor(ahead/TILE_SIZE),row=Math.floor((y+2)/TILE_SIZE);
+    if(this.physics.isSolid(col,row)||this.physics.isOneWay(col,row)||this.physics.isSlope(col,row))return 0;
+    const under=Math.floor((x-p.direction*9)/TILE_SIZE);
+    return +(this.physics.isSolid(under,row)||this.physics.isOneWay(under,row));
+  }
+
+  private readonly contacts:Entity[]=[];
+  private readonly fireballs:PlayerFireball[]=[];
+  private readonly barriers:FireBarrier[]=[];
   private riding: MovingPlatform | null = null;
 
   // A low deck is one-way from below. Only the leading end can nudge a
   // passer-by, never across a bank or into a wall. A rider stays on top over land.
-  private rideBridge(deck: MovingPlatform, oldFeet: number) {
-    const p = this.player;
-    if (p.isDead || p.x+p.width <= deck.x || p.x >= deck.x+deck.width) return;
-    const feet = p.y+p.height;
-    const overDeck = p.x+p.width-p.footInset > deck.x && p.x+p.footInset < deck.x+deck.width;
-    const attached = Math.abs(oldFeet-deck.prevY)<.6 && feet>=oldFeet-.1;
-    if (overDeck && oldFeet<=deck.prevY+3 && (attached||feet>=deck.y-.5) && p.velY>=0 && !p.dropThrough) {
-      const y = deck.y-p.height;
-      if (!this.physics.canFitAt(p.x+p.footInset,y,p.width-2*p.footInset,p.height)) return;
-      this.riding = deck;
-      p.y = y;
-      p.velY = 0;
-      p.onGround = true;
-      p.isJumping = p.isGroundPounding = false;
-      if (this.physics.canFitAt(p.x+deck.deltaX,y,p.width,p.height)) p.x += deck.deltaX;
-      return;
+  private rideBridge(deck: MovingPlatform, oldFeet: number, rider:boolean) {
+    const p=this.player, dx=deck.deltaX;
+    if (p.isDead || !deck.alive || p.x+p.width <= Math.min(deck.x,deck.prevX) ||
+        p.x >= Math.max(deck.x,deck.prevX)+deck.width) return;
+    const feet=p.y+p.height, inset=p.footInset, width=p.width-inset*2;
+    const attached=rider && Math.abs(oldFeet-deck.prevY)<.6 && feet>=oldFeet-.1;
+    const gap=deck.prevY-oldFeet, approach=feet-oldFeet-deck.deltaY;
+    if(gap>=-3 && (attached || (approach>=0 && approach>=gap-.5)) &&
+        p.velY>=0 && !p.dropThrough && (!this.riding || this.riding.y>deck.y)){
+      // Carry for the fraction of the tick after contact. A previous rider
+      // follows both ends of a descending deck even if gravity is slower.
+      const fraction=attached?1:Math.max(0,1-Math.max(0,gap)/Math.max(.001,approach));
+      const x=p.x+dx*fraction, y=deck.y-p.height;
+      if(x+inset+width>deck.x && x+inset<deck.x+deck.width){
+        let target=x;
+        if(!this.bodyFits(target+inset,y,width,p.height)){
+          if(x===p.x || !this.bodyFits(p.x+inset,y,width,p.height))return;
+          let lo=p.x,hi=x;
+          for(let n=0;n<6;n++){
+            const mid=(lo+hi)*.5;
+            if(this.bodyFits(mid+inset,y,width,p.height))lo=mid;else hi=mid;
+          }
+          target=lo;
+          if(target+inset+width<=deck.x || target+inset>=deck.x+deck.width)return;
+        }
+        this.riding=deck;
+        p.x=target;p.y=y;p.velY=0;p.onGround=true;
+        p.isJumping=p.isGroundPounding=false;
+        return;
+      }
     }
-    const dx = deck.deltaX;
     if (!dx || feet <= deck.y || p.y >= deck.y+deck.height) return;
     const edge = dx>0 ? deck.x+deck.width : deck.x-p.width;
     const depth = (edge-p.x)*Math.sign(dx);
     if (depth <= 0 || depth > Math.abs(dx)+.01) return;
     const row = Math.floor((feet+1)/TILE_SIZE);
     const front = Math.floor((edge+(dx>0 ? p.width-.01 : 0))/TILE_SIZE);
-    if (this.physics.getTile(front,row)===TileType.WATER_TOP || this.physics.isHazard(front,row) || !this.physics.canFitAt(edge,p.y,p.width,p.height)) return;
+    if (this.physics.getTile(front,row)===TileType.WATER_TOP || this.physics.isHazard(front,row) || !this.bodyFits(edge+inset,p.y,width,p.height)) return;
     p.x = edge;
   }
 
@@ -1991,14 +2023,24 @@ export class GameEngine {
 
     const beforeCarry=body.x;
     // Use the nearby actors already visited for platform contacts as gaze targets.
-    let nearest=155, glance=0;
+    let nearest=155, glance=0, focus=0;
+    const nearby=this.contacts;
+    nearby.length=this.fireballs.length=this.barriers.length=0;
     for (const e of this.entities) {
+      if(!e.alive)continue;
+      if(e instanceof PlayerFireball)this.fireballs.push(e);
+      if(e instanceof FireBarrier && e.solid)this.barriers.push(e);
+      if(e.x>body.x+this.camera.width+100 || e.x+e.width<body.x-this.camera.width-100)continue;
+      if(e.x<body.x+body.width+32 && e.x+e.width>body.x-32)nearby.push(e);
       if (e instanceof MovingPlatform) {
-        this.rideBridge(e, oldFeet);
+        this.rideBridge(e, oldFeet, carried===e);
         continue;
       }
+
       const dx=(e.x+e.width/2-body.x-body.width/2)*body.direction;
-      if (!e.alive || dx<12 || dx>=nearest) continue;
+      if((e instanceof Boss || e.type.endsWith('_boss')) && !('isDead' in e && e.isDead) && Math.abs(dx)<this.camera.width*.62 &&
+         Math.abs(body.y-e.y)<this.camera.height*.55)focus=dx*body.direction;
+      if (dx<12 || dx>=nearest) continue;
       const dy=e.y+e.height/2-(body.y+body.height*.24);
       if (Math.abs(dy)<95 && (e instanceof Boss || isAoeKillable(e))) {
         nearest=dx;
@@ -2010,7 +2052,7 @@ export class GameEngine {
     // Sprungfeder: landet die Spielerin von oben auf der Feder (fallend), wird
     // sie hoch katapultiert. Umwelt-Interaktion — erreicht sonst unerreichbare
     // Bereiche. Kurzes noJumpCut-Fenster erhält die volle Höhe auch ohne Halten.
-    for (const e of this.entities) {
+    for (const e of nearby) {
       if (!(e instanceof Spring) || e.cooldown > 0) continue;
       const p = this.player;
       const pFeet = p.y + p.height;
@@ -2034,7 +2076,7 @@ export class GameEngine {
     // Schalter → Tür (Welt 13, MatchSuite): betritt die Spielerin den Schalter,
     // öffnen sich alle Türen derselben Gruppe (begehbare Produkt-Botschaft:
     // „Profil trifft Projekt → der Weg öffnet sich").
-    for (const e of this.entities) {
+    for (const e of nearby) {
       if (!(e instanceof Switch) || e.pressed || !e.alive) continue;
       if (!this.player.intersects(e)) continue;
       e.pressed = true;
@@ -2056,7 +2098,7 @@ export class GameEngine {
     }
 
     if(!body.isDead){
-      for(const e of this.entities){
+      for(const e of nearby){
         if(body.x+body.width<=e.x || body.x>=e.x+e.width || !this.solidActor(e))continue;
         if(this.contactActor(e,oldCenter,oldFeet))headHit=true;
       }
@@ -2079,9 +2121,14 @@ export class GameEngine {
       if(p.onGround&&!p.isSliding)p.groundDistance+=travel;
       const look=this.input.down ? 1 : p.isClimbing || p.grappleActive ? -1 : glance;
       const support=this.landingPreview(cx,feet);
-      p.motion.advance(p,travel,this.level.theme==='underwater',look,support,headHit);
+      this.melody.update(this);
+      p.motion.advance(p,travel,this.level.theme==='underwater',look,support,headHit,this.atEdge(cx,feet));
+      this.melody.contact(this);
+      const reduced=this.motionReduced();
+      this.sceneWide=reduced ? 0 : Math.max(this.melody.reveal*.055,focus ? .046 : 0,
+        p.isSwinging||p.isVineSwinging||p.grappleActive ? .036 : 0);
       this.updateSpeedZoom();
-      this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support);
+      this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support,reduced?0:focus,reduced?0:p.motion.current.balance);
       if (this.bonusRoom) {
         const {left,right,top,bottom}=this.bonusRoom;
         this.camera.x=(left+right-this.camera.width)/2;
@@ -2093,10 +2140,10 @@ export class GameEngine {
     }
 
     // Feuerball ↔ Feuer-Barriere: der Ball entzündet die Ranke und zerschellt.
-    for (const fbAny of this.entities) {
-      if (!(fbAny instanceof PlayerFireball) || !fbAny.alive) continue;
-      for (const bAny of this.entities) {
-        if (!(bAny instanceof FireBarrier) || !bAny.solid) continue;
+    for (const fbAny of this.fireballs) {
+      if (!fbAny.alive) continue;
+      for (const bAny of this.barriers) {
+        if (!bAny.alive || !bAny.solid) continue;
         if (!fbAny.intersects(bAny)) continue;
         fbAny.alive = false;
         this.burnFireBarrier(bAny);
@@ -2320,6 +2367,8 @@ export class GameEngine {
   }
 
   private respawnPlayer() {
+    this.riding=null;
+    this.melody.clearEffects();
     this.bonusRoom = null;
     // Spielbarkeit: wenn der Spieler den Mid-Level-Checkpoint passiert
     // hat, respawnen wir dort statt ganz am Anfang. Das gilt nur
@@ -2383,7 +2432,7 @@ export class GameEngine {
     }
     // On the two lower tiers, one cached layer replaces the full-screen
     // multiply, overlay, lighting, vignette and film-grain passes.
-    if (this.state !== GameState.TITLE && this.effectiveQuality !== 'high') {
+    if (this.state !== GameState.TITLE && this.renderer.cachedGrade) {
       this.renderer.ctx.setTransform(this.renderScaleX, 0, 0, this.renderScaleY, 0, 0);
       this.renderer.drawSceneGrade(this.level.theme, this.renderer.viewportW, this.renderer.viewportH);
     } else if (this.state !== GameState.TITLE) {
@@ -2604,6 +2653,10 @@ export class GameEngine {
     const displayHeight = this.lastDisplayH;
     if (!logicalW || !logicalH || !displayWidth || !displayHeight) return;
     this.renderer.quality = this.effectiveQuality;
+    // Keep fine art and particle detail on fast phones without promoting
+    // five full-screen blend passes when auto quality climbs to high.
+    const touch='ontouchstart' in window || navigator.maxTouchPoints>0;
+    this.renderer.cachedGrade=this.effectiveQuality!=='high'||(touch && getSettings().quality==='auto');
     const dpr = this.currentDpr();
     const backingW = Math.max(1, Math.round(displayWidth * dpr));
     const backingH = Math.max(1, Math.round(displayHeight * dpr));
@@ -2681,11 +2734,12 @@ export class GameEngine {
 
   /** Aktualisiert den Zoom-Zielwert (Speed-Zoom kombiniert mit Zonen-Zoom) und
    *  führt ihn weich nach (pro Frame, vor camera.follow aufgerufen). */
+  private sceneWide=0;
   private updateSpeedZoom() {
     if (!this.baseViewportW) return;
     const speedFrac = Math.min(Math.abs(this.player.velX) / PLAYER_RUN_SPEED, 1);
     const speedZoom = this.motionReduced() ? 1 : 1 - speedFrac*speedFrac*(3-2*speedFrac)*CAMERA_SPEED_ZOOM_MAX;
-    const targetZoom = speedZoom * this.activeCameraZoneZoom();
+    const targetZoom = speedZoom * (1-this.sceneWide) * this.activeCameraZoneZoom();
     if (this.bonusRoom) {
       const roomWidth = this.bonusRoom.right - this.bonusRoom.left;
       this.dynamicZoom = Math.min(1, this.baseViewportW / (roomWidth + 56));

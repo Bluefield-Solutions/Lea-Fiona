@@ -291,16 +291,25 @@ const faces = [
   [179,206,73,10,5,10,'#ffc085'],
   [70,107,83,8,7,5,'#da9061'],
   [144,175,63,9,7,6,'#ed9c70'],
+  [244,275,100,10,5,10,'#ffc386'],
+  [219,249,111,10,5,10,'#ffc085'],
+  null, // sunglasses
+  [221,251,99,9,6,6,'#ed9c70'],
 ] as const;
-function idleFace(c:Ctx,row:number,t:number) {
+function idleFace(c:Ctx,row:number,t:number,m:NonNullable<Renderer['heroPose']>) {
   const phase=(t+row*49)%219;
-  if(phase>8)return;
-  const [a,b,y,rx,rx2,ry,skin]=faces[row];
-  const closed=Math.sin(phase*Math.PI/8);
+  const closed=Math.max(phase<8?Math.sin(phase*Math.PI/8):0,m.hurt,m.impact*.92,
+    m.load*.65,m.push*.38,m.brake*.46,m.delight*.52);
+  if(closed<.05)return;
+  const [a,b,y,rx,rx2,ry,skin]=faces[row]!;
   c.save();
   c.lineCap='round';
   for(let i=0;i<2;i++){
     const x=i?b:a, width=i?rx2:rx;
+    if(m.delight>.15){
+      c.fillStyle='rgba(248,92,78,'+m.delight*.48+')';
+      c.beginPath();c.ellipse(x-3,y+ry+5,width,4,0,0,2*Math.PI);c.fill();
+    }
     c.fillStyle=skin;
     c.beginPath();c.ellipse(x,y,width*1.1,ry*1.1,0,Math.PI,2*Math.PI);
     const lid=y-ry+closed*ry*1.4;

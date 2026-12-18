@@ -33,12 +33,15 @@ export function stepEntities(engine: GameEngine): void {
   const dinoPan = (e: Entity) => Math.max(-1, Math.min(1, (e.x - player.x) / 400));
   const dinoNear = (e: Entity) => Math.abs(e.x - player.x) < 380;
 
+  const wakeDistance=Math.max(engine.camera.width+256,1152);
   for (const entity of engine.entities) {
     if (!entity.alive) continue;
     // Leave distant encounters asleep until the player approaches. In
     // particular, bosses cannot fire projectiles across the entire course.
-    if (Math.abs(entity.x-player.x)>Math.max(engine.camera.width+256,1152) &&
+    if (Math.abs(entity.x-player.x)>wakeDistance &&
         (entity instanceof Coin || entity instanceof Goomba || entity instanceof Bat ||
+         entity instanceof Hornet || (entity instanceof Koopa && !entity.isShell) || entity instanceof Deer ||
+         entity instanceof BrownDeer || entity instanceof Kangaroo || entity instanceof Sheep ||
          entity instanceof MovingPlatform || entity instanceof Fish || entity instanceof Seagull ||
          entity instanceof Ghost || entity instanceof Boss || entity instanceof SnakeBoss ||
          entity instanceof RatBoss || entity instanceof DeerBoss) &&
@@ -617,40 +620,20 @@ export function stepEntities(engine: GameEngine): void {
     engine.coinPops.length = w;
   }
 
-  // Off-screen entity cleanup (D1): cull enemies that fell into a pit
-  // OR are far behind the camera (player has already moved past them
-  // and they're not coming back). Conservative thresholds so we never
-  // kill an enemy the player can still encounter going right. Persistent
-  // pickups + active power-up drops are exempt — they wait for the
-  // player even after the camera scrolls.
-  if (engine.level) {
-    const worldFloor = engine.level.height * TILE_SIZE + 200;
-    const cullLeftOf = engine.camera.x - 600;
-    for (const e of engine.entities) {
-      if (!e.alive) continue;
-      if (engine.isCullExempt(e)) continue;
-      if (e.y > worldFloor) e.alive = false;
-      else if ((e.x + e.width) < cullLeftOf) e.alive = false;
-    }
+  // Keep the original iteration order, recycling and compacting in one
+  // pass. Only check persistence for actors actually outside the course.
+  const floor=engine.level.height*TILE_SIZE+200, left=engine.camera.x-600;
+  let live=0;
+  for(const e of engine.entities){
+    if(e.alive && (e.y>floor||e.x+e.width<left) && !engine.isCullExempt(e))e.alive=false;
+    if(e.alive)engine.entities[live++]=e;
+    else engine.recycleEntity(e);
   }
-
-  // Recycle pooled dead entities into the appropriate pool BEFORE the
-  // filter drops them. Cheap O(n); skip-fast for non-pooled types.
-  for (const e of engine.entities) if (!e.alive) engine.recycleEntity(e);
-  for (const p of engine.particles) if (!p.alive) engine.recycleParticle(p);
-
-  // In-place two-pointer compaction. Avoids the per-frame array
-  // re-allocation that .filter() does.
-  {
-    const arr = engine.entities;
-    let w = 0;
-    for (let r = 0; r < arr.length; r++) if (arr[r].alive) arr[w++] = arr[r];
-    arr.length = w;
+  engine.entities.length=live;
+  live=0;
+  for(const p of engine.particles){
+    if(p.alive)engine.particles[live++]=p;
+    else engine.recycleParticle(p);
   }
-  {
-    const arr = engine.particles;
-    let w = 0;
-    for (let r = 0; r < arr.length; r++) if (arr[r].alive) arr[w++] = arr[r];
-    arr.length = w;
-  }
+  engine.particles.length=live;
 }

@@ -106,6 +106,7 @@ export class Renderer {
   heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
   heroFacing=1;
   stillScenery = false;
+  cachedGrade = true;
   lowCeiling = false;
   jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur

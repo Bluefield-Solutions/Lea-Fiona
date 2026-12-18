@@ -22,6 +22,7 @@ class Pose {
   air=0; vertical=0; crouch=0; slide=0; brake=0; wall=0; dive=0;
   swim=0; climb=0; grip=0; reach=0; climbCycle=0; turn=0; hurt=0;
   leap=0; glide=0; brace=0; impact=0; push=0; stroke=0; rope=0;
+  balance=0; idle=0; wave=0; delight=0; load=0;
   spring=0; hair=0; cloth=0; glance=0; size=1;
 }
 
@@ -31,6 +32,8 @@ export class HeroMotion {
   readonly previous=new Pose();
   readonly current=new Pose();
   private sampled=new Pose();
+  private quiet=0;
+  private score=0;
   private velocity=0;
   private hairSpeed=0;
   private clothSpeed=0;
@@ -47,7 +50,7 @@ export class HeroMotion {
     return this.sampled;
   }
 
-  advance(p:Player, travel:number, underwater:boolean, look:number, floorDistance=0, headHit=false) {
+  advance(p:Player, travel:number, underwater:boolean, look:number, floorDistance=0, headHit=false, edge=0) {
     const s=this.current, style=styles[p.character], x=p.x+p.width/2, y=p.y+p.height;
     const reset=!(Math.abs(x-this.lastX)<48 && Math.abs(y-this.lastY)<48);
     if(reset){
@@ -55,12 +58,14 @@ export class HeroMotion {
       this.velocity=this.hairSpeed=this.clothSpeed=this.lastSpeed=0;
       this.wasGrounded=p.onGround;
       this.facing=p.direction;
+      this.quiet=0;this.score=p.score;
     }
     Object.assign(this.previous,s);
     const hanging=p.isSwinging||p.isVineSwinging;
     const swim=p.inPool || (underwater && !p.onGround);
     const flight=!p.onGround&&!hanging&&!swim&&!p.isClimbing;
-    const walking=p.onGround&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025&&!reset;
+    const reverse=p.onGround && p.velX*p.direction<-.04 && !p.isSliding;
+    const walking=p.onGround&&!reverse&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025&&!reset;
     const speed=clamp((walking ? travel : Math.abs(p.velX))/6.8);
     const turning=this.facing!==p.direction;
     if(turning){
@@ -89,6 +94,18 @@ export class HeroMotion {
     else s.turn*=.66;
     if(p.invincibleTimer>this.lastInvincible+3&&!reset)s.hurt=1;
     else s.hurt*=.78;
+    const landed=!this.wasGrounded && p.onGround && !swim;
+    // Load through the hip and shoulders on impact, then release on push-off.
+    s.load=landed?clamp((this.previous.vertical-2)/11):s.load*(flight?.4:.79);
+    const free=!p.isDucking&&!p.isSliding&&!p.superMoveTimer&&!swim&&!hanging&&!p.isClimbing;
+    const quiet=free&&p.onGround&&travel<.08&&s.push<.05&&Math.abs(look)<.6;
+    this.quiet=quiet&&!edge&&!turning ? this.quiet+1:0;
+    const phase=clamp((this.quiet%336-105)/104);
+    s.idle=mix(s.idle,Math.sin(Math.PI*phase)**2,.32);
+    s.wave=Math.sin(phase*Math.PI*7);
+    s.delight=free&&p.score>this.score?1:s.delight*(free?.914:.45);
+    this.score=p.score;
+    s.balance=mix(s.balance,free&&p.onGround?edge*(1-clamp(travel/2)):0,edge?.21:.35);
     if(!this.wasGrounded&&p.onGround&&!swim&&this.previous.vertical>.8){
       this.velocity=clamp(Math.max(0,this.previous.vertical)*.33,.4,4)*style.spring;
     }
@@ -117,7 +134,7 @@ export class HeroMotion {
     s.air=mix(s.air,flight?1:0,flight ? .52:.64);
     s.crouch=mix(s.crouch,p.isDucking?1:0,.51);
     s.slide=mix(s.slide,p.isSliding?1:0,.55);
-    s.brake=mix(s.brake,p.isSkidding?1:0,.38);
+    s.brake=mix(s.brake,p.isSkidding?1:reverse?clamp(speed*2.7,.26,1):0,.45);
     s.wall=mix(s.wall,p.isWallSliding && p.wallContactDir===p.direction && flight?1:0,turning?1:.48);
     s.dive=mix(s.dive,p.isGroundPounding?1:0,.51);
     s.climb=mix(s.climb,p.isClimbing?1:0,.55);
@@ -125,9 +142,9 @@ export class HeroMotion {
     s.reach=mix(s.reach,p.grappleActive?1:0,.42);
     s.swim=mix(s.swim,swim?1:0,.24);
     s.slope=mix(s.slope,p.onGround?p.slope*p.direction:0,.57);
-    s.glance=mix(s.glance,look,.16);
+    s.glance=mix(s.glance,Math.max(look,s.balance),.16);
     const lean=style.drive*(speed*.18+clamp(accel,-1,1)*.063)+s.brake*.16+s.push*.1
-      -s.wall*.17-s.hurt*.18+(p.dashTimer>0 ? .23:0);
+      -s.balance*.19+s.load*.13-s.wall*.17-s.hurt*.18+(p.dashTimer>0 ? .23:0);
     s.lean=mix(s.lean,lean,style.settle);
     s.pitch=mix(s.pitch,clamp(s.vertical*.016+s.slope*.16,-.21,.2),.27);
     const pull=speed*.58+clamp(p.velY*.022,-.24,.32)+s.spring*.038;

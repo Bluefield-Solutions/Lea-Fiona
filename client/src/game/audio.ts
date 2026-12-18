@@ -70,6 +70,12 @@ interface ThemeSong {
   waveBass: OscillatorType;
 }
 
+// Signed MIDI tonics of the embedded arrangements (negative for minor thirds).
+const loopKeys:Partial<Record<ThemeName,number>>={
+  jungle:-45,cave:-41,sky:48,beach:45,australia:43,volcano:-40,ice:48,castle:-41,
+  underwater:46,space:-40,school:48,gym:48,trampoline:50,bluefield:50,plush:48,dragon:-38,
+};
+
 const THEMES: Record<ThemeName, ThemeSong> = {
   // Welt 19 „Urlaub": sonnige, entspannte Dur-Melodie (Ferien-Stimmung).
   vacation: {
@@ -383,7 +389,8 @@ class AudioEngine {
     src.buffer = buf;
     src.loop = true;
     src.connect(this.musicGain);
-    src.start();
+    this.beatStart=this.ctx.currentTime;
+    src.start(this.beatStart);
     this.musicLoopSource = src;
     return true;
   }
@@ -937,11 +944,42 @@ class AudioEngine {
     src.start(when);
   }
 
+  private beatStart=0;
+
+  // gen-music.mjs writes four bars in 4/4. Use the actual decoded length,
+  // including codec padding, so the pulse stays locked even on long runs.
+  private beatSeconds(theme:ThemeName){
+    const loop=this.currentTheme===theme && this.musicLoopSource?.buffer;
+    return loop ? loop.duration/16 : 60/THEMES[theme].bpm;
+  }
+  beat(theme:ThemeName,frame:number){
+    const time=this.currentTheme===theme && this.ctx?.state==='running' ?
+      this.ctx.currentTime-this.beatStart : frame/60;
+    return time/this.beatSeconds(theme);
+  }
+
+  playMelody(theme:ThemeName,step:number,accent=false){
+    if(!this.ctx || this.ctx.state!=='running' || isMuted())return;
+    const now=this.ctx.currentTime, beat=this.beatSeconds(theme);
+    const chord=THEMES[theme].chord;
+    const key=this.musicLoopSource && loopKeys[theme];
+    const root=key?440*2**((Math.abs(key)+24-69)/12):chord[0]*2;
+    const note=key ? root*2**((step===0?0:step===1?(key<0?3:4):7)/12) : chord[step]*2;
+    // Immediate touch feedback, with the answering note on a subdivision.
+    this.tone(note,accent?.08:.18,'sine',accent?.045:.14,now,.004,.12);
+    if(accent)return;
+    const eighth=beat/2;
+    const reply=this.beatStart+Math.ceil((now+.07-this.beatStart)/eighth)*eighth;
+    this.tone(step===2?root*2:note*2,.15,'sine',.075,reply,.01,.16);
+    if(step===2)this.tone(root,.26,'triangle',.08,reply,.02,.22);
+  }
+
   startMusic(theme: ThemeName) {
     if (!this.inited) return;
     if (this.currentTheme === theme && (this.musicLoopSource !== null || this.musicTimer !== null)) return;
     this.stopMusic();
     this.currentTheme = theme;
+    this.beatStart=this.ctx?.currentTime??0;
     this.musicStep = 0;
     // Bevorzugt die nahtlose, eingebettete Audio-Loop; sonst prozeduraler Synth.
     if (this.startMusicLoop(theme)) return;

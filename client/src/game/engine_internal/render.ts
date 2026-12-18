@@ -1,3 +1,4 @@
+import { festival, drawMelody } from '../renderer/festival';
 import { drawJourney } from '../journeyEffects';
 import { atmosphere, aura, finishBank, foreground, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
@@ -11,7 +12,7 @@ import { Art, jungleObject, jungleGround, paintJungleBank, jungleBackdrop, jungl
 // its own file. Reads engine state but does NOT mutate gameplay state.
 import {
   TILE_SIZE, GameState, TileType, EntityType, CANVAS_WIDTH, CANVAS_HEIGHT, SWING_AMP, SWING_DRIVE,
-  ROPE_SWING_AMP, ROPE_SWING_DRIVE, MOUSE_DIVE_FRAMES, MOUSE_POP_FRAMES,
+  SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE, MOUSE_DIVE_FRAMES, MOUSE_POP_FRAMES,
 } from '../constants';
 import {
   Coin, SpinningCoin, SpecialCoin, Goomba, Koopa, Boss, Bat, PowerUp, SpikeBall, Hornet, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
@@ -110,6 +111,7 @@ function renderSurface(engine: GameEngine): void {
   }
 
   atmosphere(engine.renderer,engine.camera,engine.level.theme);
+  festival(engine);
   const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
   const endCol = Math.min(engine.level.width - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
   const startRow = Math.max(0, Math.floor(engine.camera.y / TILE_SIZE) - 1);
@@ -325,7 +327,8 @@ function renderSurface(engine: GameEngine): void {
   else drawTerrainBand(engine, startCol, endCol);
   if (!alien) wind(engine.renderer,engine.camera,engine.level.theme,startCol,endCol,
     groundBaseRow*TILE_SIZE, col => bankTile(engine.level.tiles[groundBaseRow][col]),
-    x => smoothGroundY(engine.level.terrainHills,x));
+    x => smoothGroundY(engine.level.terrainHills,x),engine.player.x+engine.player.width/2,
+    engine.player.y+engine.player.height,engine.player.velX);
   if (jungle) jungleLandmarks(engine.renderer,engine.camera,engine.level.tiles,groundBaseRow,startCol,endCol,engine.player.y,engine.level.journey);
   if (textured) {
     const tiles=engine.level.tiles, c=engine.renderer.ctx;
@@ -691,6 +694,18 @@ function renderWorldLayer(engine: GameEngine): void {
     } else if (entity instanceof UFOLaser) {
       engine.renderer.drawUFOLaser(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
     }
+    if(pose.active && !engine.renderer.stillScenery && pose.landing>.12 &&
+        (entity instanceof Boss || entity instanceof DeerBoss || entity instanceof RatBoss ||
+        entity instanceof Yeti || entity instanceof Kangaroo)){
+      const c=engine.renderer.ctx, size=1-pose.landing;
+      c.save();c.globalAlpha=pose.landing*.7;c.fillStyle='#ffedcd';
+      for(let side=-1;side<=1;side+=2)for(let k=0;k<3;k++){
+        const dx=(.38+.08*k)*entity.width+size*(14+9*k);
+        c.beginPath();c.ellipse(screen.x+entity.width/2+side*dx,
+          screen.y+entity.height-size*(8+k*3),5+k,3+k,0,0,Math.PI*2);c.fill();
+      }
+      c.restore();
+    }
     pose.active=false;
     if (entity.hitFlash > 0) engine.renderer.ctx.filter = 'none';
 
@@ -700,7 +715,14 @@ function renderWorldLayer(engine: GameEngine): void {
     if ((entity instanceof Hornet || entity instanceof Seagull
          || entity instanceof BanzaiBill || entity instanceof CharginChuck)
         && !entity.isDead && entity.windupTimer > 0) {
-      drawEnemyTelegraph(engine.renderer.ctx, screen.x + entity.width / 2, screen.y, engine.renderer.time);
+      drawEnemyTelegraph(engine.renderer.ctx, screen.x+entity.width/2,screen.y,engine.renderer.stillScenery?0:pose.time);
+      const dx=engine.player.x+engine.player.width/2-entity.x-entity.width/2;
+      const dy=engine.player.y+engine.player.height/2-entity.y-entity.height/2;
+      const angle=entity instanceof Hornet?Math.atan2(Math.max(1,dy),dx):
+        entity instanceof Seagull?Math.atan2(SEAGULL_DIVE_SPEED,Math.sign(dx)*SEAGULL_SPEED*1.6):entity.direction<0?Math.PI:0;
+      markAttack(engine,screen.x+entity.width/2,screen.y+entity.height/2,angle,entity.width*.5);
+    }else if(entity instanceof SnakeBoss && entity.animState===1 && !entity.isDead){
+      markAttack(engine,screen.x+entity.width/2,screen.y+entity.height*.76,entity.direction<0?Math.PI:0,entity.width*.45);
     }
   }
 
@@ -740,6 +762,7 @@ function renderWorldLayer(engine: GameEngine): void {
     );
   }
   drawJourney(engine);
+  drawMelody(engine);
 
   if (!engine.player.isDead || engine.player.deathTimer < 90) {
     const playerScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s);
@@ -1937,6 +1960,21 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
 // ---------------------------------------------------------------------------
 // Telegraphing (Audit D1): pulsierendes Warn-„!" über einem schnellen
 // Angreifer, solange er ausholt. (cx, topY) = Kopf-Oberkante-Mitte.
+function markAttack(g:GameEngine,x:number,y:number,angle:number,offset:number){
+  const c=g.renderer.ctx;
+  c.save();c.translate(x,y);c.rotate(angle);
+  const t=g.renderer.stillScenery?0:(g.renderer.enemyPose.time*.4)%5;
+  c.lineCap=c.lineJoin='round';
+  for(let i=0;i<3;i++){
+    const u=offset+7+i*10+t;
+    c.globalAlpha=.96-i*.19;
+    c.beginPath();c.moveTo(u,-4);c.lineTo(u+4,0);c.lineTo(u,4);
+    c.strokeStyle='#632139';c.lineWidth=5;c.stroke();
+    c.strokeStyle='#ffdc70';c.lineWidth=2.5;c.stroke();
+  }
+  c.restore();
+}
+
 function drawEnemyTelegraph(ctx: CanvasRenderingContext2D, cx: number, topY: number, t: number): void {
   const pulse = 0.55 + 0.45 * Math.sin(t * 0.5);
   const bob = Math.sin(t * 0.5) * 1.6;
@@ -2610,7 +2648,7 @@ function renderSurfaceEffects(engine: GameEngine): void {
   const VH = engine.renderer.viewportH;
   // Final colour grade (per-world tint + vignette + tilt-shift) so the
   // parallax, tiles and sprites all sit under one cohesive atmosphere.
-  if (theme !== 'jungle' && engine.renderer.quality === 'high') engine.renderer.drawSceneGrade(theme, VW, VH);
+  if (theme !== 'jungle' && !engine.renderer.cachedGrade) engine.renderer.drawSceneGrade(theme, VW, VH);
 
   // Welt 19: erst Wasser-Glitzern über die Lagune (unter den Palmen), dann die
   // Vordergrund-Occluder — dunkle Palmwedel in den oberen Ecken (Tropen/Küste),

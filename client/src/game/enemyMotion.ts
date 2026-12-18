@@ -3,6 +3,7 @@ import { clamp, mix } from './heroMotion';
 
 type Actor=Entity & {
   isShell?:boolean; shellMoving?:boolean; isDead?:boolean; charging?:boolean;
+  jumpIn?:number; maxHp?:number; hp?:number;
   diving?:boolean; rearing?:boolean; animState?:number; windupTimer?:number;
   stunTimer?:number; castTimer?:number; isAngry?:boolean; cracking?:boolean;
 };
@@ -39,7 +40,7 @@ export function advanceEnemy(e:Actor,oldX:number){
   const dx=Math.abs(e.x-oldX),moving=dx<32 && dx>.01;
   const walking=e.onGround && moving && !e.stunTimer && !e.isShell && !e.isDead;
   const period=Math.max(16,e.width*(kind==='heavy'?1.09:kind==='crawl'?.68:1.26));
-  const ready=e.animState===1 || e.rearing || !!e.windupTimer || e.cracking ||
+  const ready=(e.onGround && (e.jumpIn??Infinity)<=16) || e.animState===1 || e.rearing || !!e.windupTimer || e.cracking ||
     (e.castTimer!==undefined && e.castTimer>0 && e.castTimer<30);
   const strike=e.charging || e.diving || e.animState===2 || e.isAngry;
   m.time++;
@@ -57,7 +58,7 @@ export function advanceEnemy(e:Actor,oldX:number){
 // One reusable sample per renderer. Shadow, body and articulated parts all
 // read the same phase. Health indicators are drawn outside the body pose.
 export class EnemyPose {
-  active=false;time=0;phase=0;step=0;gait=0;bank=0;dip=0;lift=0;drive=0;flap=0;offset=0;
+  active=false;landing=0;time=0;phase=0;step=0;gait=0;bank=0;dip=0;lift=0;drive=0;flap=0;offset=0;
   sample(e:Actor,lag:number,still:boolean){
     const m=states.get(e);
     this.active=!!m && !e.isDead && e.alive;
@@ -68,16 +69,18 @@ export class EnemyPose {
     this.gait=m.gait;
     this.step=Math.sin(this.phase)*m.gait;
     this.flap=Math.sin(this.time*(e.type==='hornet'?.69:swimmer?.18:.36));
+    this.landing=m.land;
+    const intensity=e.maxHp ? 1-(e.hp??e.maxHp)/e.maxHp : 0;
     this.drive=m.attack-m.brace;
     const breath=still?0:Math.sin(this.time*(heavy?.085:.124));
     const support=m.gait*Math.cos(this.phase*2);
     const hover=m.kind==='hover';
     const direction=e.direction;
-    const lean=m.turn*.12+m.brace*.11-m.attack*.15+m.recoil*.16;
+    const lean=m.turn*.12+m.brace*(.11+.045*intensity)-m.attack*.15+m.recoil*.16;
     this.bank=direction*(flying||swimmer||hover
       ?clamp(e.velY*.043,-.27,.28)+.033*breath-m.brace*.14
       :lean+.026*this.step);
-    this.dip=m.land*.13+m.recoil*.08+m.brace*.08-m.attack*.025
+    this.dip=m.land*(heavy?.18:.13)+m.recoil*.08+m.brace*(heavy?.145:.08)-m.attack*.025
       +support*(heavy?.023:.014)+breath*(m.kind==='spring'?.045:.012);
     this.lift=hover?breath*1.35:flying?-this.flap*.9:0;
     this.offset=direction*e.width*(this.drive*.047-m.recoil*.067);
