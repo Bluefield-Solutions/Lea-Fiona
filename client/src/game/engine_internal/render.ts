@@ -145,15 +145,21 @@ function renderSurface(engine: GameEngine): void {
     if (!engine.camera.isVisible(entity.x, entity.y, entity.width, entity.height)) continue;
     const screen = engine.camera.projectActor(entity, engine.renderLag, _s);
     const pipeScreen = engine.camera.worldToScreenInto(entity.pipeX, entity.pipeTopY, _s2);
+    engine.renderer.enemyPose.sample(entity,engine.clockFrozen?0:engine.renderLag,engine.renderer.stillScenery);
     if(engine.level.theme==='cave'){
       const c=engine.renderer.ctx;
       c.save();c.beginPath();c.rect(screen.x-10,pipeScreen.y-48,entity.width+20,48);c.clip();
       const drawn=drawCreature(engine.renderer,entity,screen.x,screen.y);
       c.restore();if(drawn)continue;
     }
-    engine.renderer.drawPiranhaPlant(screen.x, screen.y, entity.width, entity.height, entity.emergeOffset, entity.frame, pipeScreen.y);
+    const c=engine.renderer.ctx;
+    c.save();
+    engine.renderer.enemyPose.apply(c,screen.x,screen.y,entity.width,entity.height);
+    engine.renderer.drawPiranhaPlant(screen.x, screen.y, entity.width, entity.height, entity.emergeOffset, entity.frame-engine.renderLag, pipeScreen.y);
+    c.restore();
   }
 
+  engine.renderer.enemyPose.active=false;
   for (let row = startRow; row <= endRow; row++) {
     for (let col = startCol; col <= endCol; col++) {
       const tile = engine.level.tiles[row][col];
@@ -491,9 +497,14 @@ function renderWorldLayer(engine: GameEngine): void {
     }
     if (entity.hitFlash > 0 && !(alien && entity instanceof Boss)) engine.renderer.ctx.filter = 'brightness(0) invert(1)';
 
+    const pose=engine.renderer.enemyPose;
+    pose.sample(entity,engine.clockFrozen && engine.isFreezableEnemy(entity)?0:engine.renderLag,engine.renderer.stillScenery);
     if (alien && entity instanceof Boss) {
       if(entity.onGround)engine.renderer.drawGroundShadow(screen.x+entity.width/2,screen.y+entity.height,entity.width,.85);
-      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.maxHp,entity.direction,entity.hitFlash,entity.frame,entity.velY);
+      engine.renderer.ctx.save();
+      pose.apply(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height);
+      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.maxHp,entity.direction,entity.hitFlash,entity.frame-engine.renderLag,entity.velY);
+      engine.renderer.ctx.restore();
     } else if (drawCreature(engine.renderer,entity,screen.x,screen.y)) {
       // Keep shared hit flashes and warnings below the draw pass.
     } else if (entity instanceof Coin) {
@@ -524,7 +535,10 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawGoomba(screen.x, screen.y, entity.width, entity.height, entity.frame-engine.renderLag, entity.isDead, entity.direction);
     } else if (entity instanceof Boss) {
       engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawBoss(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame, entity.hp, entity.maxHp, entity.isDead, entity.windupTimer);
+      engine.renderer.ctx.save();
+      pose.apply(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height);
+      engine.renderer.drawBoss(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame-engine.renderLag, entity.hp, entity.maxHp, entity.isDead, entity.windupTimer);
+      engine.renderer.ctx.restore();
     } else if (entity instanceof Koopa) {
       engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width);
       engine.renderer.drawKoopa(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame, entity.isShell);
@@ -677,6 +691,7 @@ function renderWorldLayer(engine: GameEngine): void {
     } else if (entity instanceof UFOLaser) {
       engine.renderer.drawUFOLaser(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
     }
+    pose.active=false;
     if (entity.hitFlash > 0) engine.renderer.ctx.filter = 'none';
 
     // Telegraphing (Audit D1): schnelle Angreifer holen sichtbar aus. Solange
@@ -912,7 +927,7 @@ function renderWorldLayer(engine: GameEngine): void {
     // Kuschel-Shop: gekaufter Kosmetik-Hut über dem Kopf (rein visuell).
     const anchor=engine.renderer.heroAnchor;
     const showWearables=!engine.player.isDead && !engine.renderer.playerFlipAngle &&
-      !(engine.player.isPoweredUp && engine.player.superMoveTimer>0);
+      engine.player.superMoveTimer<=0;
     if (engine.player.cosmetic && showWearables) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;

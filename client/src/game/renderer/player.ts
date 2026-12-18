@@ -174,7 +174,7 @@ function drawPlayer(
 
   // The aura above already indicates star power. Keep the articulated
   // silhouette sharp and avoid a separate blur pass per limb on mobile.
-  if (invincibleTimer > 0 && Math.floor(this.time / 3) % 2 === 0) {
+  if (invincibleTimer > 0 && superMoveTimer<=0 && Math.floor(this.time / 3) % 2 === 0) {
     ctx.globalAlpha = 0.5;
   }
 
@@ -203,7 +203,7 @@ function drawPlayer(
   if (cape) drawButterflyMantle(ctx,width,height,this.time,gliding,velX);
   if (hasFire && this.currentTheme!=='plush') drawFireSpark(ctx,width,height,this.time);
   if (jungleHero(this,jungleRow,width,height,isPoweredUp,starTimer,hasFire,
-    superMoveTimer>0 ? 1-superMoveTimer/Math.max(1,superMoveTotal) : 0)) {
+    superMoveTimer>0 ? Math.max(0,1-(superMoveTimer+this.time-this.poseTime)/Math.max(1,superMoveTotal)) : 0)) {
     // Foot-anchored jungle poses already drawn. Keep shared equipment and effects.
   } else if (this.currentTheme === 'plush') {
     // Plüsch-Traumland: Fiona ist ein Kuscheltier und wechselt die Form je nach

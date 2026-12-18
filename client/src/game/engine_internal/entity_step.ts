@@ -1,3 +1,4 @@
+import { advanceEnemy } from '../enemyMotion';
 import { arena } from '../levels/alien';
 // Per-entity physics + AI step. Pulled out of engine.updatePlaying() so
 // the long per-type switch lives in its own file. Also runs the post-
@@ -48,6 +49,7 @@ export function stepEntities(engine: GameEngine): void {
     // mid-animation; player wades through the tableau.
     if (engine.clockFrozen && engine.isFreezableEnemy(entity)) continue;
 
+    const beforeX=entity.x;
     if (entity instanceof MovingPlatform) {
       entity.update(1); // pendelt nur; Carry der Spielerin macht die Engine
     } else if (entity instanceof Spring) {
@@ -574,6 +576,7 @@ export function stepEntities(engine: GameEngine): void {
         entity.bounce();
       }
     }
+    advanceEnemy(entity,beforeX);
   }
 
   for (const p of engine.particles) {

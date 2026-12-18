@@ -1,3 +1,4 @@
+import { EnemyPose } from './enemyMotion';
 import { TILE_SIZE, TileType, CANVAS_WIDTH, CANVAS_HEIGHT } from './constants.ts';
 import { Camera } from './camera.ts';
 import { BERATER_FRAME_URLS, BERATER_DUCK_URL } from './assets/beraterSprites.ts';
@@ -100,6 +101,7 @@ export class Renderer {
   skyCacheW = 0;
   time = 0;
   poseTime = 0;
+  readonly enemyPose=new EnemyPose();
   heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
   heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
   heroFacing=1;

@@ -1,3 +1,4 @@
+import { paintParts } from './creatureParts';
 import steps from '@assets/crew-steps10.webp';
 import {KANGAROO_JUMP_INTERVAL} from '../constants';
 import shells from '@assets/crew-shells8.webp';
@@ -37,9 +38,9 @@ const base:Partial<Record<Entity['type'],number>>={
 const shellStyle:Record<string,number>={
   plush:48,forest:50,sky:52,volcano:54,ice:56,castle:58,trampoline:60,space:60
 };
-function skin(theme:string,e:Actor) {
+function skin(theme:string,e:Actor,phase:number) {
   if(theme==='australia'){
-    const footfall=Math.floor(e.frame/6)%4;
+    const footfall=Math.floor(phase*2/Math.PI)%4;
     if(e.type==='kangaroo'){
       if(!e.onGround)return e.velY < -3 ? 69 : e.velY < 3 ? 70 : 71;
       return (e.jumpTimer??0)>KANGAROO_JUMP_INTERVAL-7 ? 68 : 64+footfall;
@@ -69,39 +70,39 @@ function skin(theme:string,e:Actor) {
 }
 
 export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
-  const id=skin(r.currentTheme,e);
+  const m=r.enemyPose;
+  const posed=m.active && !launch;
+  const id=skin(r.currentTheme,e,posed ? m.phase : e.frame*.26);
   if(id===undefined)return false;
   const img=sheets[id>>4];
   if(!img?.naturalWidth)return false;
   if(e.burrow===2&&!launch)return true;
-  const c=r.ctx,t=r.poseTime,w=e.width,h=e.height,dead=e.isDead&&!launch;
+  const c=r.ctx,t=posed?m.time:r.poseTime,w=e.width,h=e.height,dead=e.isDead&&!launch;
   const air=id>=76||[6,19,22,25,34,35,36,37,40,41].includes(id);
   const flying=air||e.type==='hornet'||e.type==='seagull';
   const walking=!dead&&!air&&e.onGround&&!e.isShell&&Math.abs(e.velX)>.1;
-  // A change of speed must not abruptly rewind the walk cycle.
-  const frame = e.frame - (r.time - t);
-  const phase=frame*(e.type==='crab'?.32:.245);
-  const glide=flying&&!dead&&!launch ? Math.sin(frame*.22)*1.8 : 0;
-  const step=walking ? Math.sin(phase) : Math.sin(t*.14+e.x*.015);
-  const push=walking ? Math.abs(Math.sin(phase)) : 0;
-  const ready=e.animState===1||e.rearing||!!e.windupTimer||e.castTimer!==undefined&&e.castTimer<30;
+  const frame = e.frame-(r.time-r.poseTime);
+  const phase=posed?m.phase:frame*.245;
+  const step=posed?m.step:walking?Math.sin(phase):0;
+  const push=walking ? .5-.5*Math.cos(phase*2):0;
+  const ready=e.animState===1||e.rearing||!!e.windupTimer||e.castTimer!==undefined&&e.castTimer>0&&e.castTimer<30;
   const roll=e.type==='spike_ball'||e.isShell&&e.shellMoving;
   const roo=id>=64&&id<72;
   const dh=h*(dead ? .32 : roo ? [1,.99,1,.96,.83,.94,.82,.86][id-64] :
-    id>=76 ? 1.24/ratios[id] : 1.01+push*.045+(air ? .04 : .014)*step+(ready ? .07 : 0));
+    id>=76 ? 1.24/ratios[id] : 1.01+(flying?.018*Math.sin(t*.25):push*.016));
   const dw=id>=76?w*1.22:Math.min(w*(roo?1.78:1.39),Math.max(w*.93,dh*ratios[id]));
   const sink=e.burrow===1?1-(e.burrowTimer||0)/MOUSE_DIVE_FRAMES:
     e.burrow===3?(e.burrowTimer||0)/MOUSE_POP_FRAMES:0;
   const cx=x+w/2;
   c.save();
   c.imageSmoothingEnabled=true;
-  c.imageSmoothingQuality='high';
+  c.imageSmoothingQuality='low';
   if(!launch&&e.onGround&&!air&&!sink)r.drawGroundShadow(cx,y+h,w,dead ? .25 : .84);
   if(!launch&&e.webLength){
     c.strokeStyle='#fffb';c.lineWidth=1.3;c.beginPath();c.moveTo(cx,y-e.webLength);c.lineTo(cx,y+6);c.stroke();
   }
   if(sink){c.beginPath();c.rect(x-w,y-12,3*w,h+12);c.clip()}
-  if(!dead&&!launch&&r.quality==='high'){
+  if(!dead&&!launch&&!posed&&r.quality==='high'){
     const dark=['dragon','cave','castle','volcano','space'].includes(r.currentTheme);
     c.shadowColor=dark?'#ffe9a988':'#1c102699';
     c.shadowBlur=dark?4:2.5;c.shadowOffsetY=dark?0:1;
@@ -113,28 +114,14 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
     if(e.isLit&&Math.sin(t*.6)>0)c.filter='brightness(1.7) sepia(1)';
   }
   c.save();
-  c.translate(cx,(id>=76?y+h/2:y+h-dh/2+h*sink)-push*1.25+glide);
-  c.rotate(launch|| (roll?e.roll??t*.29:e.animState===2?-.22*e.direction:step*(ready ? .12 : .048)));
-  // Anticipation and recoil are anchored at the feet. No change to hitboxes.
-  if (!dead && !launch && !roll && !r.stillScenery) {
-    const recoil=Math.min(1,e.hitFlash/5);
-    const brace=ready ? .065+.032*Math.sin(t*.38) : 0;
-    const spring=flying ? .038*Math.sin(frame*.36) : walking ? .028*Math.sin(phase*2) : 0;
-    const squash=brace+.15*recoil+spring;
-    c.translate(-e.direction*recoil*w*.09,dh*.5);
-    c.scale(1+squash*.65,1-squash);
-    c.translate(0,-dh*.5);
-  }
+  if(posed)m.apply(c,x,y,w,h);
+  c.translate(cx,id>=76?y+h/2:y+h-dh/2+h*sink);
+  const tumble=e.roll??((posed?m.phase:t*.29)*e.direction);
+  c.rotate(launch || (roll?tumble:e.animState===2?-.22*e.direction:step*.024));
   if(e.direction>0)c.scale(-1,1);
   const u=(id%4)*256+4,v=((id>>2)%4)*256+4;
-  // Keep the entire silhouette connected, especially shells, feet and tails.
-  if(walking && id<64 && !roll && !launch){
-    const ankle=dh*.46;
-    c.translate(0,ankle);
-    c.rotate(step*.056);
-    c.translate(0,-ankle);
-  }
-  c.drawImage(img,u,v,248,248,-dw/2,-dh/2,dw,dh);
+  if(posed && !roll)paintParts(c,id,img,[u,v,248,248],dw,dh,m);
+  else c.drawImage(img,u,v,248,248,-dw/2,-dh/2,dw,dh);
   c.restore();
   c.shadowBlur=0;c.shadowOffsetY=0;c.filter='none';
   if(!dead&&!launch){

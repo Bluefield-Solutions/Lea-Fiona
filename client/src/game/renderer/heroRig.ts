@@ -1,5 +1,5 @@
 import { clamp, mix, styles } from '../heroMotion';
-import { arm, legs, polar, tau, tween, type Point } from './heroKinematics';
+import { arm, legs, polar, signature, tau, tween, type Point, type Signature } from './heroKinematics';
 import type { Renderer } from '../renderer';
 
 type Ctx=CanvasRenderingContext2D;
@@ -137,15 +137,35 @@ function assemble(img:HTMLImageElement,id:number) {
     c.drawImage(img,(x0+x)*scale,(y0+y)*scale,w*scale,h*scale,0,0,w,h);
     return piece;
   }
-  return {head:cut(look.head),shirt:cut(look.shirt),shoe:crop(look.shoe,'shoe'),hand:crop(look.hand,'hand'),
+  const pants=segmentTexture(look.shorts,crop(look.pants));
+  if(id===4){
+    const c=pants.getContext('2d')!;
+    c.globalCompositeOperation='source-atop';
+    c.fillStyle='#ceeaffbd';c.fillRect(10,0,5,100);
+  }
+  const front={pants,flesh:segmentTexture(look.skin),sleeve:segmentTexture(look.top,crop(look.sleeve)),
+    shoe:crop(look.shoe,'shoe'),hand:crop(look.hand,'hand')};
+  // Bake depth once per costume. Two crossing shins must remain distinct
+  // without transparent joints or a live canvas filter on each bone.
+  function shade(source:HTMLCanvasElement){
+    const cv=document.createElement('canvas');
+    cv.width=source.width;cv.height=source.height;
+    const c=cv.getContext('2d')!;
+    c.drawImage(source,0,0);c.globalCompositeOperation='source-atop';
+    c.fillStyle='#24183345';c.fillRect(0,0,cv.width,cv.height);
+    return cv;
+  }
+  const back={pants:shade(pants),flesh:shade(front.flesh),sleeve:shade(front.sleeve),
+    hand:shade(front.hand),shoe:shade(front.shoe)};
+  return {head:cut(look.head),shirt:cut(look.shirt),front,back,
     prop:look.prop && cut(look.prop),skirt:look.skirt && cut(look.skirt),
     tail:id===4 ? cut('M75 0H212L197 39Q147 83 180 140L202 147L166 208L167 245H75Z')
       :id===8 ? cut('M72 209H155L170 223L152 301L187 327L187 346H72Z'):undefined,
-    locks:look.locks && crop(look.locks,'locks'),
-    flesh:segmentTexture(look.skin),sleeve:segmentTexture(look.top,crop(look.sleeve)),pants:segmentTexture(look.shorts,crop(look.pants))};
+    locks:look.locks && crop(look.locks,'locks')};
 }
 type Parts=ReturnType<typeof assemble>;
 const parts:Parts[]=[];
+const signatureLean=[-.16,-.12,.18,-.21];
 
 function bone(c:Ctx,img:HTMLCanvasElement,start:Point,end:Point,width:number){
   const x=end.x-start.x,y=end.y-start.y;
@@ -154,38 +174,55 @@ function bone(c:Ctx,img:HTMLCanvasElement,start:Point,end:Point,width:number){
   c.restore();
 }
 
-function leg(c:Ctx,a:Parts,look:Costume,chain:ReturnType<typeof legs>['near'],toy:boolean) {
+function leg(c:Ctx,a:Parts['front'],look:Costume,chain:ReturnType<typeof legs>['near'],toy:boolean) {
   const {root,joint,tip,roll}=chain;
   const trousers=look.leggings||look.name==='stephan'||look.name==='vio';
   const thigh=trousers?a.pants:a.flesh;
-  bone(c,thigh,root,joint,toy?13:trousers?10.3:8.6);
+  bone(c,thigh,root,joint,toy?13:trousers?10.6:9.1);
   bone(c,thigh,joint,tip,toy?11:trousers?8.35:7.25);
-  if(!trousers)bone(c,a.pants,root,tween(root,joint,.52),12.8);
+  if(!trousers)bone(c,a.pants,root,tween(root,joint,.44),12.1);
   c.save();c.translate(tip.x,tip.y);c.rotate(roll);
-  const len=toy?16:clamp(look.shoe[2]/look.shoe[3]*8.8,13.4,16.3);
+  const len=toy?16:clamp(look.shoe[2]/look.shoe[3]*8.25,12.6,15.2);
   c.fillStyle=look.sole;c.beginPath();c.ellipse(1.7,3.8,len*.44,1.7,0,0,tau);c.fill();
   c.drawImage(a.shoe,-len*.39,-3.3,len,9);
   c.restore();
 }
 
-function drawArm(c:Ctx,a:Parts,look:Costume,m:Pose,chain:ReturnType<typeof arm>,toy:boolean,prop:boolean,k:number) {
+function drawArm(c:Ctx,a:Parts,look:Costume,m:Pose,chain:ReturnType<typeof arm>,toy:boolean,near:boolean,k:number,s:Signature,still:boolean) {
+  const part=near?a.front:a.back;
+  const prop=look.name==='stephan'?near:!near;
   const {root,joint,tip}=chain;
   const upper=look.longSleeve||look.name==='stephan';
-  bone(c,upper?a.sleeve:a.flesh,root,joint,toy?11:8.6);
-  bone(c,look.longSleeve?a.sleeve:a.flesh,joint,tip,toy?10:7.35);
-  bone(c,a.sleeve,root,tween(root,joint,upper?.9:look.name==='vio'?.67:.36),toy?12:10.1);
+  bone(c,upper?part.sleeve:part.flesh,root,joint,toy?11:8.6);
+  bone(c,look.longSleeve?part.sleeve:part.flesh,joint,tip,toy?10:7.35);
+  bone(c,part.sleeve,root,tween(root,joint,upper?.9:look.name==='vio'?.67:.36),toy?12:10.1);
   c.save();c.translate(tip.x,tip.y);
   if(prop && a.prop && look.handle){
     const free=1-Math.max(m.grip,m.climb,m.swim,m.wall,m.push,m.reach);
     // Accessories follow the wrist, with inertia. Keep the case level
     // and angle the spoon/lollipop clear of the face on a backswing.
     c.save();c.globalAlpha*=free;
-    c.rotate(look.name==='stephan'?m.cloth*.38:.48+m.cloth*.4);
+    const swing=m.gait*Math.sin(m.cycle*tau-.54);
+    const base=look.name==='stephan'?.16*m.cloth-.32*swing:.38+m.cloth*.29;
+    // The suspended case lags the hand. The candy sweeps a circle
+    // and the wooden spoon spins around its handle.
+    const twirl=look.name==='vio'?2:1;
+    const flourish=look.name==='stephan'
+      ? -.95*s.action*Math.sin(tau*(s.progress-.09))+.34*s.accent
+      : tau*twirl*s.progress**2*(3-2*s.progress)+s.apex*(look.name==='vio'?-1.03:.7);
+    c.rotate(base+flourish);
+    if(!still && s.action>.1 && look.name!=='stephan'){
+      c.strokeStyle=look.name==='vio'?'#ffcd67':'#ff88b7';
+      c.lineCap='round';c.lineWidth=1.6;
+      c.beginPath();c.arc(0,0,15,-3.45,-1.7);c.stroke();
+      c.fillStyle='#fff3c9';
+      c.beginPath();c.arc(-15,3,1.35,0,tau);c.fill();
+    }
     c.scale(k,k);c.drawImage(a.prop,-look.handle[0],-look.handle[1]);c.restore();
   }
   c.rotate(-Math.atan2(tip.x-joint.x,tip.y-joint.y)*.53);
   const d=toy?11:8.7;
-  c.drawImage(a.hand,-d*.5,-d*.43,d,d);
+  c.drawImage(part.hand,-d*.5,-d*.43,d,d);
   c.restore();
 }
 
@@ -200,11 +237,14 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   const t=r.poseTime, breath=r.stillScenery?0:Math.sin(t*.053+row);
   const top=look.topY;
   const k=(adult?49:50.5)/(look.hip-top);
-  const spin=powered?Math.sin(progress*Math.PI):0;
-  const {hip,near,far}=legs(m,style,adult,breath,spin);
+  const special=signature(m,row,id>=4&&!toy,progress,powered);
+  const {hip,near,far}=legs(m,style,adult,breath,special);
+  const hop=height*.21*special.hop;
+  const wheel=row===0 && (powered || id===4) && progress>0;
   const angle=Math.atan(m.slope)*(1-m.air)*(1-m.climb);
   const tilt=m.lean+m.crouch*.56-m.slide*1.17+m.dive*.31+m.swim*1.02+m.glide*.31
-    -m.grip*.09+m.spring*.026-angle*(1-m.slide)*.84;
+    -m.grip*.09+m.spring*.026-angle*(1-m.slide)*.84
+    +special.accent*signatureLean[row];
   const spine=(look.hip-look.neck)*k+breath*.37;
   const neck=polar(hip,Math.PI-tilt,spine);
   const headTilt=m.pitch+m.glance*.15-m.hurt*.21-m.impact*.2+tilt*.31-angle*.58;
@@ -214,24 +254,24 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   const clearance=r.lowCeiling?height:mix(87,64,m.crouch)*m.size;
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
   const anchor=r.heroAnchor,center=tween(neck,crown,.48);
-  anchor.active=!r.playerFlipAngle && !spin;
+  anchor.active=!r.playerFlipAngle && !wheel;
   anchor.headX=(center.x*Math.cos(angle)-center.y*Math.sin(angle))*scale*r.heroFacing;
-  anchor.neckY=height+worldY(neck)*scale;
-  anchor.crownY=height+worldY(crown)*scale;
+  anchor.neckY=height-hop+worldY(neck)*scale;
+  anchor.crownY=height-hop+worldY(crown)*scale;
   anchor.eyeY=mix(anchor.crownY,anchor.neckY,.56);
-  c.save(); c.translate(width/2,height);
-  if(progress>0){
-    if(powered){
-      c.translate(0,-height*.5);c.rotate(tau*2*progress**2*(3-2*progress));c.translate(0,height*.5);
-    }else c.translate(0,-Math.abs(Math.sin(progress*Math.PI*3))*height*.23);
+  c.save(); c.translate(width/2,height-hop);
+  if(wheel){
+    const roll=tau*2*progress**2*(3-2*progress);
+    const invert=Math.max(0,-Math.cos(roll));
+    c.translate(0,-height*.5-invert*5*scale);c.rotate(roll);c.translate(0,height*.5);
   }
   c.scale(scale,scale);c.rotate(angle);
   c.imageSmoothingEnabled=true;
   const shoulder=polar(hip,Math.PI-tilt,spine-4.1);
-  shoulder.y-=m.grip*5;
-  const twist=Math.sin(m.cycle*tau-.2)*m.gait*1.8;
-  const front=arm(m,{x:shoulder.x-5.8+twist,y:shoulder.y+twist*.31},1,style.arm,spin);
-  const back=arm(m,{x:shoulder.x+5-twist,y:shoulder.y-twist*.31},-1,style.arm,spin);
+  shoulder.y-=m.grip*5+special.wheel*6;
+  const twist=Math.sin(m.cycle*tau+.06)*m.gait*1.38+special.action*(special.swing-.5)*3;
+  const front=arm(m,{x:shoulder.x-5.8+twist,y:shoulder.y+twist*.31},1,style.arm,special);
+  const back=arm(m,{x:shoulder.x+5-twist,y:shoulder.y-twist*.31},-1,style.arm,special);
   if(a.tail){
     const pivot=id===4?neck:hip;
     c.save();c.translate(pivot.x,pivot.y);
@@ -251,11 +291,14 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
     c.save();c.translate(neck.x-9,neck.y-10);c.rotate(m.hair*.69+Math.sin(t*.07)*.045);
     c.drawImage(a.locks,-13,-5,15,row===0?30:23);c.restore();
   }
-  drawArm(c,a,look,m,back,toy,id===5||id===7,k);
-  leg(c,a,look,far,toy);
-  leg(c,a,look,near,toy);
+  drawArm(c,a,look,m,back,toy,false,k,special,r.stillScenery);
+  leg(c,a.back,look,far,toy);
+  // A continuous waist covers both thigh sockets in profile. Draw it
+  // between the legs so the near thigh can overlap on a high knee lift.
+  c.save(); c.translate(hip.x,hip.y);
+  c.drawImage(a.front.pants,-8.6,-5.7,17.2,12.4); c.restore();
+  leg(c,a.front,look,near,toy);
   c.save();c.translate(hip.x,hip.y);c.rotate(tilt);
-  c.fillStyle=look.shorts[1];c.beginPath();c.ellipse(0,-.8,8.35,4.2,0,0,tau);c.fill();
   c.scale(k,k);c.drawImage(a.shirt,-look.spine,-look.hip);
   if(a.skirt){
     c.rotate(m.cloth*.36-tilt*.66);
@@ -271,6 +314,6 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
     blink(c,row,m.hurt>.48?4-row*49:t);
   }
   c.restore();
-  drawArm(c,a,look,m,front,toy,id===6,k);
+  drawArm(c,a,look,m,front,toy,true,k,special,r.stillScenery);
   c.restore();
 }

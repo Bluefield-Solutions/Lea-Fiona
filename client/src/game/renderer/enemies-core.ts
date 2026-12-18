@@ -245,7 +245,7 @@ export function drawDinoSprite(
 function drawGoomba(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction: number = -1) {
   if (worldEnemy(this,x,y,w,h,direction,frame,isDead)) return;
   if (this.currentTheme === 'jungle') {
-    const step = Math.sin(frame*.25);
+    const step = this.enemyPose.active?0:Math.sin(frame*.25);
     const high = h*(isDead ? .33 : 1+.055*Math.abs(step));
     if (jungleObject(this,Art.Boar,x-w*.065,y+h-high,w*1.13,high,direction,step*.061)) return;
   }
@@ -576,7 +576,7 @@ function getCachedKoopa(this: Renderer, w: number, h: number, isShell: boolean):
 
 function drawKoopa(this: Renderer, x: number, y: number, w: number, h: number, direction: number, frame: number, isShell: boolean) {
   if (this.currentTheme === 'jungle') {
-    const lift = isShell ? 0 : Math.sin(frame*.18)*1.3;
+    const lift = isShell || this.enemyPose.active ? 0 : Math.sin(frame*.18)*1.3;
     const span = isShell ? w*1.08 : Math.max(w*1.15,h*1.24);
     if (jungleObject(this,isShell ? Art.Shell : Art.Pangolin,x+(w-span)/2,y-lift,span,h+lift,direction)) return;
   }
@@ -768,7 +768,7 @@ function getCachedBatBody(this: Renderer, w: number, h: number): HTMLCanvasEleme
 function drawBat(this: Renderer, x: number, y: number, w: number, h: number, frame: number, direction: number = -1) {
   if ((this.currentTheme==='cave'||this.currentTheme==='dragon') && worldEnemy(this,x,y,w,h,direction,frame,false,0,'cave')) return;
   if (this.currentTheme === 'jungle') {
-    const flap = Math.sin(frame*.34);
+    const flap = this.enemyPose.active?0:Math.sin(frame*.34);
     if (jungleObject(this,Art.Bat,x-2,y-flap*2,w+4,h+flap*4,direction,flap*.075)) return;
   }
   const ctx = this.ctx;

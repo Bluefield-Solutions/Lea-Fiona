@@ -3,10 +3,10 @@ import type { Player } from './entities/player';
 // Period is the distance between two plants of the same shoe at a sprint.
 // Body dynamics are cosmetic. Everyone has exactly the same reach in a level.
 export const styles = {
-  fiona:   { period: 133, spring: 1.24, drive: .91, arm: 1.08, settle: .34 },
-  lea:     { period: 143, spring: .94, drive: 1.15, arm: 1.02, settle: .39 },
-  stephan: { period: 155, spring: .76, drive: 1.04, arm: .95, settle: .28 },
-  vio:     { period: 148, spring: .86, drive: .85, arm: .88, settle: .32 },
+  fiona:   { period: 139, spring: 1.24, drive: .91, arm: 1.08, settle: .34 },
+  lea:     { period: 149, spring: .94, drive: 1.15, arm: 1.02, settle: .39 },
+  stephan: { period: 162, spring: .76, drive: 1.04, arm: .95, settle: .28 },
+  vio:     { period: 154, spring: .86, drive: .85, arm: .88, settle: .32 },
 };
 
 export const mix = (a:number,b:number,t:number) => a+(b-a)*t;
@@ -21,7 +21,7 @@ class Pose {
   cycle=0; lead=1; gait=0; pace=0; lean=0; pitch=0; slope=0;
   air=0; vertical=0; crouch=0; slide=0; brake=0; wall=0; dive=0;
   swim=0; climb=0; grip=0; reach=0; climbCycle=0; turn=0; hurt=0;
-  glide=0; brace=0; impact=0; push=0; stroke=0; rope=0;
+  leap=0; glide=0; brace=0; impact=0; push=0; stroke=0; rope=0;
   spring=0; hair=0; cloth=0; glance=0; size=1;
 }
 
@@ -72,6 +72,12 @@ export class HeroMotion {
       this.previous.lean=s.lean;
       this.previous.slope=s.slope;
     }
+    // A real take-off starts a signature jump. A walk off a ledge,
+    // a rope release or a wall slide must not trigger the stunt.
+    const launched=p.jumpedThisFrame || p.doubleJumpedThisFrame ||
+      (this.wasGrounded && flight && p.velY < -4);
+    if(launched)s.leap=1;
+    else if(!flight || p.velY>3 || headHit || p.isWallSliding || p.isGroundPounding || p.isGliding)s.leap*=.62;
     s.impact=headHit ? 1 : s.impact*.72;
     s.push=mix(s.push,p.wallContactDir===p.direction && p.onGround ? 1:0,.35);
     const close=flight && p.velY>0 && floorDistance>0 ? clamp(1-floorDistance/(p.velY*5+8)):0;
@@ -99,7 +105,7 @@ export class HeroMotion {
     // Preserve which knee was leading at take-off. Switching to a fixed
     // "jump leg" half way through a stride made the ankles cross in midair.
     if(this.wasGrounded && flight) {
-      s.lead=s.gait<.25 || Math.sin(s.cycle*Math.PI*2)<0 ? 1 : -1;
+      s.lead=s.gait<.25 || Math.sin((s.cycle+.02)*Math.PI*2)<0 ? 1 : -1;
       this.previous.lead=s.lead;
     }
     if(p.isClimbing&&!reset){

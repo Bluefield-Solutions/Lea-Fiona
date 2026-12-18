@@ -1,3 +1,4 @@
+import { paintParts } from './creatureParts';
 import { drawRig } from './heroRig';
 import monkeyUrl from '@assets/plush-monkey.webp';
 import pandaUrl from '@assets/plush-panda.webp';
@@ -133,10 +134,20 @@ export function jungleObject(r: Renderer, art: Art, x: number,y: number,w: numbe
   if (!objects?.naturalWidth) return false;
   c.save();
   c.imageSmoothingEnabled = true;
+  const m=r.enemyPose;
+  const puppet=art<=Art.Flower && m.active;
+  if(puppet)m.apply(c,x,y,w,h);
   c.translate(x+w/2,y+h/2);
-  if (facing>0) c.scale(-1,1);
-  if (angle) c.rotate(angle);
-  stamp(c,objects,props[art],-w/2,-h/2,w,h);
+  if(puppet && art===Art.Shell)c.rotate(m.phase*facing);
+  if(facing>0)c.scale(-1,1);
+  if(puppet){
+    const scale=objects.naturalWidth/1254;
+    const [u,v,a,b]=props[art];
+    paintParts(c,120+art,objects,[u*scale,v*scale,a*scale,b*scale],w,h,m);
+  }else{
+    if(angle)c.rotate(angle);
+    stamp(c,objects,props[art],-w/2,-h/2,w,h);
+  }
   c.restore();
   return true;
 }
@@ -178,7 +189,7 @@ const monkey=load(monkeyUrl),panda=load(pandaUrl);
 export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boolean,
     star:number,fire:boolean,progress:number,dead=false) {
   if(!r.heroPose)return false;
-  const suit=star>0 && starForms[row]?.naturalWidth;
+  const suit=(star>0 || progress>0) && starForms[row]?.naturalWidth;
   const plush=!suit && r.currentTheme==='plush';
   const id=suit ? row+4 : plush ? (fire?10:powered?9:8) : row;
   const portrait=suit ? starForms[row] : plush ? (fire?r.elefantFrames[0]:powered?panda:monkey)

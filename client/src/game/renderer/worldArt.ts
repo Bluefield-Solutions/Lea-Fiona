@@ -1,3 +1,4 @@
+import { paintParts } from './creatureParts';
 import { glint } from './scenery';
 import { cabinPreview } from './cockpit';
 import scene0 from '@assets/world-scene0.webp';
@@ -190,25 +191,19 @@ export function worldEnemy(r:Renderer,x:number,y:number,w:number,h:number,dir:nu
   const img=atlas(creatures[Math.floor(id/9)]);
   if(!img)return false;
   const [u,v,a,b]=bounds[id], scale=img.width/1254;
-  const step=Math.sin(t*(.21+(id%5)*.021)), lift=id===2||id===8||id===9;
-  const height=h*(dead ? .32:1.04+Math.abs(step)*(id===13 ? .17:.055));
+  const m=r.enemyPose;
+  const phase=m.active?m.phase:t*.24;
+  const bounce=id===13 || id===12 ? (1-Math.cos(phase*2))*h*.061:0;
+  const height=h*(dead?.32:1.04);
   const width=Math.min(w*1.34,Math.max(w*.96,h*a/b));
   const c=r.ctx;
   c.save();
   c.imageSmoothingEnabled=true;
-  c.imageSmoothingQuality='high';
-  if(!dead && r.quality==='high'){
-    c.shadowColor=r.currentTheme==='dragon'?'#ffcf6d99':'#200d28a0';
-    c.shadowBlur=3;c.shadowOffsetY=1;
-  }
-  c.translate(x+w/2,y+h-height/2+(dead?0:lift?step*2:-Math.abs(step)*h*.07));
-  if(!dead&&!lift&&!spin){
-    c.translate(step*1.2,0);
-    if (!r.stillScenery) c.scale(1-Math.abs(step)*.048,1);
-  }
-  c.rotate(spin+(dead?0:step*.07));
+  if(!dead)m.apply(c,x,y,w,h);
+  c.translate(x+w/2,y+h-height/2-(dead?0:bounce));
+  if(spin)c.rotate(spin);
   if(dir>0)c.scale(-1,1);
-  c.drawImage(img,u*scale,v*scale,a*scale,b*scale,-width/2,-height/2,width,height);
+  paintParts(c,100+id,img,[u*scale,v*scale,a*scale,b*scale],width,height,m);
   c.restore();
   return true;
 }
