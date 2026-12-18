@@ -74,13 +74,14 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
   const img=sheets[id>>4];
   if(!img?.naturalWidth)return false;
   if(e.burrow===2&&!launch)return true;
-  const c=r.ctx,t=r.time,w=e.width,h=e.height,dead=e.isDead&&!launch;
+  const c=r.ctx,t=r.poseTime,w=e.width,h=e.height,dead=e.isDead&&!launch;
   const air=id>=76||[6,19,22,25,34,35,36,37,40,41].includes(id);
   const flying=air||e.type==='hornet'||e.type==='seagull';
   const walking=!dead&&!air&&e.onGround&&!e.isShell&&Math.abs(e.velX)>.1;
   // A change of speed must not abruptly rewind the walk cycle.
-  const phase=e.frame*(e.type==='crab'?.32:.245);
-  const glide=flying&&!dead&&!launch ? Math.sin(e.frame*.22)*1.8 : 0;
+  const frame = e.frame - (r.time - t);
+  const phase=frame*(e.type==='crab'?.32:.245);
+  const glide=flying&&!dead&&!launch ? Math.sin(frame*.22)*1.8 : 0;
   const step=walking ? Math.sin(phase) : Math.sin(t*.14+e.x*.015);
   const push=walking ? Math.abs(Math.sin(phase)) : 0;
   const ready=e.animState===1||e.rearing||!!e.windupTimer||e.castTimer!==undefined&&e.castTimer<30;
@@ -100,7 +101,7 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
     c.strokeStyle='#fffb';c.lineWidth=1.3;c.beginPath();c.moveTo(cx,y-e.webLength);c.lineTo(cx,y+6);c.stroke();
   }
   if(sink){c.beginPath();c.rect(x-w,y-12,3*w,h+12);c.clip()}
-  if(!dead&&!launch){
+  if(!dead&&!launch&&r.quality==='high'){
     const dark=['dragon','cave','castle','volcano','space'].includes(r.currentTheme);
     c.shadowColor=dark?'#ffe9a988':'#1c102699';
     c.shadowBlur=dark?4:2.5;c.shadowOffsetY=dark?0:1;
@@ -114,6 +115,16 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
   c.save();
   c.translate(cx,(id>=76?y+h/2:y+h-dh/2+h*sink)-push*1.25+glide);
   c.rotate(launch|| (roll?e.roll??t*.29:e.animState===2?-.22*e.direction:step*(ready ? .12 : .048)));
+  // Anticipation and recoil are anchored at the feet. No change to hitboxes.
+  if (!dead && !launch && !roll && !r.stillScenery) {
+    const recoil=Math.min(1,e.hitFlash/5);
+    const brace=ready ? .065+.032*Math.sin(t*.38) : 0;
+    const spring=flying ? .038*Math.sin(frame*.36) : walking ? .028*Math.sin(phase*2) : 0;
+    const squash=brace+.15*recoil+spring;
+    c.translate(-e.direction*recoil*w*.09,dh*.5);
+    c.scale(1+squash*.65,1-squash);
+    c.translate(0,-dh*.5);
+  }
   if(e.direction>0)c.scale(-1,1);
   const u=(id%4)*256+4,v=((id>>2)%4)*256+4;
   // Keep the entire silhouette connected, especially shells, feet and tails.
@@ -137,7 +148,7 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
     if((ready&&id<76&&![6,19,25,30,34,35,41].includes(id))||e.isLit||e.stunTimer){
       c.textAlign='center';c.font='900 16px system-ui';c.fillStyle='#ffde44';c.strokeStyle='#632139';c.lineWidth=3;
       const msg=e.stunTimer?'✦':e.isLit?String(Math.max(1,Math.ceil((1-(e.fuseFraction??0))*3))):'!';
-      const ty=y-(e.maxHp?22:5);
+      const ty=y-(e.maxHp?22:5)-(r.stillScenery?0:Math.abs(Math.sin(t*.12))*3);
       c.strokeText(msg,cx,ty);c.fillText(msg,cx,ty);
     }
   }

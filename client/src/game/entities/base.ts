@@ -12,6 +12,9 @@ export class Entity {
   y: number;
   width: number;
   height: number;
+  // Render anchors stay on the soles when crouching or growing.
+  renderFromCenter = NaN;
+  renderFromFeet = NaN;
   velX = 0;
   velY = 0;
   type: EntityType;
@@ -27,6 +30,11 @@ export class Entity {
     this.width = width;
     this.height = height;
     this.type = type;
+  }
+
+  capturePosition() {
+    this.renderFromCenter = this.x + this.width / 2;
+    this.renderFromFeet = this.y + this.height;
   }
 
   get bounds(): AABB {

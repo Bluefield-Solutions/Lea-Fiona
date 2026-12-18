@@ -1,3 +1,5 @@
+import './adventure.css';
+import { AdventureIcon } from '../components/game/AdventureIcon';
 import { preview } from '../game/renderer/worldArt';
 import papaSheet from '@assets/jungle-papa.webp';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -1185,7 +1187,7 @@ export default function GamePage() {
           title={`Profil: ${activeProfile.name}`}
           ariaLabel={`Profil wechseln (aktuell: ${activeProfile.name})`}
         >
-          👤
+          <AdventureIcon name="profile"/>
         </HudButton>
         <HudButton
           testId="button-album"
@@ -1193,7 +1195,7 @@ export default function GamePage() {
           title="Sticker-Album"
           ariaLabel="Sticker-Album öffnen"
         >
-          🏅
+          <AdventureIcon name="album"/>
         </HudButton>
         <HudButton
           testId="button-shop"
@@ -1201,7 +1203,7 @@ export default function GamePage() {
           title="Kuschel-Shop"
           ariaLabel="Kuschel-Shop öffnen"
         >
-          🛍️
+          <AdventureIcon name="bag"/>
         </HudButton>
         <HudButton
           testId="button-settings"
@@ -1209,17 +1211,17 @@ export default function GamePage() {
           title="Einstellungen"
           ariaLabel="Einstellungen öffnen"
         >
-          ⚙
+          <AdventureIcon name="settings"/>
         </HudButton>
         <HudButton testId="button-mute" onClick={toggleMute} title={muted ? 'Ton an' : 'Ton aus'} ariaLabel={muted ? 'Ton einschalten' : 'Ton ausschalten'}>
-          {muted ? '🔇' : '🔊'}
+          <AdventureIcon name={muted?'muted':'volume'}/>
         </HudButton>
         <HudButton testId="button-fullscreen" onClick={toggleFullscreen} title={isFullscreen ? 'Vollbild verlassen' : 'Vollbild'} ariaLabel={isFullscreen ? 'Vollbild verlassen' : 'Vollbild aktivieren'}>
-          {isFullscreen ? '⤢' : '⛶'}
+          <AdventureIcon name={isFullscreen?'shrink':'expand'}/>
         </HudButton>
         {showHud && (
           <HudButton testId="button-pause" onClick={togglePause} title="Pause" ariaLabel={gameState === GameState.PAUSED ? 'Spiel fortsetzen' : 'Spiel pausieren'}>
-            {gameState === GameState.PAUSED ? '▶' : '⏸'}
+            <AdventureIcon name={gameState===GameState.PAUSED?'play':'pause'}/>
           </HudButton>
         )}
       </div>
@@ -1351,7 +1353,7 @@ export default function GamePage() {
           </div>
           {charPicked && (
           <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-            {['🪙','🌈','🍬','🦋','💛','🎈','🌸','🪙','🍭','💫','🍬','🎈','🦋','💛'].map((em, i) => {
+            {['✦','⋆','✧','✦','✧','⋆','✦','✧','⋆','✦','✧','⋆','✦','✧'].map((em, i) => {
               const left = (i * 67 + 9) % 100;
               const dur = 13 + (i % 5) * 2.4;
               const delay = -((i * 1.9) % dur);
@@ -1360,7 +1362,7 @@ export default function GamePage() {
               const rot = (i % 2 ? 1 : -1) * (120 + (i % 3) * 90);
               return (
                 <span key={i} className="lf-floaty" style={{
-                  left: `${left}%`, bottom: '-8vh', fontSize: size,
+                  left: `${left}%`, bottom: '-8vh', fontSize: size, color:i%2?'#ffedaa':'#a3ebff',
                   animationDuration: `${dur}s`, animationDelay: `${delay}s`,
                   ['--lf-op' as string]: op, ['--lf-rot' as string]: `${rot}deg`,
                   filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.4))',
@@ -1808,7 +1810,7 @@ export default function GamePage() {
                     boxShadow: 'inset 0 -10px 18px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.25)',
                     filter: isUnlocked ? 'none' : 'saturate(.6) brightness(.72)',
                   }}>
-                    {!isUnlocked && <span>🔒</span>}
+                    {!isUnlocked && <span><AdventureIcon name="lock"/></span>}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span aria-hidden style={{
@@ -1828,7 +1830,7 @@ export default function GamePage() {
                         Einzeltaste unmöglich). Die Nummer im Kreis bleibt. */}
                   </div>
                   <div style={{ fontSize: 11, fontWeight: 'bold', lineHeight: 1.1 }}>
-                    {isUnlocked ? lv.name : '🔒 Gesperrt'}
+                    {lv.name}
                   </div>
                   <div style={{ fontSize: 10, color: best > 0 ? '#FFD700' : 'rgba(255,255,255,0.5)' }}>
                     {isUnlocked ? (best > 0 ? `★ ${best}` : 'noch offen') : ''}
@@ -1932,10 +1934,10 @@ export default function GamePage() {
               borderRadius:18, padding:'5px 12px', fontWeight:800, color:'#fff3ae', whiteSpace:'nowrap',
             }}>★ {starNames[character]} · {hud.starSeconds} s</span>
           )}
-          <span data-testid="text-lives" aria-label={`Leben: ${hud.lives}`}>{levelInfo?.index === 0 ? <JungleIcon column={3}/> : '❤'} {hud.lives}</span>
-          <span data-testid="text-coins" aria-label={`Münzen: ${hud.coins}`}>{levelInfo?.index === 0 ? <JungleIcon column={1}/> : '🪙'} {hud.coins}</span>
-          <span data-testid="text-score" aria-label={`Punkte: ${hud.score}`}>⭐ {hud.score}</span>
-          <span data-testid="text-time" aria-label={`Zeit: ${formatTime(hud.time)}`}>⏱ {formatTime(hud.time)}</span>
+          <span data-testid="text-lives" aria-label={`Leben: ${hud.lives}`}><JungleIcon column={3}/> {hud.lives}</span>
+          <span data-testid="text-coins" aria-label={`Münzen: ${hud.coins}`}><JungleIcon column={1}/> {hud.coins}</span>
+          <span data-testid="text-score" aria-label={`Punkte: ${hud.score}`}><AdventureIcon name="score"/> {hud.score}</span>
+          <span data-testid="text-time" aria-label={`Zeit: ${formatTime(hud.time)}`}><AdventureIcon name="clock"/> {formatTime(hud.time)}</span>
           {/* P-meter pill: empty grey, fills gold while sprinting, glows
               brighter once fully charged ("P!"). Pure visual cue — engine
               owns the actual P-meter state. */}
@@ -2412,10 +2414,10 @@ export default function GamePage() {
                 opacity: 0.8,
               }}
             >
-              <PadButton testId="button-touch-left" small {...bindHold(setLeft)}>◀</PadButton>
-              <PadButton testId="button-touch-right" small {...bindHold(setRight)}>▶</PadButton>
+              <PadButton testId="button-touch-left" small {...bindHold(setLeft)}><AdventureIcon name="left"/></PadButton>
+              <PadButton testId="button-touch-right" small {...bindHold(setRight)}><AdventureIcon name="right"/></PadButton>
               {/* Down button — needed for ducking, crawling and the new Run-Slide. */}
-              <PadButton testId="button-touch-down" small {...bindHold(setDown)}>▼</PadButton>
+              <PadButton testId="button-touch-down" small {...bindHold(setDown)}><AdventureIcon name="down"/></PadButton>
             </div>
           )}
           <div
@@ -2452,14 +2454,14 @@ export default function GamePage() {
               {...bindHold((v: boolean) => setJump(v, true))}
             >P!</PadButton>
             {/* Ship-it-Dash: kurzer Horizontal-Boost (spiegelt Taste E). */}
-            <PadButton testId="button-touch-dash" {...bindHold(setDash)} small>»</PadButton>
+            <PadButton testId="button-touch-dash" {...bindHold(setDash)} small><AdventureIcon name="dash"/></PadButton>
             {/* Greifhaken: Haken schräg-oben (spiegelt Taste G). */}
-            <PadButton testId="button-touch-grapple" {...bindHold(setGrapple)} small>↗</PadButton>
+            <PadButton testId="button-touch-grapple" {...bindHold(setGrapple)} small><AdventureIcon name="grapple"/></PadButton>
             {/* Feuerball werfen — nur wenn Spielerin die Feuerblume eingesammelt hat. */}
             {/* Runter-/Duck-Knopf an gut erreichbarer Stelle (vormals F) —
                 für Ducken, Run-Slide und die Warp-Röhren. */}
-            {settings.touchControl === 'stick' && <PadButton testId="button-touch-down" {...bindHold(setDown)} small>▼</PadButton>}
-            <PadButton testId="button-touch-jump" {...bindHold(setJump)}>⤴</PadButton>
+            {settings.touchControl === 'stick' && <PadButton testId="button-touch-down" {...bindHold(setDown)} small><AdventureIcon name="down"/></PadButton>}
+            <PadButton testId="button-touch-jump" {...bindHold(setJump)}><AdventureIcon name="jump"/></PadButton>
           </div>
           {/* Feuerball-Knopf nach oben rechts versetzt (selten gebraucht, stört
               so den Daumen an Sprung/Ducken nicht). */}

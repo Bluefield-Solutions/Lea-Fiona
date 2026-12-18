@@ -60,6 +60,7 @@ export function ModalOverlay({
   return (
     <div
       data-testid={testId}
+      className="lf-dialog"
       role="dialog"
       aria-modal="true"
       aria-label={title}

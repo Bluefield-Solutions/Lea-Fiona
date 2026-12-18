@@ -1,0 +1,75 @@
+[data-testid="game-container"] {
+  --lf-ink: #10233c;
+  --lf-glass: linear-gradient(165deg,#244561f5,#0e213cf2 74%);
+  --lf-gold: linear-gradient(#fff4a8,#ffce53 48%,#ffae34);
+  --lf-edge: inset 0 1px 0 #fff7ce66,0 3px 0 #081829bb,0 5px 13px #00132d40;
+}
+.lf-icon { display:inline-block; vertical-align:middle; flex:none }
+.lf-adventure header { position:relative }
+.lf-adventure header .lf-title {
+  color:#ffe673;
+  -webkit-text-stroke:.026em #854109;
+  paint-order:stroke fill;
+  text-shadow:0 -.025em #fffce7,0 .05em #dc781f,0 .09em #af4018,0 .13em #082634,0 .15em .22em #081332;
+}
+.lf-adventure header div { display:inline-flex; align-items:center; gap: .55em }
+.lf-adventure header div::before,.lf-adventure header div::after {
+  content:""; width:2.3em; height:2px; background:linear-gradient(90deg,transparent,#ffed9c);
+}
+.lf-adventure header div::after { transform:scaleX(-1) }
+.lf-adventure .lf-lineup button::before {
+  inset:10% 3% 6%; border-radius:50% 50% 22px 22px;
+  background:linear-gradient(transparent 8%,#10293977),radial-gradient(ellipse at 50% 70%,var(--accent),transparent 80%);
+  box-shadow:inset 0 1px 1px #fffbdc88;
+}
+.lf-adventure .lf-lineup button::after {
+  position:absolute; content:"✦"; top:16%; right:7%; font-size:clamp(16px,4vh,30px);
+  color:#fffad0; text-shadow:0 0 .4em var(--accent); animation:lf-glint 3.4s ease-in-out infinite;
+}
+.lf-adventure .lf-lineup button:nth-child(even)::after { animation-delay:-1.6s;left:8%;right:auto;top:24% }
+.lf-adventure .lf-lineup span { border-color:#fff8d8; box-shadow:var(--lf-edge); text-shadow:0 1px #fff8 }
+.lf-title-overlay .lf-topbtn,.lf-actions button,[data-testid="game-container"] [data-testid="hud-bar"],
+.lf-adventure [data-testid="button-math-practice"] {
+  color:#fff7d9!important; background:var(--lf-glass)!important; border:1px solid #fff4bd75!important;
+  border-radius:16px!important; box-shadow:var(--lf-edge)!important;
+  font-variant-numeric:tabular-nums; font-weight:800;
+}
+.lf-actions button { transition:transform .15s,filter .15s }
+.lf-actions [data-testid="button-pause"],.lf-dialog .lf-primary {
+  background:var(--lf-gold)!important; color:var(--lf-ink)!important;
+  border:1px solid #fff4b9!important; border-radius:15px!important; box-shadow:var(--lf-edge)!important;
+  font-family:inherit!important; font-weight:850; transition:transform .16s ease;
+}
+[data-testid="hud-bar"] { align-items:center }
+[data-testid="hud-bar"] > span { display:inline-flex;align-items:center;gap:.24em }
+[data-testid="text-score"] svg { color:#ffca30 }
+[data-testid="text-time"] svg { color:#84efea }
+.lf-actions button:active,.lf-dialog .lf-primary:active { transform:translateY(2px) scale(.96) }
+.lf-title-overlay .lf-level-card {
+  background:var(--lf-glass)!important; border:1px solid #ffdf8399!important; box-shadow:var(--lf-edge)!important;
+  backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+}
+.lf-title-overlay .lf-level-card[aria-disabled=true] { border-color:#b1d3df50!important;color:#c3d6e5!important }
+.lf-level-card .lf-card-preview { position:relative; border:1px solid #fef1b766 }
+.lf-level-card .lf-card-preview span { background:#10233cd9; padding:.38em; line-height:1; border-radius:50%; font-size:14px; color:#fff6ce }
+.lf-level-card:not([aria-disabled=true]) .lf-card-preview::after {
+  content:"";position:absolute;inset:0;transform:translateX(-110%);
+  background:linear-gradient(110deg,transparent 30%,#fffad36e,transparent 70%);transition:transform .54s;
+}
+.lf-level-card:is(:hover,:focus-visible) .lf-card-preview::after { transform:translateX(110%) }
+.lf-dialog { background:radial-gradient(ellipse,#09182b55,#040f24c9)!important }
+.lf-dialog > div {
+  background:radial-gradient(ellipse at top,#234e66,#112743 60%,#0b1930)!important;
+  border:2px solid #ffdf98!important;border-radius:24px!important;
+  box-shadow:inset 0 0 0 4px #ffffff12,0 14px 40px #030e2599;
+  animation:lf-open .22s ease-out;
+}
+.lf-dialog h2 { color:#ffe486!important; text-shadow:0 2px #68391e }
+@keyframes lf-open { from {opacity:0;transform:translateY(8px) scale(.97)} }
+@keyframes lf-glint { 0%,100% {opacity:.3;transform:scale(.6)} 50% {opacity:1;transform:scale(1.05) rotate(25deg)} }
+@media(prefers-reduced-motion:reduce) {
+  .lf-dialog>div,.lf-adventure .lf-lineup button::after,.lf-adventure .lf-portrait { animation:none!important }
+  .lf-level-card .lf-card-preview::after {display:none}
+}
+.lf-jungle-pad .lf-icon { pointer-events:none; stroke-width:3; width:45%;height:45% }
+.lf-jungle-pad [data-testid="button-touch-jump"] .lf-icon { color:#42240e }

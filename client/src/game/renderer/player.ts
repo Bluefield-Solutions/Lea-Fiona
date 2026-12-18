@@ -104,19 +104,6 @@ function drawPlayer(
 ) {
   const ctx = this.ctx;
 
-  // Soft ground shadow — drawn FIRST in world coords so it is unaffected
-  // by sprite mirroring and never flickers along with invincibility
-  // alpha. Skipped while dead so the death tumble doesn't drag a shadow
-  // around the screen.
-  if (!isDead) {
-    // Grafik-Feinschliff: Spieler-Schatten in der Weltfarbe tönen (wie die
-    // Gegner-Schatten) statt neutral-schwarz — erdet die Figur in der Szene.
-    const accShadow = this.getThemeAccent().shadow;
-    const mm = accShadow.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-    const shadowRGB = mm ? `${mm[1]},${mm[2]},${mm[3]}` : '0,0,0';
-    drawGroundShadow(ctx, x + width / 2, y + height, width, isJumping, velY, shadowRGB);
-  }
-
   // Star aura — drawn UNDER the sprite so it reads as a halo.
   // Last STAR_FADE_FRAMES (90) it flickers fast to telegraph wear-off.
   if (starTimer > 0 && !isDead) {
@@ -338,34 +325,6 @@ function drawPMeterShimmer(ctx: CanvasRenderingContext2D, cx: number, footY: num
   grad.addColorStop(0, `rgba(255, 220, 70, ${a})`);
   grad.addColorStop(0.6, `rgba(255, 200, 40, ${(parseFloat(a) * 0.4).toFixed(3)})`);
   grad.addColorStop(1, 'rgba(255, 200, 40, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawGroundShadow(ctx: CanvasRenderingContext2D, cx: number, footY: number, w: number, isJumping: boolean, velY: number, rgb = '0,0,0') {
-  // Airborne → smaller and fainter; grounded → full size for solid anchor.
-  let scale = 1;
-  let alpha = 0.32;
-  if (isJumping) {
-    const air = Math.min(1, Math.abs(velY) * 0.05);
-    scale = 1 - air * 0.45;
-    alpha = 0.32 - air * 0.20;
-  }
-  if (alpha <= 0.02) return;
-
-  const rx = (w / 2) * 0.9 * scale;
-  const ry = Math.max(2, rx * 0.30);
-
-  ctx.save();
-  ctx.translate(cx, footY - 1);
-  ctx.scale(1, ry / rx);
-  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-  grad.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
-  grad.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.45).toFixed(3)})`);
-  grad.addColorStop(1, `rgba(${rgb}, 0)`);
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(0, 0, rx, 0, Math.PI * 2);

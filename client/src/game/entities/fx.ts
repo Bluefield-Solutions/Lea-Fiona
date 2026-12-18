@@ -180,6 +180,7 @@ export class Particle extends Entity {
     this.lifetime = lifetime;
     this.maxLifetime = lifetime;
     this.alive = true;
+    this.capturePosition();
     this.frame = 0;
   }
 }
@@ -222,6 +223,7 @@ export class FloatingText extends Entity {
     this.lifetime = 40;
     this.maxLifetime = 40;
     this.alive = true;
+    this.capturePosition();
     this.frame = 0;
   }
 }

@@ -1,3 +1,4 @@
+import { glint } from './scenery';
 import { cabinPreview } from './cockpit';
 import scene0 from '@assets/world-scene0.webp';
 import scene1 from '@assets/world-scene1.webp';
@@ -187,19 +188,22 @@ export function worldEnemy(r:Renderer,x:number,y:number,w:number,h:number,dir:nu
   const img=atlas(creatures[Math.floor(id/9)]);
   if(!img)return false;
   const [u,v,a,b]=bounds[id], scale=img.width/1254;
-  const step=Math.sin(t*.26), lift=id===2||id===8||id===9;
+  const step=Math.sin(t*(.21+(id%5)*.021)), lift=id===2||id===8||id===9;
   const height=h*(dead ? .32:1.04+Math.abs(step)*(id===13 ? .17:.055));
   const width=Math.min(w*1.34,Math.max(w*.96,h*a/b));
   const c=r.ctx;
   c.save();
   c.imageSmoothingEnabled=true;
   c.imageSmoothingQuality='high';
-  if(!dead){
+  if(!dead && r.quality==='high'){
     c.shadowColor=r.currentTheme==='dragon'?'#ffcf6d99':'#200d28a0';
     c.shadowBlur=3;c.shadowOffsetY=1;
   }
   c.translate(x+w/2,y+h-height/2+(dead?0:lift?step*2:-Math.abs(step)*h*.07));
-  if(!dead&&!lift&&!spin)c.translate(step*1.2,0);
+  if(!dead&&!lift&&!spin){
+    c.translate(step*1.2,0);
+    if (!r.stillScenery) c.scale(1-Math.abs(step)*.048,1);
+  }
   c.rotate(spin+(dead?0:step*.07));
   if(dir>0)c.scale(-1,1);
   c.drawImage(img,u*scale,v*scale,a*scale,b*scale,-width/2,-height/2,width,height);
@@ -262,7 +266,7 @@ export function worldCoin(r:Renderer,x:number,y:number,size:number,t:number) {
   c.imageSmoothingEnabled=true;
   c.drawImage(medal(id),-w/2,-size*.55,w,size*1.1);
   c.globalAlpha*=Math.max(0,Math.cos(phase*2))**8;
-  c.fillStyle='#fffde4';c.fillRect(w*.18,-size*.51,1.3,6);c.fillRect(w*.18-2,-size*.41,6,1.3);
+  glint(c,w*.22,-size*.36,size*.37,'#ffffe6');
   c.restore();
   return true;
 }
@@ -274,6 +278,8 @@ export function ledge(c:CanvasRenderingContext2D,theme:string,x:number,y:number,
   c.save();
   c.imageSmoothingEnabled=true;
   const trim=Math.min(5,h*.25);
+  c.fillStyle='#130d2c49';
+  c.beginPath();c.roundRect(x+1.5,y+3,w,h,trim);c.fill();
   c.beginPath();c.roundRect(x,y,w,h,trim);c.clip();
   const sw=Math.min(img.width,w*2.6);
   c.drawImage(img,(seed*91)%Math.max(1,img.width-sw),row*(id%6)+6,sw,Math.min(row-12,h*3),x,y,w,h);
@@ -281,6 +287,8 @@ export function ledge(c:CanvasRenderingContext2D,theme:string,x:number,y:number,
   g.addColorStop(0,'#fffbd9b0'); g.addColorStop(.22,'#fffacc00');g.addColorStop(.76,'#10092128');g.addColorStop(1,'#110721cd');
   c.fillStyle=g;c.fillRect(x,y,w,h);
   c.lineWidth=2;c.strokeStyle='#26162a80';c.stroke();
+  c.fillStyle='#fff9d68c';c.fillRect(x+trim,y+1,w-trim*2,1.2);
+  c.fillStyle='#100c244f';c.fillRect(x+trim,y+h-3,w-trim*2,1.75);
   if (breakable) {
     c.translate(x+w/2,y+h/2);
     c.fillStyle='#261631ad';c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.fill();

@@ -91,6 +91,12 @@ export class GameEngine {
   time = LEVEL_TIME;
   lastTimestamp = 0;
   accumulator = 0;
+  // Fraction of the last physics step still pending on screen (0 = current).
+  renderLag = 0;
+  private previousCamera: Camera | null = null;
+  private previousX = 0;
+  private previousY = 0;
+  previousStride = 0;
   /** AP 1.9: zuletzt gesetzte Musik-Intensität (-1 = noch nie). */
   private lastMusicIntensity = -1;
   private lastCricketLevel = -1;
@@ -274,7 +280,6 @@ export class GameEngine {
   // particle helpers can early-return on heavy bursts.
   private fpsAccum = 0;
   private longestFrame = 0;
-  private touchDisplay = false;
   private fpsSamples = 0;
   lowFx = false;
   // Live-Telemetrie fürs Debug-Overlay (AP 0.3). Werden im selben ~60-Frame-
@@ -735,6 +740,7 @@ export class GameEngine {
     // parallel rAF loop (→ doubled simulation speed). Guard against it.
     if (this.running) return;
     this.running = true;
+    this.previousCamera = null;
     this.lastTimestamp = performance.now();
     this.gameLoop(this.lastTimestamp);
   }
@@ -794,6 +800,7 @@ export class GameEngine {
     if (this.uiPaused || (typeof document !== 'undefined' && document.hidden)) {
       this.lastTimestamp = timestamp;
       this.accumulator = 0;
+      this.previousCamera = null;
       this.rafId = requestAnimationFrame(this.gameLoop);
       return;
     }
@@ -811,7 +818,7 @@ export class GameEngine {
       speed *= this.slowMoStrength + (1 - this.slowMoStrength) * (1 - t);
       this.slowMoFrames--;
     }
-    this.accumulator += Math.min(delta, 100) * speed;
+    this.accumulator += Math.max(0, Math.min(delta, 100)) * speed;
 
     // Adaptive quality: average frame delta over ~60 frames; if it
     // exceeds 20 ms (~50 FPS) we mark the engine as lowFx so heavy
@@ -842,20 +849,35 @@ export class GameEngine {
       // frame visibly freezes on impact. Input is also frozen for these
       // 2–4 frames (imperceptible; buffered presses still register after).
       if (this.hitStopFrames > 0) {
+        this.previousCamera = null;
         this.hitStopFrames--;
         this.accumulator -= this.fixedDt;
         continue;
       }
+      this.previousCamera = null;
+      if (this.state === GameState.PLAYING) {
+        this.previousCamera = this.camera;
+        this.previousX = this.camera.x;
+        this.previousY = this.camera.y;
+        this.previousStride = this.player.groundDistance;
+        this.player.capturePosition();
+        for (const actor of this.entities) actor.capturePosition();
+        for (const particle of this.particles) particle.capturePosition();
+      }
       this.input.update();
       this.update();
+      this.camera.tickShake();
       this.accumulator -= this.fixedDt;
       // P0: Substep-Cap gegen die „Todesspirale" — bei einem langen Frame nie
       // mehr als 3 Sim-Ticks nachholen (sonst macht die Sim UNTER Last mehr
       // Arbeit statt zu entlasten). Rest verwerfen (winziger Zeit-Slip, unsichtbar).
-      if (++steps >= 3) { this.accumulator = 0; break; }
+      if (++steps >= 3) { this.accumulator %= this.fixedDt; break; }
     }
 
-    this.render();
+    const continuous = this.state === GameState.PLAYING && this.camera === this.previousCamera
+      && Math.abs(this.camera.x - this.previousX) < TILE_SIZE
+      && Math.abs(this.camera.y - this.previousY) < TILE_SIZE;
+    this.render(continuous ? 1 - this.accumulator / this.fixedDt : 0);
     this.rafId = requestAnimationFrame(this.gameLoop);
   };
 
@@ -2349,13 +2371,27 @@ export class GameEngine {
 
   isStompHit(entity: Entity): boolean { return collideIsStompHit(this, entity); }
 
-  private render() {
-    beginGlowFrame(18); // W2.1-Perf: max. 18 Glow-Stempel pro Bild
-    runRender(this);
-    // Globaler weicher Bildabschluss: eine dezente Vignette rahmt die Ränder
-    // sanft und gibt dem ganzen Spiel einen weicheren, cinematischen Look.
-    // Nicht im Titelbild (dort hat runRender bereits früh zurückgegeben).
-    if (this.state !== GameState.TITLE) {
+  private render(lag = 0) {
+    beginGlowFrame(18);
+    // Share one camera phase across parallax, terrain and actors. Always restore
+    // the exact simulation coordinates, including when a drawing call fails.
+    const cam = this.camera, x = cam.x, y = cam.y;
+    this.renderLag = lag;
+    cam.x += (this.previousX - x) * lag;
+    cam.y += (this.previousY - y) * lag;
+    try {
+      runRender(this);
+    } finally {
+      cam.x = x;
+      cam.y = y;
+      this.renderLag = 0;
+    }
+    // On the two lower tiers, one cached layer replaces the full-screen
+    // multiply, overlay, lighting, vignette and film-grain passes.
+    if (this.state !== GameState.TITLE && this.effectiveQuality !== 'high') {
+      this.renderer.ctx.setTransform(this.renderScaleX, 0, 0, this.renderScaleY, 0, 0);
+      this.renderer.drawSceneGrade(this.level.theme, this.renderer.viewportW, this.renderer.viewportH);
+    } else if (this.state !== GameState.TITLE) {
       const ctx = this.renderer.ctx;
       const W = this.renderer.viewportW, H = this.renderer.viewportH;
       ctx.setTransform(this.renderScaleX, 0, 0, this.renderScaleY, 0, 0);
@@ -2395,26 +2431,24 @@ export class GameEngine {
         }
         ctx.restore();
       }
-      // W1.5 · Grain/Dither: dezentes Filmkorn gegen Banding (nicht auf 'low').
-      if (this.effectiveQuality !== 'low' && (!this.touchDisplay || this.effectiveQuality === 'high')) {
-        const pat = getNoisePattern(ctx);
-        if (pat) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'overlay';
-          ctx.globalAlpha = 0.035;
-          ctx.fillStyle = pat;
-          // Grafik-Feinschliff: das Korn pro Frame um einen zufälligen Betrag
-          // (< Kachelgröße 128) verschieben. Statisches Korn dithert Banding in
-          // Bewegung NICHT (Muster bewegt sich nicht relativ zum Verlauf) und
-          // wirkt wie Schmutz auf der Scheibe; bewegtes Korn ist echtes Filmkorn
-          // und unterdrückt Himmel-/Vignetten-Banding sichtbar. Overfill per
-          // Versatz, damit keine Kante frei bleibt.
-          const jx = Math.floor(Math.random() * 128);
-          const jy = Math.floor(Math.random() * 128);
-          ctx.translate(-jx, -jy);
-          ctx.fillRect(jx, jy, W, H);
-          ctx.restore();
-        }
+      // Film grain is reserved for high quality.
+      const pat = getNoisePattern(ctx);
+      if (pat) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.globalAlpha = 0.035;
+        ctx.fillStyle = pat;
+        // Grafik-Feinschliff: das Korn pro Frame um einen zufälligen Betrag
+        // (< Kachelgröße 128) verschieben. Statisches Korn dithert Banding in
+        // Bewegung NICHT (Muster bewegt sich nicht relativ zum Verlauf) und
+        // wirkt wie Schmutz auf der Scheibe; bewegtes Korn ist echtes Filmkorn
+        // und unterdrückt Himmel-/Vignetten-Banding sichtbar. Overfill per
+        // Versatz, damit keine Kante frei bleibt.
+        const jx = Math.floor(Math.random() * 128);
+        const jy = Math.floor(Math.random() * 128);
+        ctx.translate(-jx, -jy);
+        ctx.fillRect(jx, jy, W, H);
+        ctx.restore();
       }
     }
     // Spike / Gate G2: optionaler WebGL-Bloom-Post-Pass über das fertige
@@ -2506,7 +2540,6 @@ export class GameEngine {
     // view; desktop keeps a slightly wider overview.
     const isTouch = typeof window !== 'undefined'
       && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-    this.touchDisplay = isTouch;
     const ZOOM = isTouch ? CAMERA_TOUCH_ZOOM : CAMERA_DESKTOP_ZOOM; // >1 = zoom in
     const MAX_W = 1400;           // cap horizontal reveal (raised so the
                                   // view still fills the width even when a

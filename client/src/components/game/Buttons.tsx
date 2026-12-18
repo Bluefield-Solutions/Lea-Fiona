@@ -41,6 +41,7 @@ export function HudButton({
 export function PrimaryButton({ children, onClick, testId }: { children: React.ReactNode; onClick: () => void; testId: string }) {
   return (
     <button
+      className="lf-primary"
       type="button"
       data-testid={testId}
       onClick={onClick}

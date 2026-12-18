@@ -1,3 +1,4 @@
+import { atmosphere, aura, finishBank, foreground, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
 import { drawCreature } from '../renderer/creatures';
 import { cockpit, keyboard, questionKey, saucer, alienPilot } from '../renderer/cockpit';
@@ -22,7 +23,7 @@ import {
 } from '../entities';
 import type { GameEngine } from '../engine';
 import { USE_VACATION_PHOTO } from '../renderer/backgrounds';
-import { isSolidForCollision, groundRowOf } from '../level';
+import { isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
 import { smoothGroundY, isInHill } from '../terrain';
 import { getSettings } from '../storage';
 import { getGlowDisc, stampGlow } from '../gfx/glow';
@@ -74,6 +75,8 @@ export function runRender(engine: GameEngine): void {
   engine.renderer.ctx.setTransform(engine.renderScaleX, 0, 0, engine.renderScaleY, 0, 0);
   engine.renderer.ctx.imageSmoothingEnabled = false;
 
+  engine.renderer.stillScenery = engine.motionReduced() || engine.lowFx;
+  engine.renderer.poseTime = engine.renderer.time - engine.renderLag;
   engine.renderer.clear();
 
   if (engine.state === GameState.TITLE) {
@@ -105,6 +108,7 @@ function renderSurface(engine: GameEngine): void {
     engine.renderer.drawAerialHaze(engine.renderer.viewportW, engine.renderer.viewportH);
   }
 
+  atmosphere(engine.renderer,engine.camera,engine.level.theme);
   const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
   const endCol = Math.min(engine.level.width - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
   const startRow = Math.max(0, Math.floor(engine.camera.y / TILE_SIZE) - 1);
@@ -138,7 +142,7 @@ function renderSurface(engine: GameEngine): void {
     if (!entity.alive) continue;
     if (!(entity instanceof PiranhaPlant)) continue;
     if (!engine.camera.isVisible(entity.x, entity.y, entity.width, entity.height)) continue;
-    const screen = engine.camera.worldToScreenInto(entity.x, entity.y, _s);
+    const screen = engine.camera.projectActor(entity, engine.renderLag, _s);
     const pipeScreen = engine.camera.worldToScreenInto(entity.pipeX, entity.pipeTopY, _s2);
     if(engine.level.theme==='cave'){
       const c=engine.renderer.ctx;
@@ -312,6 +316,9 @@ function renderSurface(engine: GameEngine): void {
   // Perf-Paket 1: aus einem einmalig gerenderten Weltstreifen geblittet.
   if(alien)keyboard(engine,startCol,endCol);
   else drawTerrainBand(engine, startCol, endCol);
+  if (!alien) wind(engine.renderer,engine.camera,engine.level.theme,startCol,endCol,
+    groundBaseRow*TILE_SIZE, col => bankTile(engine.level.tiles[groundBaseRow][col]),
+    x => smoothGroundY(engine.level.terrainHills,x));
   if (jungle) jungleLandmarks(engine.renderer,engine.camera,engine.level.tiles,groundBaseRow,startCol,endCol,engine.player.y);
   if (textured) {
     const tiles=engine.level.tiles, c=engine.renderer.ctx;
@@ -410,8 +417,30 @@ function renderSurface(engine: GameEngine): void {
   if (engine.level.theme === 'city') { drawCityDeco(engine); drawCityGarbageFx(engine); }
 }
 
+// Project the contact shadow onto the first supporting surface, never into a pit.
+function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
+  const {player:p, level:l, renderer:r, camera:cam} = engine;
+  if (p.isDead || p.inPool) return;
+  const cx=x+p.width/2, bottom=y+p.height;
+  if (p.onGround) {
+    r.drawGroundShadow(cx, bottom+1, p.width*1.16, 1.45);
+    return;
+  }
+  const wx=cx+cam.x, col=Math.floor(wx/TILE_SIZE), feet=bottom+cam.y;
+  for(let row=Math.max(0,Math.floor(feet/TILE_SIZE)); row<l.height && row*TILE_SIZE-feet<180;row++){
+    const tile=l.tiles[row]?.[col];
+    if(tile==null || !(isSolidForCollision(tile)||isOneWayPlatform(tile)))continue;
+    const floor=row===ground ? smoothGroundY(l.terrainHills,wx)??row*TILE_SIZE : row*TILE_SIZE;
+    const gap=floor-feet;
+    if(gap>=-3 && gap<155){
+      const f=1-Math.max(0,gap)/155;
+      r.drawGroundShadow(cx,bottom+gap+1,p.width*(.62+.54*f),1.35*f);
+    }
+    return;
+  }
+}
+
 function renderWorldLayer(engine: GameEngine): void {
-  engine.camera.tickShake();
   const alien = engine.level.theme === 'alien';
   const groundBaseRow = groundRowOf(engine.level);
   const room = engine.bonusRoom;
@@ -425,7 +454,7 @@ function renderWorldLayer(engine: GameEngine): void {
     if (entity instanceof PiranhaPlant) continue;
     if (!engine.camera.isVisible(entity.x, entity.y, entity.width, entity.height)) continue;
 
-    const screen = engine.camera.worldToScreenInto(entity.x, entity.y, _s);
+    const screen = engine.camera.projectActor(entity, engine.renderLag, _s);
 
     // Treffer-Aufblitzen: getroffene (aber überlebende) Gegner kurz weiß tinten.
     // W2.1 · Glow um Leuchtelemente: gebackene additive Discs (safari-sicher,
@@ -455,7 +484,7 @@ function renderWorldLayer(engine: GameEngine): void {
       // Keep shared hit flashes and warnings below the draw pass.
     } else if (entity instanceof Coin) {
       engine.renderer.jungleCoinPhase = entity.x * .019 + entity.y * .006;
-      engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.time);
+      engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.poseTime);
     } else if (entity instanceof MovingPlatform) {
       engine.renderer.drawMovingPlatform(screen.x, screen.y, entity.width, entity.height);
       engine.renderer.tintThemeRect(screen.x, screen.y, entity.width, entity.height);
@@ -478,7 +507,7 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawSpecialCoin(screen.x, screen.y, entity.width, entity.height, engine.renderer.time, entity.slotIndex);
     } else if (entity instanceof Goomba) {
       engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawGoomba(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
+      engine.renderer.drawGoomba(screen.x, screen.y, entity.width, entity.height, entity.frame-engine.renderLag, entity.isDead, entity.direction);
     } else if (entity instanceof Boss) {
       engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
       engine.renderer.drawBoss(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame, entity.hp, entity.maxHp, entity.isDead, entity.windupTimer);
@@ -682,13 +711,8 @@ function renderWorldLayer(engine: GameEngine): void {
   }
 
   if (!engine.player.isDead || engine.player.deathTimer < 90) {
-    const playerScreen = engine.camera.worldToScreenInto(engine.player.x, engine.player.y, _s);
-    engine.renderer.drawGroundShadow(
-      playerScreen.x + engine.player.width / 2,
-      playerScreen.y + engine.player.height,
-      engine.player.width,
-      engine.player.onGround ? 1 : 0.5,
-    );
+    const playerScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s);
+    heroShadow(engine,playerScreen.x,playerScreen.y,groundBaseRow);
     // Time-Attack-Geist: interpolierte, durchsichtige Figur der Bestzeit-Spur.
     if (engine.ghostPlay && getSettings().showGhost) {
       const gp = engine.ghostPlay;
@@ -762,7 +786,8 @@ function renderWorldLayer(engine: GameEngine): void {
     // Tarzan-Absprung-„Wusch": goldene Bewegungs-Spur (0..1) + Richtung.
     engine.renderer.playerVineFling = engine.player.vineFlingTimer / 16;
     engine.renderer.playerVineFlingDir = engine.player.vineReleaseDir;
-    engine.renderer.jungleStride = engine.player.groundDistance;
+    const stride = engine.player.groundDistance;
+    engine.renderer.jungleStride = stride + (engine.previousStride - stride) * engine.renderLag;
     engine.renderer.growthRemaining = engine.player.growTimer;
     const hero=engine.player;
     engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
@@ -849,6 +874,8 @@ function renderWorldLayer(engine: GameEngine): void {
       ctx.beginPath(); ctx.ellipse(cx + 2, topY, pw * 0.4, ph * 0.15, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    if (!hero.isDead) aura(engine.renderer,playerScreen.x,playerScreen.y,hero.width,hero.height,
+      hero.starTimer>0,hero.hasFire,hero.isPCharged);
     drawPlayerSprite();
     if(engine.player.shieldCharges>0) {
       const p=engine.player;
@@ -981,7 +1008,7 @@ function renderWorldLayer(engine: GameEngine): void {
 
   for (const p of engine.particles) {
     if (!p.alive) continue;
-    const screen = engine.camera.worldToScreenInto(p.x, p.y, _s);
+    const screen = engine.camera.projectActor(p, engine.renderLag, _s);
 
     if (p instanceof Particle) {
       engine.renderer.drawParticle(screen.x, screen.y, p.size, p.color, p.alpha);
@@ -1138,6 +1165,8 @@ function renderWorldLayer(engine: GameEngine): void {
     engine.renderer.drawFallingLeaves(engine.camera.x,VW,VH);
   }
 
+  foreground(engine.renderer,engine.camera,theme,groundBaseRow*TILE_SIZE);
+
   // Phase 3: dynamisches Licht/Dunkelheit in dunklen Welten (experimentell,
   // abschaltbar, ab 'mid'). Die Spielerin trägt eine wandernde Lichtquelle;
   // die Szene wird ringsum gedämpft abgedunkelt.
@@ -1145,8 +1174,8 @@ function renderWorldLayer(engine: GameEngine): void {
   const darkness = DARK[theme];
   if (darkness !== undefined && engine.renderer.quality !== 'low' && getSettings().dynamicLight) {
     const p = engine.player;
-    const ps = engine.camera.worldToScreenInto(p.x + p.width / 2, p.y + p.height / 2, { x: 0, y: 0 });
-    engine.renderer.drawDynamicLighting([{ x: ps.x, y: ps.y, r: 150 }], darkness);
+    const ps = engine.camera.projectActor(p,engine.renderLag,_s);
+    engine.renderer.drawDynamicLighting([{ x: ps.x+p.width/2, y: ps.y+p.height/2, r: 150 }], darkness);
   }
 
 }
@@ -2550,7 +2579,7 @@ function renderSurfaceEffects(engine: GameEngine): void {
   const VH = engine.renderer.viewportH;
   // Final colour grade (per-world tint + vignette + tilt-shift) so the
   // parallax, tiles and sprites all sit under one cohesive atmosphere.
-  if (theme !== 'jungle') engine.renderer.drawSceneGrade(theme, VW, VH);
+  if (theme !== 'jungle' && engine.renderer.quality === 'high') engine.renderer.drawSceneGrade(theme, VW, VH);
 
   // Welt 19: erst Wasser-Glitzern über die Lagune (unter den Palmen), dann die
   // Vordergrund-Occluder — dunkle Palmwedel in den oberen Ecken (Tropen/Küste),
@@ -2646,7 +2675,7 @@ function renderJungleGrass(
 ): void {
   const ctx = engine.renderer.ctx;
   const t = engine.renderer.time;
-  const pScreen = engine.camera.worldToScreenInto(engine.player.x, engine.player.y, _s2);
+  const pScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s2);
   const pCx = pScreen.x + engine.player.width / 2;
   const pFy = pScreen.y + engine.player.height;
 
@@ -3220,7 +3249,10 @@ function drawTerrainBand(engine: GameEngine, startCol: number, endCol: number): 
   // Zielposition über die echte Kamera bestimmen (inkl. Shake + Rundung), damit
   // das Band exakt wie zuvor sitzt.
   const p = cam.worldToScreenInto(sx, _terrainTopY, _s);
-  engine.renderer.ctx.drawImage(cache, sx, 0, sw, cache.height, p.x, p.y, sw, cache.height);
+  const ctx=engine.renderer.ctx;
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(cache, sx, 0, sw, cache.height, p.x, p.y, sw, cache.height);
+  ctx.imageSmoothingEnabled=false;
 }
 
 function renderTerrainHills(
@@ -3344,10 +3376,15 @@ function renderTerrainHills(
       ctx.closePath();
     };
 
-    if (theme !== 'jungle' && paintBank(ctx, engine.camera,theme,x0,x1,bottomWorldY,
-      wx => surfY(wx)-RENDER_DROP)) continue;
-    if (theme === 'jungle' && paintJungleBank(ctx, engine.camera, x0, x1, bottomWorldY,
-      wx => surfY(wx) - RENDER_DROP)) continue;
+    const surface = (wx:number) => surfY(wx)-RENDER_DROP;
+    const painted = theme === 'jungle'
+      ? paintJungleBank(ctx,engine.camera,x0,x1,bottomWorldY,surface)
+      : paintBank(ctx,engine.camera,theme,x0,x1,bottomWorldY,surface);
+    if (painted) {
+      finishBank(ctx,theme,x0-engine.camera.x,x1-engine.camera.x,
+        x=>surface(x+engine.camera.x)-engine.camera.y);
+      continue;
+    }
 
     // Wolken-Hügel (Sky): weiche weiße Masse mit hellblauen Unterschatten und
     // fluffiger Bogen-Oberkante statt Erde/Gras.

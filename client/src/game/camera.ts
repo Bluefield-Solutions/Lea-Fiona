@@ -1,3 +1,4 @@
+import type { Entity } from './entities/base';
 import { CANVAS_WIDTH, CANVAS_HEIGHT, CAMERA_LOOKAHEAD, CAMERA_LOOK_DIR_SWITCH_FRAMES, CAMERA_LOOKAHEAD_SMOOTH, CAMERA_FOLLOW_SPEED_BOOST, CAMERA_FALL_LOOKAHEAD, CAMERA_FALL_LOOKAHEAD_MAX, CAMERA_RISE_LOOKAHEAD, CAMERA_RISE_LOOKAHEAD_MAX, CAMERA_FALL_LOOK_SMOOTH, CAMERA_FALL_LOOK_SMOOTH_FAST, CAMERA_SMOOTH, CAMERA_VERTICAL_SMOOTH, CAMERA_FALL_FOLLOW_BOOST, CAMERA_VERTICAL_DEADZONE, CAMERA_FALL_DEADZONE, CAMERA_VERTICAL_BIAS, CAMERA_ANCHOR_SNAP, PLAYER_RUN_SPEED, TILE_SIZE } from './constants';
 
 export class Camera {
@@ -136,6 +137,17 @@ export class Camera {
       this.lastShakeY = 0;
       this.shakeIntensity = 0;
     }
+  }
+
+  // Moving sprites retain subpixel precision. Tiles keep their shared pixel grid.
+  projectActor(actor: Entity, lag: number, out: { x: number; y: number }) {
+    const dx = actor.renderFromCenter - (actor.x + actor.width / 2);
+    const dy = actor.renderFromFeet - (actor.y + actor.height);
+    // New spawns (NaN) and teleports must appear at the destination immediately.
+    const blend = Math.abs(dx) < TILE_SIZE && Math.abs(dy) < TILE_SIZE;
+    out.x = actor.x - this.x + this.lastShakeX + (blend ? dx * lag : 0);
+    out.y = actor.y - this.y + this.lastShakeY + (blend ? dy * lag : 0);
+    return out;
   }
 
   worldToScreen(wx: number, wy: number): { x: number; y: number } {

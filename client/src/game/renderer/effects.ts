@@ -1,4 +1,6 @@
+import { glint } from './scenery';
 import type { Renderer } from '../renderer.ts';
+import { WORLD_GRADE } from '../gfx/grade';
 import { pseudoRandom } from '../util/random';
 import { TILE_SIZE, TileType } from '../constants';
 import { getGlowDisc } from '../gfx/glow.ts';
@@ -1032,6 +1034,12 @@ function drawCoinPop(this: Renderer, x: number, y: number, age: number, maxAge: 
   ctx.strokeStyle = `rgb(255,${g},${bl})`;
   ctx.lineWidth = (2.2 + cf * 1.4) * (1 - t) + 0.6;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  if (!this.stillScenery && this.quality!=='low') {
+    for(let i=0;i<5;i++){
+      const angle=i*2.513+t*.6, distance=r*(1.15+.12*i);
+      glint(ctx,x+Math.cos(angle)*distance,y+Math.sin(angle)*distance+8*t*t,4*(1-t),'#fff7c2');
+    }
+  }
   ctx.globalAlpha = alpha * 0.6;
   ctx.strokeStyle = '#fffbe0';
   ctx.lineWidth = 1;
@@ -1410,7 +1418,8 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
   const ctx = this.ctx;
   // Live per-world tint (overlay blend depends on the scene → not cacheable).
   const tint = SCENE_TINTS[theme];
-  if (tint) {
+  const fast = this.quality !== 'high';
+  if (!fast && tint) {
     ctx.save();
     ctx.globalCompositeOperation = 'overlay';
     ctx.globalAlpha = tint.a;
@@ -1418,18 +1427,11 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
-  // Punkt 2: dezenter Highlight-Lift („Bloom-Fake") — hebt die oberen Bild-
-  // highlights minimal an (screen-Blend), nur auf höchster Stufe. Echtes
-  // selektives Vollbild-Bloom ist bewusst dem WebGL-Post-Pass (Gate G2)
-  // vorbehalten — in reinem Canvas-2D wäre es zu teuer.
-  // Grafik-Feinschliff (#10): der Highlight-Lift lief nur auf 'high' — dadurch
-  // wirkten iPad/Handys auf 'mid' flacher. Jetzt auch auf 'mid' (schwächer),
-  // damit der „belichtete", cinematische Eindruck auf der Mehrheit der Geräte da
-  // ist. Ein 'screen'-Gradient + fillRect (wie bisher) → vernachlässigbar.
-  if (this.quality !== 'low') {
+  // The live highlight blend is reserved for high quality.
+  if (!fast) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = this.quality === 'high' ? 0.06 : 0.038;
+    ctx.globalAlpha = 0.06;
     const hg = ctx.createLinearGradient(0, 0, 0, H * 0.5);
     hg.addColorStop(0, 'rgba(255,250,230,1)');
     hg.addColorStop(1, 'rgba(255,250,230,0)');
@@ -1457,7 +1459,30 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
     vacation: '60,44,14', alien:'5,12,44',
   };
   const vigC = VIG[theme] || '0,0,0';
-  const overlay = this.getBgGradCache(`grade-${theme}-${W}x${H}`, (c, w, h) => {
+  // Zoom changes the logical viewport almost every tick. Keep one texture
+  // per mode and scale it to the viewport, instead of caching every size.
+  const overlay = this.getBgGradCache(`grade-${theme}-${fast}`, (c, w, h) => {
+    if (fast) {
+      // Approximate the live blends with translucent tints on a clear layer.
+      const grade = WORLD_GRADE[theme as keyof typeof WORLD_GRADE]?.ov;
+      if (grade) {
+        c.fillStyle = `rgba(${grade.r},${grade.g},${grade.b},${grade.a * .32})`;
+        c.fillRect(0, 0, w, h);
+      }
+      if (tint && theme !== 'jungle') {
+        c.globalAlpha = tint.a * .32;
+        c.fillStyle = tint.c;
+        c.fillRect(0, 0, w, h);
+        c.globalAlpha = 1;
+      }
+      const light = c.createLinearGradient(0, 0, 0, h);
+      light.addColorStop(0, 'rgba(255,250,235,.09)');
+      light.addColorStop(.5, 'rgba(255,250,235,0)');
+      light.addColorStop(1, 'rgba(10,14,30,.09)');
+      c.fillStyle = light;
+      c.fillRect(0, 0, w, h);
+      if (theme === 'jungle') return;
+    }
     const vg = c.createRadialGradient(w / 2, h * 0.48, h * 0.34, w / 2, h * 0.5, w * 0.62);
     vg.addColorStop(0, `rgba(${vigC},0)`);
     vg.addColorStop(0.72, `rgba(${vigC},0)`);
@@ -1470,7 +1495,7 @@ function drawSceneGrade(this: Renderer, theme: string, W: number, H: number) {
     bb.addColorStop(0, 'rgba(0,0,0,0)'); bb.addColorStop(1, 'rgba(0,0,0,0.20)');
     c.fillStyle = bb; c.fillRect(0, h * 0.84, w, h * 0.16);
   });
-  ctx.drawImage(overlay, 0, 0);
+  ctx.drawImage(overlay, 0, 0, W, H);
 }
 
 // Jungle depth extras: a distance-haze band behind the canopy (atmospheric

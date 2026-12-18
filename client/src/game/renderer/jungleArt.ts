@@ -52,6 +52,26 @@ function stamp(c: Ctx, img: HTMLImageElement, rect: Rect, x: number, y: number, 
   c.drawImage(img, u*scale, v*scale, a*scale, b*scale, x,y,w,h);
 }
 
+// Paint the mist into the panorama once. The cache uses a fixed resolution
+// independent of zoom, so camera motion only samples the visible rectangle.
+let mistyValley: HTMLCanvasElement | undefined;
+function prepareValley(img: HTMLImageElement) {
+  const cv=document.createElement('canvas');
+  cv.width=img.naturalWidth;
+  cv.height=img.naturalHeight;
+  const c=cv.getContext('2d',{alpha:false});
+  if (!c) return img;
+  c.drawImage(img,0,0);
+  const mist=c.createLinearGradient(0,cv.height*.22,0,cv.height);
+  mist.addColorStop(0,'rgba(7,74,85,.055)');
+  mist.addColorStop(.64,'rgba(63,154,139,.23)');
+  mist.addColorStop(1,'rgba(12,97,96,.37)');
+  c.fillStyle=mist;
+  c.fillRect(0,0,cv.width,cv.height);
+  mistyValley=cv;
+  return cv;
+}
+
 export function jungleBackdrop(r: Renderer, camera: Camera) {
   if (!valley?.naturalWidth) return false;
   const { ctx:c, viewportW:w, viewportH:h, time:t } = r;
@@ -61,13 +81,9 @@ export function jungleBackdrop(r: Renderer, camera: Camera) {
   const offset = Math.min(bh-h, Math.max(0, camera.y * .105));
   c.save();
   c.imageSmoothingEnabled = true;
-  c.drawImage(valley, -(bw-w)*progress, -offset, bw,bh);
-  const mist = c.createLinearGradient(0,h*.22,0,h);
-  mist.addColorStop(0,'rgba(7,74,85,.055)');
-  mist.addColorStop(.64,'rgba(63,154,139,.23)');
-  mist.addColorStop(1,'rgba(12,97,96,.37)');
-  c.fillStyle = mist;
-  c.fillRect(0,0,w,h);
+  const panorama = mistyValley ?? prepareValley(valley);
+  const scale=panorama.height/bh;
+  c.drawImage(panorama,(bw-w)*progress*scale,offset*scale,w*scale,h*scale,0,0,w,h);
   if (plants?.naturalWidth) {
     // Separate depth planes. The occasional guardian is always behind the path.
     const bottom = r.currentGroundRow*TILE_SIZE - camera.y;
@@ -203,6 +219,31 @@ const panda = { img: load(pandaUrl), poses: [
   [65,840,328,398],[471,897,306,308],[865,837,354,388],
 ] as Rect[] };
 const gait = [1,2,3,4];
+
+// Blend only around foot changes. Summing premultiplied colours on an
+// isolated layer keeps overlapping parts (face, torso) fully opaque.
+let strideLayer: Ctx | undefined;
+function blendStride(c: Ctx, img: HTMLImageElement, from: Rect, to: Rect,
+    center: number, dw: number, dh: number, mix: number) {
+  if (!strideLayer) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 288;
+    canvas.height = 208;
+    strideLayer = canvas.getContext('2d')!;
+    strideLayer.scale(2, 2);
+    strideLayer.translate(72, 102);
+    strideLayer.globalCompositeOperation = 'lighter';
+  }
+  const layer = strideLayer;
+  layer.clearRect(-72, -102, 144, 104);
+  layer.globalAlpha = 1 - mix;
+  stamp(layer, img, from, -dw * center, -dh, dw, dh);
+  const nextW = dw * (from[3] / from[2]) * (to[2] / to[3]);
+  layer.globalAlpha = mix;
+  stamp(layer, img, to, -nextW * center, -dh, nextW, dh);
+  c.drawImage(layer.canvas, -72, -102, 144, 104);
+}
+
 export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:number,
     vx:number, vy:number, airborne:boolean, duck:boolean, skid:boolean, landing:number,
     slam:boolean, wall:boolean, superProgress:number, powered:boolean, dead=false, sliding=false, star=0, fire=false) {
@@ -213,7 +254,7 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
   // One stride follows distance travelled. The gait and torso motion
   // therefore stay in sync during acceleration, braking and changes in slope.
   const swim=dead||duck||slam ? 0 : r.swimDepth;
-  const phase = swim ? r.time/8 : r.jungleStride / (powered ? 24 : 21);
+  const phase = swim ? r.poseTime/8 : r.jungleStride / (powered ? 24 : 21);
   const fraction=phase-Math.floor(phase);
   const moving = !airborne && !duck && !skid && Math.abs(vx)>.45;
   const pose = swim ? gait[Math.floor(phase)%4] : duck ? 7 : dead || skid || slam || wall ? 6 : airborne ? (vy<.8?5:6)
@@ -238,7 +279,7 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
   const stride = pace*Math.sin(phase*Math.PI*.5);
   const lift = pace*(.5+.5*Math.sin(phase*Math.PI));
   const idle = pose===0 && !dead;
-  const breath = idle ? Math.sin(r.time*.045+row*.7) : 0;
+  const breath = idle ? Math.sin(r.poseTime*.045+row*.7) : 0;
   const dh = drawH*(1+breath*.017-.065*impact+.016*lift);
   const dw = drawH*rect[2]/rect[3]*(1+.04*impact-breath*.006);
   c.save();
@@ -271,11 +312,26 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
     c.translate(0,-dh*.13);
     c.scale(.75,.75);
   }
-  if(!suit&&(moving||swim)&&!sit&&!dead&&!slam&&!wall&&(pose===1||pose===3)){
+  const natural = !suit && !toy && !dead && !sit && !duck && !slam && !wall && !swim;
+  if (natural && !r.stillScenery && r.quality!=='low') {
+    c.save();
+    c.scale(dh,dh);
+    secondaryMotion(c,row,r.poseTime,pace,phase,airborne,vy);
+    c.restore();
+  }
+  // Shorten the blend at walking speed so a slow step stays crisp.
+  const blendZone = swim ? .28 : .42 * pace;
+  if ((moving || swim) && !sit && !dead && !slam && !wall && fraction > 1 - blendZone) {
+    const next = gait[(Math.floor(phase) + 1) % 4];
+    const bodyH = poseHeights[row][next];
+    const target: Rect = sheet ? sheet.poses[next] : [next*288,row*320+315-bodyH,288,bodyH];
+    const t = (fraction - 1 + blendZone) / blendZone;
+    blendStride(c, img, rect, target, center, dw, dh, t*t*(3-2*t));
+  } else if(!suit&&(moving||swim)&&!sit&&!dead&&!slam&&!wall&&(pose===1||pose===3)){
     // Only articulate separated feet. In passing poses one shoe crosses
     // the centreline and must be drawn as part of the continuous sprite.
     const hip=.80;
-    const turn=(fraction-.5)*(swim ? .34:.27);
+    const turn = -Math.sin(fraction * Math.PI * 2 / (1 - blendZone)) * (swim ? .13 : .1);
     const [u,v,a,b]=rect;
     const middle=sheet===monkey ? .57:.5;
     const edge=-dw*center;
@@ -294,6 +350,13 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
   }else {
     if((moving||swim)&&(pose===2||pose===4)) c.rotate(Math.sin(fraction*Math.PI*2)*.018);
     stamp(c,img,rect,-dw*center,-dh,dw,dh);
+    if (natural && idle && !r.stillScenery && (row!==2 || dad)) {
+      c.save();
+      c.translate(-dw*center,-dh);
+      c.scale(dw/rect[2],dh/rect[3]);
+      idleFace(c,row,r.poseTime);
+      c.restore();
+    }
   }
   c.restore();
   return true;
@@ -379,4 +442,59 @@ export function jungleBush(c:Ctx) {
   stamp(c,plants,foliage[0],0,9,32,23);
   c.restore();
   return true;
+}
+
+// Eye positions in the unscaled standing artwork, relative to each crop.
+// The two eyes have different widths in the three-quarter portraits.
+const faces = [
+  [186,211,68,10,5,10,'#ffc386'],
+  [179,206,73,10,5,10,'#ffc085'],
+  [70,107,83,8,7,5,'#da9061'],
+  [144,175,63,9,7,6,'#ed9c70'],
+] as const;
+function idleFace(c:Ctx,row:number,t:number) {
+  const phase=(t+row*49)%219;
+  if(phase>8)return;
+  const [a,b,y,rx,rx2,ry,skin]=faces[row];
+  const closed=Math.sin(phase*Math.PI/8);
+  c.save();
+  c.lineCap='round';
+  for(let i=0;i<2;i++){
+    const x=i?b:a, width=i?rx2:rx;
+    c.fillStyle=skin;
+    c.beginPath();c.ellipse(x,y,width*1.1,ry*1.1,0,Math.PI,2*Math.PI);
+    const lid=y-ry+closed*ry*1.4;
+    c.lineTo(x+width,lid);c.quadraticCurveTo(x,lid+closed*ry*.55,x-width,lid);c.fill();
+    c.strokeStyle='#4b231c';c.lineWidth=row===2?2:3;
+    c.beginPath();c.moveTo(x-width,lid);c.quadraticCurveTo(x,lid+closed*ry*.55,x+width,lid);c.stroke();
+  }
+  c.restore();
+}
+
+// Loose locks and trailing fabric pivot behind the shoulder. The wind follows
+// the stride, with a delayed tip so the cloth settles after a landing.
+function secondaryMotion(c:Ctx,row:number,t:number,pace:number,phase:number,air:boolean,vy:number) {
+  const breeze=Math.sin(t*.046+row)*.11;
+  const pull=Math.min(1,pace+(air ? .46 : 0));
+  const tail=Math.sin(phase*Math.PI*.5-.8)*pull*.18+Math.sin(t*.073)*.14;
+  c.save();
+  c.translate(-.09,-(row===2 ? .54 : .64));
+  c.rotate(breeze+pull*.78+Math.max(-.12,Math.min(.22,vy*.025)));
+  if(row!==2){
+    c.fillStyle=['#773112','#803817','','#271719'][row];
+    c.beginPath();c.moveTo(.04,0);
+    c.bezierCurveTo(-.12,-.07,-.19,.06,-.12,.135);
+    c.quadraticCurveTo(-.06,.20,-.16+tail*.06,.235);
+    c.bezierCurveTo(-.01,.22,-.11,.12,.02,.1);c.fill();
+    c.strokeStyle=row===3?'#6a413b':'#db8036';c.lineWidth=.009;
+    c.beginPath();c.moveTo(-.06,.01);c.bezierCurveTo(-.20,.06,-.04,.15,-.12,.205);c.stroke();
+  }
+  c.translate(0,row===2 ? .04 : .15);
+  c.rotate(tail);
+  c.fillStyle=['#e1ba90','#bd285a','#274c72','#bb4331'][row];
+  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-.066,.093,-.126,.165);
+  c.lineTo(-.036,.19);c.lineTo(.055,.014);c.fill();
+  c.strokeStyle=['#fff0c2','#ff7a91','#6e9dbd','#ff8e69'][row];c.lineWidth=.01;
+  c.beginPath();c.moveTo(-.116,.156);c.lineTo(-.044,.176);c.stroke();
+  c.restore();
 }

@@ -1232,7 +1232,7 @@ function drawDragonLairOverlay(this: Renderer, camera: Camera) {
   //    Höhle sich eng und tief anfühlt (stärker als der normale Grade-Vignette).
   ctx.save();
   // Perf-Paket 2: statische Vignette einmal pro Viewport backen, dann nur blitten.
-  const vgCache = this.getBgGradCache(`dragon-vignette-${W}x${H}`, (c, w, h) => {
+  const vgCache = this.getBgGradCache('dragon-vignette', (c, w, h) => {
     const vg = c.createRadialGradient(w * 0.5, h * 0.52, h * 0.30, w * 0.5, h * 0.52, h * 0.85);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
     vg.addColorStop(0.7, 'rgba(3,8,5,0.18)');
@@ -1240,7 +1240,7 @@ function drawDragonLairOverlay(this: Renderer, camera: Camera) {
     c.fillStyle = vg;
     c.fillRect(0, 0, w, h);
   });
-  ctx.drawImage(vgCache, 0, 0);
+  ctx.drawImage(vgCache, 0, 0, W, H);
   ctx.restore();
 }
 

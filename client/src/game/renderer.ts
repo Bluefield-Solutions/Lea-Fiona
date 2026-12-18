@@ -100,6 +100,8 @@ export class Renderer {
   skyCacheW = 0;
   time = 0;
   jungleStride = 0;
+  poseTime = 0;
+  stillScenery = false;
   growthRemaining = 0;
   lowCeiling = false;
   swimDepth = 0;
