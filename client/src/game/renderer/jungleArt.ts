@@ -6,7 +6,6 @@ import queenUrl from '@assets/jungle-queen.webp';
 import bossUrl from '@assets/jungle-boss.webp';
 import papaUrl from '@assets/jungle-papa.webp';
 import chefUrl from '@assets/jungle-chef.webp';
-import slidesUrl from '@assets/jungle-slides.webp';
 import groundUrl from '@assets/jungle-ground.webp';
 import type { Renderer } from '../renderer';
 import type { Camera } from '../camera';
@@ -28,14 +27,6 @@ function load(src: string) {
 export const jungleGround = load(groundUrl);
 const valley = load(valleyUrl), plants = load(plantsUrl);
 const heroes = load(heroesUrl), objects = load(objectsUrl);
-// Eight cells per character, anchored to the soles. Heights in source pixels
-// avoid stretching the low crouch or including pixels from adjacent poses.
-const poseHeights = [
-  [295,286,290,271,280,288,275,211],
-  [290,275,283,264,279,289,267,204],
-  [302,297,290,296,294,290,286,206],
-  [302,292,289,287,294,286,288,207],
-];
 const foliage: Rect[] = [[12,80,610,423],[643,34,589,468],[43,549,485,675],[528,583,716,612]];
 const props: Rect[] = [
   [6,11,305,271],[321,73,303,191],[649,39,267,250],[934,49,319,209],
@@ -178,173 +169,25 @@ export function junglePrize(r: Renderer, art: Art, x: number,y: number,w: number
   return true;
 }
 
-const chef = load(chefUrl), slides = load(slidesUrl);
-const cooking: Rect[] = [
-  [129,3,197,402],[472,8,301,383],[946,6,199,397],
-  [72,428,320,359],[526,420,220,402],[932,417,218,405],
-  [70,836,307,406],[510,883,266,323],[856,862,346,331],
-];
-const seated: Rect[] = [[31,94,556,441],[656,106,533,433],[45,638,557,555],[641,684,563,509]];
-const normalDad = { img: load(papaUrl), poses: [
-  [163,11,143,395],[491,21,268,378],[919,10,204,395],
-  [64,442,306,357],[518,427,195,402],[926,424,217,378],
-  [49,841,338,395],[506,892,262,325],[866,888,334,328],
-] as Rect[] };
-// Row order matches the character sheet. Pose 8 is the downhill slide.
-const starForms: {img: HTMLImageElement | null, poses: Rect[]}[] = [
-  {img:load(gymUrl), poses:[
-    [87,12,212,397],[476,17,318,380],[913,13,232,393],
-    [27,439,373,332],[483,428,248,395],[848,444,395,272],
-    [45,837,316,399],[485,916,262,298],[845,915,381,292],
-  ]},
-  {img:load(queenUrl), poses:[
-    [98,6,219,394],[476,13,274,365],[933,7,241,383],
-    [55,423,314,351],[513,423,237,387],[920,419,235,362],
-    [47,831,289,391],[480,884,274,318],[865,869,341,329],
-  ]},
-  {img:load(bossUrl), poses:[
-    [120,9,184,406],[464,19,300,390],[898,18,248,396],
-    [33,437,374,384],[489,427,265,405],[902,422,273,408],
-    [28,838,354,399],[449,888,335,333],[852,868,373,356],
-  ]},
-  {img:chef, poses:cooking},
-];
-const monkey = { img: load(monkeyUrl), poses: [
-  [76,8,262,398],[433,8,345,379],[873,8,284,392],
-  [42,427,358,375],[465,422,298,408],[877,415,324,395],
-  [39,845,361,396],[430,888,332,332],[855,868,366,359],
-] as Rect[] };
-const panda = { img: load(pandaUrl), poses: [
-  [103,9,238,393],[476,10,307,379],[916,7,249,394],
-  [70,430,313,372],[514,425,248,398],[908,416,300,402],
-  [65,840,328,398],[471,897,306,308],[865,837,354,388],
-] as Rect[] };
-const gait = [1,2,3,4];
+const dad=load(papaUrl);
+const starForms=[load(gymUrl),load(queenUrl),load(bossUrl),load(chefUrl)];
+const monkey=load(monkeyUrl),panda=load(pandaUrl);
 
-// Blend only around foot changes. Summing premultiplied colours on an
-// isolated layer keeps overlapping parts (face, torso) fully opaque.
-let strideLayer: Ctx | undefined;
-function blendStride(c: Ctx, img: HTMLImageElement, from: Rect, to: Rect,
-    center: number, dw: number, dh: number, mix: number) {
-  if (!strideLayer) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 288;
-    canvas.height = 208;
-    strideLayer = canvas.getContext('2d')!;
-    strideLayer.scale(2, 2);
-    strideLayer.translate(72, 102);
-    strideLayer.globalCompositeOperation = 'lighter';
+// A costume only changes the artwork. Never restart the gait or switch
+// to a discrete frame animation on a pickup or during a special move.
+export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boolean,
+    star:number,fire:boolean,progress:number,dead=false) {
+  if(!r.heroPose)return false;
+  const suit=star>0 && starForms[row]?.naturalWidth;
+  const plush=!suit && r.currentTheme==='plush';
+  const id=suit ? row+4 : plush ? (fire?10:powered?9:8) : row;
+  const portrait=suit ? starForms[row] : plush ? (fire?r.elefantFrames[0]:powered?panda:monkey)
+    : row===2 ? dad : heroes;
+  if(!portrait?.naturalWidth)return false;
+  if(dead){
+    r.ctx.translate(w*.5,h);r.ctx.rotate(-.9);r.ctx.translate(-w*.5,-h);
   }
-  const layer = strideLayer;
-  layer.clearRect(-72, -102, 144, 104);
-  layer.globalAlpha = 1 - mix;
-  stamp(layer, img, from, -dw * center, -dh, dw, dh);
-  const nextW = dw * (from[3] / from[2]) * (to[2] / to[3]);
-  layer.globalAlpha = mix;
-  stamp(layer, img, to, -nextW * center, -dh, nextW, dh);
-  c.drawImage(layer.canvas, -72, -102, 144, 104);
-}
-
-export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:number,
-    vx:number, vy:number, airborne:boolean, duck:boolean, skid:boolean, landing:number,
-    slam:boolean, wall:boolean, superProgress:number, powered:boolean, dead=false, sliding=false, star=0, fire=false) {
-  if (!heroes?.naturalWidth) return false;
-  const toy = r.currentTheme==='plush' && !star ? (powered ? panda : monkey) : null;
-  if (toy && (fire || !toy.img?.naturalWidth)) return false;
-  const c = r.ctx;
-  // One stride follows distance travelled. The gait and torso motion
-  // therefore stay in sync during acceleration, braking and changes in slope.
-  const swim=dead||duck||slam ? 0 : r.swimDepth;
-  const phase = swim ? r.poseTime/8 : r.heroPose ? r.heroPose.cycle*4 : r.jungleStride / (powered ? 24 : 21);
-  const fraction=phase-Math.floor(phase);
-  const moving = !airborne && !duck && !skid && Math.abs(vx)>.45;
-  const pose = swim ? gait[Math.floor(phase)%4] : duck ? 7 : dead || skid || slam || wall ? 6 : airborne ? (vy<.8?5:6)
-    : moving ? gait[Math.floor(phase)%4] : 0;
-  const sit = sliding && !airborne && !dead && !!slides?.naturalWidth;
-  const suit = star > 0 && starForms[row].img?.naturalWidth ? starForms[row] : null;
-  // Keep the illustrated costumes and special-move sequences.
-  if (r.heroPose && !dead && !suit && !toy && !superProgress && (row!==2 || normalDad.img?.naturalWidth)) {
-    drawRig(r,row,row===2 ? normalDad.img! : heroes,w,h,idleFace);
-    return true;
-  }
-  const sheet = suit ?? toy ?? (row === 2 && normalDad.img?.naturalWidth ? normalDad : null);
-  const img = sheet?.img ?? (sit ? slides! : heroes);
-  const body = poseHeights[row][pose];
-  const rect: Rect = sheet ? sheet.poses[sit ? 8 : pose] : sit ? seated[row]
-    : [pose*288,row*320+315-body,288,body];
-  // Pose size is independent of the smaller collision box. Use a constant
-  // pixels-per-unit scale for Stephan's head, even during a powered slide.
-  const growth=powered ? 1-(r.growthRemaining/16)**2 : 0;
-  const standing=80+14*growth;
-  const dad = sheet===normalDad || sheet===starForms[2];
-  const poseH = sit ? standing*(dad ? .91 : .84)
-    : duck ? standing*(dad ? .82 : .77) : Math.min(h,standing);
-  const drawH = duck && r.lowCeiling ? Math.min(h,poseH) : poseH;
-  const impact = airborne || sit || duck ? 0 : Math.min(1,landing/9);
-  const pace = moving ? Math.min(1,Math.abs(vx)/5.5) : 0;
-  const stride = pace*Math.sin(phase*Math.PI*.5);
-  const lift = pace*(.5+.5*Math.sin(phase*Math.PI));
-  const idle = pose===0 && !dead;
-  const breath = idle ? Math.sin(r.poseTime*.045+row*.7) : 0;
-  const dh = drawH*(1+breath*.017-.065*impact+.016*lift);
-  const dw = drawH*rect[2]/rect[3]*(1+.04*impact-breath*.006);
-  c.save();
-  c.imageSmoothingEnabled = true;
-  c.imageSmoothingQuality='high';
-  c.translate(w*.5+stride*.7,h-lift*2.35);
-  if(swim){
-    c.translate(0,-h*.46);
-    c.rotate(swim*(.25+Math.min(.62,Math.abs(vx)*.18)+.05*Math.sin(phase*Math.PI)));
-    c.translate(0,h*.46);
-  }
-  if (sit) {
-    c.rotate(Math.atan(r.jungleSlope*Math.sign(vx)));
-    // The heels extend below the hip in the seated pose.
-    if (dad) c.translate(0,drawH*.06);
-  }
-  if (superProgress>0) {
-    if (powered) {
-      c.translate(0,-h/2);
-      c.rotate(Math.PI*4*superProgress**2*(3-2*superProgress));
-      c.translate(0,h/2);
-    } else c.translate(0,-Math.abs(Math.sin(superProgress*Math.PI*3))*h*.23);
-  }
-  c.rotate(dead ? -.9 : skid ? -.14 : wall ? -.11 : airborne ? Math.min(.1,Math.max(-.09,vy*.009)) : stride*.026 + pace*.04 + breath*.009);
-  // Align the torso instead of the bounding box (tail, case and hair).
-  const center = sit ? .46 : sheet===monkey ? .60 : sheet===starForms[2] ? .57
-    : sheet===starForms[0] && pose!==5 ? .58 : sheet ? .5 : pose===0 ? .56 : .5;
-  // Lea's split leap is shorter than a standing pose. Keep her head at the same scale.
-  if (suit && row === 0 && pose === 5) {
-    c.translate(0,-dh*.13);
-    c.scale(.75,.75);
-  }
-  const natural = !suit && !toy && !dead && !sit && !duck && !slam && !wall && !swim;
-  if (natural && !r.stillScenery && r.quality!=='low') {
-    c.save();
-    c.scale(dh,dh);
-    secondaryMotion(c,row,r.poseTime,pace,phase,airborne,vy);
-    c.restore();
-  }
-  // Shorten the blend at walking speed so a slow step stays crisp.
-  const blendZone = swim ? .28 : .42 * pace;
-  if ((moving || swim) && !sit && !dead && !slam && !wall && fraction > 1 - blendZone) {
-    const next = gait[(Math.floor(phase) + 1) % 4];
-    const bodyH = poseHeights[row][next];
-    const target: Rect = sheet ? sheet.poses[next] : [next*288,row*320+315-bodyH,288,bodyH];
-    const t = (fraction - 1 + blendZone) / blendZone;
-    blendStride(c, img, rect, target, center, dw, dh, t*t*(3-2*t));
-  }else {
-    if((moving||swim)&&(pose===2||pose===4)) c.rotate(Math.sin(fraction*Math.PI*2)*.018);
-    stamp(c,img,rect,-dw*center,-dh,dw,dh);
-    if (natural && idle && !r.stillScenery && (row!==2 || dad)) {
-      c.save();
-      c.translate(-dw*center,-dh);
-      c.scale(dw/rect[2],dh/rect[3]);
-      idleFace(c,row,r.poseTime);
-      c.restore();
-    }
-  }
-  c.restore();
+  drawRig(r,row,id,portrait,w,h,progress,powered,idleFace);
   return true;
 }
 
@@ -454,33 +297,5 @@ function idleFace(c:Ctx,row:number,t:number) {
     c.strokeStyle='#4b231c';c.lineWidth=row===2?2:3;
     c.beginPath();c.moveTo(x-width,lid);c.quadraticCurveTo(x,lid+closed*ry*.55,x+width,lid);c.stroke();
   }
-  c.restore();
-}
-
-// Loose locks and trailing fabric pivot behind the shoulder. The wind follows
-// the stride, with a delayed tip so the cloth settles after a landing.
-function secondaryMotion(c:Ctx,row:number,t:number,pace:number,phase:number,air:boolean,vy:number) {
-  const breeze=Math.sin(t*.046+row)*.11;
-  const pull=Math.min(1,pace+(air ? .46 : 0));
-  const tail=Math.sin(phase*Math.PI*.5-.8)*pull*.18+Math.sin(t*.073)*.14;
-  c.save();
-  c.translate(-.09,-(row===2 ? .54 : .64));
-  c.rotate(breeze+pull*.78+Math.max(-.12,Math.min(.22,vy*.025)));
-  if(row!==2){
-    c.fillStyle=['#773112','#803817','','#271719'][row];
-    c.beginPath();c.moveTo(.04,0);
-    c.bezierCurveTo(-.12,-.07,-.19,.06,-.12,.135);
-    c.quadraticCurveTo(-.06,.20,-.16+tail*.06,.235);
-    c.bezierCurveTo(-.01,.22,-.11,.12,.02,.1);c.fill();
-    c.strokeStyle=row===3?'#6a413b':'#db8036';c.lineWidth=.009;
-    c.beginPath();c.moveTo(-.06,.01);c.bezierCurveTo(-.20,.06,-.04,.15,-.12,.205);c.stroke();
-  }
-  c.translate(0,row===2 ? .04 : .15);
-  c.rotate(tail);
-  c.fillStyle=['#e1ba90','#bd285a','#274c72','#bb4331'][row];
-  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-.066,.093,-.126,.165);
-  c.lineTo(-.036,.19);c.lineTo(.055,.014);c.fill();
-  c.strokeStyle=['#fff0c2','#ff7a91','#6e9dbd','#ff8e69'][row];c.lineWidth=.01;
-  c.beginPath();c.moveTo(-.116,.156);c.lineTo(-.044,.176);c.stroke();
   c.restore();
 }

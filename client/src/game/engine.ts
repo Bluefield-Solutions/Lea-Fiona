@@ -98,7 +98,6 @@ export class GameEngine {
   private previousCamera: Camera | null = null;
   private previousX = 0;
   private previousY = 0;
-  previousStride = 0;
   /** AP 1.9: zuletzt gesetzte Musik-Intensität (-1 = noch nie). */
   private lastMusicIntensity = -1;
   private lastCricketLevel = -1;
@@ -862,7 +861,6 @@ export class GameEngine {
         this.previousCamera = this.camera;
         this.previousX = this.camera.x;
         this.previousY = this.camera.y;
-        this.previousStride = this.player.groundDistance;
         this.player.capturePosition();
         for (const actor of this.entities) actor.capturePosition();
         for (const particle of this.particles) particle.capturePosition();
@@ -1152,7 +1150,7 @@ export class GameEngine {
     this.player.character = this.selectedCharacter;
     this.player.jungleControls = true;
     this.player.useJungleSize();
-    this.player.fitsGrowth = (x,y,w,h) => this.physics.canFitAt(x,y,w,h);
+    this.player.fitsGrowth = (x,y,w,h) => this.bodyFits(x,y,w,h);
     if (this.level.theme !== 'jungle') {
       // Old starts use a two-tile offset. Anchor to the same floor on respawn.
       this.level.playerStart.y += 2*TILE_SIZE - this.player.normalHeight;
@@ -1426,9 +1424,78 @@ export class GameEngine {
     }
   }
 
+  private solidActor(e:Entity):e is Door|FireBarrier|Crate {
+    return e.alive && (e instanceof Crate || (e instanceof Door && e.doorSolid) ||
+      (e instanceof FireBarrier && e.solid));
+  }
+
+  private bodyFits(x:number,y:number,w:number,h:number,ignore?:Entity){
+    if(!this.physics.canFitAt(x,y,w,h))return false;
+    for(const e of this.entities){
+      if(e!==ignore && x<e.x+e.width && x+w>e.x && y<e.y+e.height && y+h>e.y && this.solidActor(e))return false;
+    }
+    return true;
+  }
+
+  // Resolve the last face crossed in relative motion. A top landing on a
+  // falling crate stays a landing, even at the last pixel of an edge.
+  private contactActor(e:Crate|Door|FireBarrier,oldCenter:number,oldFeet:number) {
+    const p=this.player, center=p.x+p.width*.5;
+    const half=p.width*.5-p.footInset;
+    const left=e.x-half,right=e.x+e.width+half;
+    const feet=p.y+p.height,bottom=e.y+e.height;
+    if(center<=left || center>=right || feet<e.y || p.y>=bottom)return false;
+    const crate=e instanceof Crate;
+    if(crate && (p.ploughing || p.starTimer>0)){this.destroyCrate(e);return false;}
+    const oldY=crate?e.beforeFall:e.y;
+    const head=oldFeet-p.height;
+    const down=oldFeet<=oldY+.01 && feet-e.y>=oldFeet-oldY;
+    const up=head>=oldY+e.height-.01 && p.y-bottom<=head-oldY-e.height;
+    const dx=center-oldCenter;
+    const tx=oldCenter<=left && dx>0 ? (left-oldCenter)/dx :
+             oldCenter>=right && dx<0 ? (right-oldCenter)/dx : -1;
+    const dy=(feet-e.y)-(oldFeet-oldY);
+    const ty=dy===0 ? 0 : (down?oldY-oldFeet:oldY+e.height-head)/dy;
+    if((down || up) && ty>=tx){
+      const y=down?e.y-p.height:bottom;
+      if(!this.physics.canFitAt(p.x+p.footInset,y,2*half,p.height))return false;
+      if(down && crate && p.isGroundPounding){this.destroyCrate(e);return false;}
+      p.y=y;
+      p.velY=down?0:Math.max(0,p.velY);
+      p.onGround=down;
+      return up;
+    }
+    if(feet<=e.y)return false;
+    const dir=oldCenter<e.x+e.width*.5?1:-1;
+    const correction=(dir>0?left:right)-center;
+    if(crate && dx*dir>0 && Math.abs(correction)<=Math.abs(dx)+.01 &&
+        this.bodyFits(e.x-correction,e.y,e.width,e.height,e)){
+      e.x-=correction;
+      e.velX=0;
+      return false;
+    }
+    if(this.physics.canFitAt(p.x+correction+p.footInset,p.y,half*2,p.height)){
+      p.x+=correction;
+      if(p.velX*dir>0)p.velX=0;
+      p.wallContactDir=dir;
+    }
+    return false;
+  }
+
+  private updateSlope(){
+    const p=this.player, cx=p.x+p.width/2,feet=p.y+p.height;
+    const hills=this.physics.terrainHills;
+    const floor=smoothGroundY(hills,cx);
+    const tile=this.physics.getTile(Math.floor(cx/TILE_SIZE),Math.floor((feet+.01)/TILE_SIZE));
+    p.slope = !p.onGround ? 0 : floor!==null && Math.abs(feet-floor)<1
+      ? ((smoothGroundY(hills,cx+6)??floor)-(smoothGroundY(hills,cx-6)??floor))/12
+      : tile===TileType.SLOPE_RIGHT_45 ? -1 : tile===TileType.SLOPE_LEFT_45 ? 1 : 0;
+  }
+
   private updatePlaying() {
     const oldFeet = this.player.y + this.player.height;
-    let travel=0;
+    let travel=0, headHit=false;
+    const oldCenter=this.player.x+this.player.width/2;
     for (let i=this.launched.length-1;i>=0;i--) {
       if (++this.launched[i].age>31) this.launched.splice(i,1);
     }
@@ -1531,15 +1598,6 @@ export class GameEngine {
       }
     }
 
-    if (this.player.jungleControls) {
-      const p=this.player, cx=p.x+p.width/2;
-      const hills=this.physics.terrainHills;
-      const floor=smoothGroundY(hills,cx);
-      const tile=this.physics.getTile(Math.floor(cx/TILE_SIZE),Math.floor((p.y+p.height+.01)/TILE_SIZE));
-      p.slope = floor!==null && Math.abs(p.y+p.height-floor)<5
-        ? ((smoothGroundY(hills,cx+6)??floor)-(smoothGroundY(hills,cx-6)??floor))/12
-        : tile===TileType.SLOPE_RIGHT_45 ? -1 : tile===TileType.SLOPE_LEFT_45 ? 1 : 0;
-    }
     const body = this.player;
     const carried = this.riding;
     this.riding = null;
@@ -1854,7 +1912,7 @@ export class GameEngine {
         const newH = this.player.isPoweredUp ? this.player.poweredHeight : this.player.normalHeight;
         const newY = this.player.y - (newH - this.player.height);
         const inset=this.player.footInset;
-        if (this.physics.canFitAt(this.player.x+inset, newY, this.player.width-2*inset, newH)) {
+        if (this.bodyFits(this.player.x+inset, newY, this.player.width-2*inset, newH)) {
           this.player.performUnduck();
         }
       }
@@ -1876,29 +1934,8 @@ export class GameEngine {
       this.player.wallContactDir = playerResult.wallDir;
 
       if (playerResult.hitCeiling) {
-        const headRow = Math.floor((this.player.y - 1) / TILE_SIZE);
-        const centerCol = Math.floor((this.player.x + this.player.width / 2) / TILE_SIZE);
-        // Mehr Toleranz beim Block-Anstoß: die Figur muss nicht mehr exakt
-        // mittig unter dem Block stehen. Zuerst die Mittelspalte prüfen (wie
-        // bisher); trifft die keinen anstoßbaren Block, den nächstgelegenen
-        // ?-/Ziegel-Block im vom Kopf überdeckten Bereich anstoßen.
-        const isHittable = (c: number) => {
-          const t = this.physics.getTile(c, headRow);
-          return t === TileType.QUESTION_BLOCK || t === TileType.BRICK;
-        };
-        let hitCol = centerCol;
-        if (!isHittable(centerCol)) {
-          const leftCol = Math.floor((this.player.x + 3) / TILE_SIZE);
-          const rightCol = Math.floor((this.player.x + this.player.width - 3) / TILE_SIZE);
-          let best = -1, bestDist = 99;
-          for (let c = leftCol; c <= rightCol; c++) {
-            if (c === centerCol || !isHittable(c)) continue;
-            const d = Math.abs(c - centerCol);
-            if (d < bestDist) { bestDist = d; best = c; }
-          }
-          if (best >= 0) hitCol = best;
-        }
-        this.hitBlock(hitCol, headRow);
+        headHit=true;
+        this.hitBlock(playerResult.headCol,playerResult.headRow);
       }
 
       if (this.level.theme==='alien') {
@@ -1952,6 +1989,7 @@ export class GameEngine {
 
     stepEntities(this);
 
+    const beforeCarry=body.x;
     // Use the nearby actors already visited for platform contacts as gaze targets.
     let nearest=155, glance=0;
     for (const e of this.entities) {
@@ -1968,6 +2006,7 @@ export class GameEngine {
       }
     }
 
+    const carriedX=body.x-beforeCarry;
     // Sprungfeder: landet die Spielerin von oben auf der Feder (fallend), wird
     // sie hoch katapultiert. Umwelt-Interaktion — erreicht sonst unerreichbare
     // Bereiche. Kurzes noJumpCut-Fenster erhält die volle Höhe auch ohne Halten.
@@ -1975,8 +2014,8 @@ export class GameEngine {
       if (!(e instanceof Spring) || e.cooldown > 0) continue;
       const p = this.player;
       const pFeet = p.y + p.height;
-      const overlapX = p.x + p.width > e.x + 2 && p.x < e.x + e.width - 2;
-      const nearTop = pFeet >= e.y - 4 && pFeet <= e.y + e.height + Math.max(3, p.velY);
+      const overlapX = p.x+p.width-p.footInset>e.x+2 && p.x+p.footInset<e.x+e.width-2;
+      const nearTop = oldFeet<=e.y+3 && pFeet>=e.y-2;
       if (!overlapX || !nearTop || p.velY < -0.5) continue;
       p.y = e.y - p.height;
       p.velY = SPRING_FORCE;
@@ -1990,43 +2029,6 @@ export class GameEngine {
       const pan = Math.max(-1, Math.min(1, (e.x + e.width / 2 - (this.camera.x + CANVAS_WIDTH / 2)) / (CANVAS_WIDTH / 2)));
       audio.playSfx('bounceBoost', pan);
       this.spawnSpringParticles(e);
-    }
-
-    // Kisten: Draufstehen (oben) · Kopfstoß (unten) · Schieben/Blockieren
-    // (seitlich) · Zerstören per Bodenstampfer. Position-basiert und robust.
-    for (const e of this.entities) {
-      if (!(e instanceof Crate) || !e.alive) continue;
-      const p = this.player;
-      if (!p.intersects(e)) continue;
-      if (p.ploughing || (p.jungleControls && p.starTimer>0)) { this.destroyCrate(e); continue; }
-      const overlapX = Math.min(p.x + p.width, e.x + e.width) - Math.max(p.x, e.x);
-      const overlapY = Math.min(p.y + p.height, e.y + e.height) - Math.max(p.y, e.y);
-      const pcy = p.y + p.height / 2, ccy = e.y + e.height / 2;
-      const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
-      if (overlapY <= overlapX) {
-        if (pcy < ccy) {
-          if (p.x+p.width-p.footInset <= e.x || p.x+p.footInset >= e.x+e.width) continue;
-          // Spielerin über der Kiste: Bodenstampfer zerstört, sonst draufstehen.
-          if (p.isGroundPounding) { this.destroyCrate(e); continue; }
-          p.y = e.y - p.height;
-          if (p.velY > 0) p.velY = 0;
-          p.onGround = true;
-        } else {
-          // Kopfstoß von unten.
-          p.y = e.y + e.height;
-          if (p.velY < 0) p.velY = 0;
-        }
-      } else {
-        // Seitlich: Kiste wegschieben, falls Platz; sonst Spielerin blockieren.
-        const pushDir = ccx >= pcx ? 1 : -1;
-        const newX = e.x + pushDir * overlapX;
-        if (this.crateCanOccupy(e, newX, e.y)) {
-          e.x = newX;
-          e.velX = 0;
-        }
-        p.x = pushDir > 0 ? e.x - p.width : e.x + e.width;
-        if ((pushDir > 0 && p.velX > 0) || (pushDir < 0 && p.velX < 0)) p.velX = 0;
-      }
     }
 
     // Schalter → Tür (Welt 13, MatchSuite): betritt die Spielerin den Schalter,
@@ -2053,49 +2055,32 @@ export class GameEngine {
       }
     }
 
-    // Türen: solide Wand, solange geschlossen (Draufstehen/Seiten-Block/Kopfstoß).
-    for (const e of this.entities) {
-      if (!(e instanceof Door) || !e.doorSolid) continue;
-      const p = this.player;
-      if (!p.intersects(e)) continue;
-      const overlapX = Math.min(p.x + p.width, e.x + e.width) - Math.max(p.x, e.x);
-      const overlapY = Math.min(p.y + p.height, e.y + e.height) - Math.max(p.y, e.y);
-      const pcy = p.y + p.height / 2, ccy = e.y + e.height / 2;
-      const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
-      if (overlapY <= overlapX) {
-        if (pcy < ccy) { p.y = e.y - p.height; if (p.velY > 0) p.velY = 0; p.onGround = true; }
-        else { p.y = e.y + e.height; if (p.velY < 0) p.velY = 0; }
-      } else {
-        if (pcx < ccx) { p.x = e.x - p.width; if (p.velX > 0) p.velX = 0; }
-        else { p.x = e.x + e.width; if (p.velX < 0) p.velX = 0; }
+    if(!body.isDead){
+      for(const e of this.entities){
+        if(body.x+body.width<=e.x || body.x>=e.x+e.width || !this.solidActor(e))continue;
+        if(this.contactActor(e,oldCenter,oldFeet))headHit=true;
       }
-    }
-
-    // Vines can be jumped onto or burned with fire.
-    for (const e of this.entities) {
-      if (!(e instanceof FireBarrier) || !e.solid) continue;
-      const p = this.player;
-      if (!p.intersects(e)) continue;
-      const inset=p.footInset;
-      if(p.x+p.width-inset<=e.x || p.x+inset>=e.x+e.width)continue;
-      if(oldFeet<=e.y+1 && p.velY>=0){
-        p.y=e.y-p.height;p.velY=0;p.onGround=true;continue;
-      }
-      const pcx = p.x + p.width / 2, ccx = e.x + e.width / 2;
-      if (pcx < ccx) { p.x = e.x - p.width + inset; if (p.velX > 0) p.velX = 0; }
-      else { p.x = e.x + e.width - inset; if (p.velX < 0) p.velX = 0; }
     }
 
     // Track the resolved position, including decks and crates. Platform
     // carriage never advances a planted foot's walk cycle.
     if (!this.player.isDead && body===this.player) {
       const p=this.player;
+      const cx=p.x+p.width/2,feet=p.y+p.height;
+      if(headHit){
+        // A held jump must not add another upward impulse next frame.
+        p.jumpHeld=p.isJumping=false;
+        p.noJumpCutTimer=0;
+      }
+      if(p.onGround || !p.wallContactDir)p.isWallSliding=false;
+      if(!p.onGround || p.wallContactDir)p.isSliding=false;
+      this.updateSlope();
+      travel=Math.min(travel,Math.abs(cx-oldCenter-carriedX));
       if(p.onGround&&!p.isSliding)p.groundDistance+=travel;
       const look=this.input.down ? 1 : p.isClimbing || p.grappleActive ? -1 : glance;
-      p.motion.advance(p,travel,this.level.theme==='underwater',look);
-      this.updateSpeedZoom();
-      const cx=p.x+p.width/2, feet=p.y+p.height;
       const support=this.landingPreview(cx,feet);
+      p.motion.advance(p,travel,this.level.theme==='underwater',look,support,headHit);
+      this.updateSpeedZoom();
       this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support);
       if (this.bonusRoom) {
         const {left,right,top,bottom}=this.bonusRoom;
@@ -2134,20 +2119,6 @@ export class GameEngine {
     }
     audio.playSfx('blockHit');
     this.emit('hud');
-  }
-
-  /** Prüft, ob die Kiste an (x,y) frei steht (keine soliden Tiles, keine andere Kiste). */
-  private crateCanOccupy(crate: Crate, x: number, y: number): boolean {
-    const c0 = Math.floor(x / TILE_SIZE), c1 = Math.floor((x + crate.width - 1) / TILE_SIZE);
-    const r0 = Math.floor(y / TILE_SIZE), r1 = Math.floor((y + crate.height - 1) / TILE_SIZE);
-    for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
-      if (this.physics.isSolid(c, r)) return false;
-    }
-    for (const o of this.entities) {
-      if (o === crate || !(o instanceof Crate) || !o.alive) continue;
-      if (x < o.x + o.width && x + crate.width > o.x && y < o.y + o.height && y + crate.height > o.y) return false;
-    }
-    return true;
   }
 
   /** Zerstört eine Kiste (Bodenstampfer): Holz-Splitter, Sound, kleiner Rückprall. */

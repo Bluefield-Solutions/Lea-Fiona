@@ -172,13 +172,8 @@ function drawPlayer(
 
   ctx.save();
 
-  // Star-mode strobes the sprite tint per-frame for a fast rainbow flash.
-  if (starTimer > 0 && !isDead) {
-    const hue = (this.time * 24) % 360;
-    ctx.shadowColor = `hsla(${hue}, 100%, 65%, 0.95)`;
-    ctx.shadowBlur = 6;
-  }
-
+  // The aura above already indicates star power. Keep the articulated
+  // silhouette sharp and avoid a separate blur pass per limb on mobile.
   if (invincibleTimer > 0 && Math.floor(this.time / 3) % 2 === 0) {
     ctx.globalAlpha = 0.5;
   }
@@ -188,7 +183,7 @@ function drawPlayer(
     if (this.currentTheme !== 'plush' || !hasFire) {
       ctx.save();
       ctx.translate(x,y);
-      const drawn = jungleHero(this,jungleRow,width,height,frame,0,0,false,false,false,0,false,false,0,isPoweredUp,true);
+      const drawn = jungleHero(this,jungleRow,width,height,isPoweredUp,0,hasFire,0,true);
       ctx.restore();
       if (!drawn) this.drawDeadPlayer(ctx,x,y,width,height,useLeaSprite);
     } else {
@@ -207,9 +202,8 @@ function drawPlayer(
 
   if (cape) drawButterflyMantle(ctx,width,height,this.time,gliding,velX);
   if (hasFire && this.currentTheme!=='plush') drawFireSpark(ctx,width,height,this.time);
-  if (jungleHero(this,jungleRow,width,height,frame,velX,velY,isJumping,isDucking || isSliding,
-    isSkidding,landingFrame,isGroundPounding,isWallSliding,
-    superMoveTimer > 0 ? 1-superMoveTimer/Math.max(1,superMoveTotal) : 0,isPoweredUp,false,isSliding,starTimer,hasFire)) {
+  if (jungleHero(this,jungleRow,width,height,isPoweredUp,starTimer,hasFire,
+    superMoveTimer>0 ? 1-superMoveTimer/Math.max(1,superMoveTotal) : 0)) {
     // Foot-anchored jungle poses already drawn. Keep shared equipment and effects.
   } else if (this.currentTheme === 'plush') {
     // Plüsch-Traumland: Fiona ist ein Kuscheltier und wechselt die Form je nach

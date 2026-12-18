@@ -802,19 +802,13 @@ function renderWorldLayer(engine: GameEngine): void {
     // Tarzan-Absprung-„Wusch": goldene Bewegungs-Spur (0..1) + Richtung.
     engine.renderer.playerVineFling = engine.player.vineFlingTimer / 16;
     engine.renderer.playerVineFlingDir = engine.player.vineReleaseDir;
-    const stride = engine.player.groundDistance;
-    engine.renderer.jungleStride = stride + (engine.previousStride - stride) * engine.renderLag;
-    engine.renderer.growthRemaining = engine.player.growTimer;
     const hero=engine.player;
     engine.renderer.heroPose=hero.motion.sample(engine.renderLag);
     engine.renderer.heroFacing=hero.direction;
     engine.renderer.heroAnchor.active=false;
+    const standing=hero.isPoweredUp?hero.poweredHeight:hero.normalHeight;
     engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
-      hero.x+hero.footInset,hero.y+hero.height-86,hero.width-2*hero.footInset,86);
-    engine.renderer.swimDepth=engine.player.inPool
-      ? Math.min(1,Math.max(0,(engine.player.y+engine.player.height-groundBaseRow*TILE_SIZE)/36))
-      : engine.level.theme==='underwater'&&!engine.player.onGround ? .74 : 0;
-    engine.renderer.jungleSlope = engine.player.slope;
+      hero.x+hero.footInset,hero.y+hero.height-standing,hero.width-2*hero.footInset,standing);
     const drawPlayerSprite = () => engine.renderer.drawPlayer(
       playerScreen.x, playerScreen.y,
       engine.player.width, engine.player.height,
@@ -917,7 +911,9 @@ function renderWorldLayer(engine: GameEngine): void {
 
     // Kuschel-Shop: gekaufter Kosmetik-Hut über dem Kopf (rein visuell).
     const anchor=engine.renderer.heroAnchor;
-    if (engine.player.cosmetic && !engine.player.isDead) {
+    const showWearables=!engine.player.isDead && !engine.renderer.playerFlipAngle &&
+      !(engine.player.isPoweredUp && engine.player.superMoveTimer>0);
+    if (engine.player.cosmetic && showWearables) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Kopf-Oberkante; beim Ducken sitzt der Kopf tiefer.
@@ -930,7 +926,7 @@ function renderWorldLayer(engine: GameEngine): void {
     }
 
     // Boutique (E3): angelegte Brille als Gesichts-Overlay über den Augen.
-    if (engine.player.cosmeticGlasses && !engine.player.isDead) {
+    if (engine.player.cosmeticGlasses && showWearables) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       // Augen-Höhe (beim Ducken sitzt der Kopf tiefer); leichte Idle-Wippe wie beim Hut.
@@ -942,7 +938,7 @@ function renderWorldLayer(engine: GameEngine): void {
     }
 
     // Boutique (E3): angelegtes Hals-Accessoire (Schal/Kette) am Hals.
-    if (engine.player.cosmeticAccessory && !engine.player.isDead) {
+    if (engine.player.cosmeticAccessory && showWearables) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
       const neckY = playerScreen.y + ph * (engine.player.isDucking ? 0.62 : 0.34);

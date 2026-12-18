@@ -99,16 +99,12 @@ export class Renderer {
   skyCacheH = 0;
   skyCacheW = 0;
   time = 0;
-  jungleStride = 0;
   poseTime = 0;
   heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
   heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
   heroFacing=1;
   stillScenery = false;
-  growthRemaining = 0;
   lowCeiling = false;
-  swimDepth = 0;
-  jungleSlope = 0;
   jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur
   playerFlipAngle = 0; // Salto-Drehwinkel beim Trampolin-Absprung (0 = keiner)

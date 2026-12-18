@@ -124,12 +124,15 @@ export class FireBarrier extends Entity {
 // ruht auf dem Boden (Tile-Kollision macht die Engine via physics.moveEntity).
 // Horizontales Schieben + Draufstehen/Blockieren löst die Engine im Player-Pass.
 export class Crate extends Entity {
+  beforeFall:number;
   constructor(x: number, y: number) {
     super(x, y, TILE_SIZE - 2, TILE_SIZE - 2, EntityType.CRATE);
+    this.beforeFall=y;
   }
 
   update(_dt: number) {
     this.frame++;
+    this.beforeFall=this.y;
     // Schwerkraft.
     this.velY = Math.min(MAX_FALL_SPEED, this.velY + GRAVITY_FALLING);
     // Horizontaler Push klingt aus (kein endloses Gleiten).

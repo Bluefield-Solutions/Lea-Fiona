@@ -102,6 +102,7 @@ export class Physics {
   moveEntity(entity: Entity, bounds?: {left: number; right: number} | null, gravityDelta = 0) {
     let hitWall = false, hitCeiling = false, hitFloor = false;
     let wallDir: -1 | 0 | 1 = 0;
+    let headCol=-1,headRow=-1;
     const wasOnGround = entity.onGround;
     const vx = entity.velX, vy = entity.velY;
     const steps = 2 * Math.max(1, Math.ceil(Math.max(Math.abs(vx),Math.abs(vy))/TILE_SIZE));
@@ -112,12 +113,20 @@ export class Physics {
       // the tuned jump envelope. Stop the blocked component on first contact.
       const dy = hitCeiling ? 0 : hitFloor ? .04
         : (vy + gravityDelta * ((i+.5)/steps-.5)) / steps;
-      const r = this.moveStep(entity,hitWall ? 0 : dx,dy,supported);
+      const preFeet=entity.y+entity.height;
+      const deltaX=hitWall ? 0 : dx;
+      const r=this.moveStep(entity,deltaX,dy,supported);
+      if(r.hitCeiling){
+        headCol=r.headCol;
+        headRow=r.headRow;
+      }
       hitWall ||= r.hitWall;
       hitCeiling ||= r.hitCeiling;
       hitFloor ||= r.hitFloor;
       if (r.wallDir !== 0) wallDir = r.wallDir;
-      if (this.resolveSlopeCollision(entity,supported) || this.resolveSmoothHills(entity,supported)) hitFloor=true;
+      if (!hitCeiling && entity.velY>=0 &&
+          (this.resolveSlopeCollision(entity,supported,preFeet,deltaX) ||
+           this.resolveSmoothHills(entity,supported,preFeet,deltaX))) hitFloor=true;
       supported = entity.onGround;
       // Preserve a spring impulse. A second floor probe must not consume it.
       if (hitFloor && entity.velY<0) break;
@@ -188,10 +197,11 @@ export class Physics {
       wallDir = 1;
     }
 
-    return { hitWall, hitCeiling, hitFloor, edgeDetected, onIce, wallDir };
+    return { hitWall, hitCeiling, hitFloor, edgeDetected, onIce, wallDir, headCol, headRow };
   }
 
-  private moveStep(entity: Entity, dx: number, dy: number, wasOnGround = false): { hitWall: boolean; hitCeiling: boolean; hitFloor: boolean; wallDir: -1 | 0 | 1 } {
+  private moveStep(entity: Entity, dx: number, dy: number, wasOnGround = false) {
+    let headCol=-1,headRow=-1;
     let hitWall = false;
     let hitCeiling = false;
     let hitFloor = false;
@@ -211,13 +221,24 @@ export class Physics {
 
     let bodyStopped = false;
     const desiredX = entity.x + dx;
+    // The solid fill at the high end of a ramp can be under one shoe
+    // before the centre passes the seam. It is not a vertical wall.
+    const center=desiredX+entity.width/2;
+    const rampCol=Math.floor(center/TILE_SIZE);
+    const rampRow=Math.floor((startY+entity.height+.01)/TILE_SIZE);
+    const ramp=this.getTile(rampCol,rampRow);
+    const onRamp=isSlopeTile(ramp) && Math.abs(startY+entity.height-
+      slopeSurfaceY(ramp,rampCol,rampRow,center-rampCol*TILE_SIZE))<=Math.abs(dx)+1;
+    const highNeighbor=rampCol+(ramp===TileType.SLOPE_RIGHT_45?1:-1);
     // A solid wall across both shin and torso stops the entire sprite. Only
     // sweep the leading edge, so falling past a ledge never pushes us back
     // onto it. A single block at head height cannot snag the swinging arms.
     if (inset > 0 && dx !== 0) {
       const edge = entity.x + (dx > 0 ? entity.width : 0);
-      const face = (dx > 0 ? Math.ceil(edge / TILE_SIZE) : Math.floor(edge / TILE_SIZE)) * TILE_SIZE;
-      if (Math.abs(face - edge) < Math.abs(dx)) {
+      // Growth can leave a fractional overlap at a wall. Accept the same
+      // half pixel of skin here as in the narrow body collision.
+      const face=(dx>0?Math.ceil((edge-.5)/TILE_SIZE):Math.floor((edge+.5)/TILE_SIZE))*TILE_SIZE;
+      if ((face-edge)*Math.sign(dx)<=Math.abs(dx)) {
         const col = face / TILE_SIZE - (dx < 0 ? 1 : 0);
         const shin = Math.floor((entity.y + entity.height - TILE_SIZE / 2) / TILE_SIZE);
         // While rising past the lip, keep the same clearance as a normal
@@ -251,6 +272,7 @@ export class Physics {
       for (let row = topRow; row <= bottomRow; row++) {
         for (let col = leftCol; col <= rightCol; col++) {
           if (this.isSolid(col, row)) {
+            if(onRamp && col===highNeighbor && row===rampRow)continue;
             if (hillSurfaceY !== null && startY+entity.height<=hillSurfaceY+TILE_SIZE &&
                 row*TILE_SIZE>=hillSurfaceY-.01 && row*TILE_SIZE<hillSurfaceY+5*TILE_SIZE &&
                 [TileType.GROUND,TileType.GROUND_TOP,TileType.ICE_TOP,TileType.ICE,TileType.MOSS_GROUND].includes(this.getTile(col,row))) continue;
@@ -311,71 +333,51 @@ export class Physics {
       this.tryLedgeLandCorrect(entity,preFeetY,inset);
     }
 
-    {
-      // Check the supporting footprint, including one-way platforms below.
-      const leftCol = Math.floor((entity.x + skinWidth) / TILE_SIZE);
-      const rightCol = Math.floor((entity.x + entity.width - skinWidth - 0.01) / TILE_SIZE);
-      const topRow = Math.floor(entity.y / TILE_SIZE);
-      const bottomRow = Math.floor((entity.y + entity.height - 0.01) / TILE_SIZE);
-      for (let row = topRow; row <= bottomRow; row++) {
-        for (let col = leftCol; col <= rightCol; col++) {
-          if (this.isSolid(col, row)) {
-            if (dy > 0) {
-              entity.y = row * TILE_SIZE - entity.height;
-              const landedTile = this.getTile(col, row);
-              if (landedTile === TileType.NOTE_BLOCK && entity.type === EntityType.PLAYER) {
-                // Sprungfeder: katapultiert die Spielerin nach oben, statt sie
-                // landen zu lassen. onGround bleibt false, damit sie sofort
-                // wieder steigt. Das Flag triggert Sound + Partikel im Engine.
-                // The bonus shelf is five tiles above its launch pad. A normal
-                // bounce only rises three tiles, and releasing Jump cuts it.
-                const shelf=this.isOneWay(col,row-5);
-                entity.velY=shelf ? -15.7 : NOTE_BLOCK_BOUNCE_FORCE;
-                if(shelf)(entity as Entity & {noJumpCutTimer:number}).noJumpCutTimer=26;
-                (entity as Entity & { noteBounceThisFrame?: boolean }).noteBounceThisFrame = true;
-                (entity as Entity & { noteBounceCol?: number }).noteBounceCol = col;
-                (entity as Entity & { noteBounceRow?: number }).noteBounceRow = row;
-                hitFloor = true;
-              } else {
-                entity.velY = 0;
-                hitFloor = true;
-                entity.onGround = true;
-              }
-            } else if (dy < 0) {
-              entity.y = (row + 1) * TILE_SIZE;
-              entity.velY = 0;
-              hitCeiling = true;
-            }
+    // Substeps are shorter than half a tile. Only the leading face can
+    // cross a new row. Resolve one support, even when straddling a seam.
+    if(dy!==0){
+      const rising=dy<0;
+      const row=Math.floor((rising?entity.y:entity.y+entity.height-.0001)/TILE_SIZE);
+      const plane=(row+(rising?1:0))*TILE_SIZE;
+      const crossed=rising ? preFeetY-entity.height>=plane-.001 : preFeetY<=plane+.001;
+      if(crossed){
+        const left=Math.floor((entity.x+skinWidth)/TILE_SIZE);
+        const right=Math.floor((entity.x+entity.width-skinWidth-.01)/TILE_SIZE);
+        const middle=entity.x+entity.width*.5;
+        const drop=(entity as Entity & {dropThrough?:boolean}).dropThrough;
+        let best=Infinity, contact=-1;
+        for(let col=left;col<=right;col++){
+          if(!rising && onRamp && row===rampRow && col===highNeighbor)continue;
+          if(!this.isSolid(col,row) && (rising || drop || !this.isOneWay(col,row)))continue;
+          const tile=this.getTile(col,row);
+          const bump=rising && (tile===TileType.QUESTION_BLOCK || tile===TileType.BRICK);
+          const score=Math.abs((col+.5)*TILE_SIZE-middle)-(bump?TILE_SIZE:0);
+          if(score<best){best=score;contact=col;}
+        }
+        if(contact!==-1){
+          entity.velY=0;
+          if(rising){
+            entity.y=plane;
+            hitCeiling=true;
+            headCol=contact;
+            headRow=row;
+          }else{
+            entity.y=plane-entity.height;
+            hitFloor=true;
+            if(this.getTile(contact,row)===TileType.NOTE_BLOCK && entity.type===EntityType.PLAYER){
+              const shelf=this.isOneWay(contact,row-5);
+              const player=entity as Entity & {noJumpCutTimer:number;noteBounceThisFrame:boolean;noteBounceCol:number;noteBounceRow:number};
+              player.velY=shelf?-15.7:NOTE_BLOCK_BOUNCE_FORCE;
+              if(shelf)player.noJumpCutTimer=26;
+              player.noteBounceThisFrame=true;
+              player.noteBounceCol=contact;
+              player.noteBounceRow=row;
+            }else entity.onGround=true;
           }
         }
       }
     }
-
-    // One-way (semisolid) platforms: catch the entity only when DESCENDING
-    // and its feet crossed the platform's top surface this step — so you can
-    // jump up THROUGH them and only land when coming down. Holding the drop
-    // flag (Down) lets the player fall through. Applies to all entities, so
-    // enemies rest on them too.
-    if (dy > 0 && !hitFloor && !(entity as Entity & { dropThrough?: boolean }).dropThrough) {
-      const feetY = entity.y + entity.height;
-      const footRow = Math.floor((feetY - 0.01) / TILE_SIZE);
-      const leftCol = Math.floor((entity.x + skinWidth) / TILE_SIZE);
-      const rightCol = Math.floor((entity.x + entity.width - skinWidth - 0.01) / TILE_SIZE);
-      for (let col = leftCol; col <= rightCol; col++) {
-        if (this.isOneWay(col, footRow)) {
-          const platformTop = footRow * TILE_SIZE;
-          if (preFeetY <= platformTop + 1 && feetY > platformTop) {
-            entity.y = platformTop - entity.height;
-            entity.velY = 0;
-            hitFloor = true;
-            entity.onGround = true;
-            break;
-          }
-        }
-      }
-    }
-
-    return { hitWall, hitCeiling, hitFloor, wallDir };
+    return { hitWall, hitCeiling, hitFloor, wallDir,headCol,headRow };
   }
 
   // Bumped-head corner correction. When `entity` is moving up and only a
@@ -474,94 +476,58 @@ export class Physics {
     if (this.canFitAt(target+inset,top-entity.height,entity.width-2*inset,entity.height)) entity.x=target;
   }
 
-  private resolveSlopeCollision(entity: Entity, wasOnGround: boolean): boolean {
-    if (entity.velY < -0.5) return false; // clearly rising/jumping → let go
+  // Snap only through the vertical distance actually traversed, plus
+  // the change in surface height during this substep. This prevents a
+  // falling body underneath a ramp being pulled through its underside.
+  private followGround(e:Entity,surface:number,grounded:boolean,previousFeet:number,dx:number){
+    const feet=e.y+e.height;
+    const reach=Math.abs(dx)+.65;
+    if(previousFeet>surface+reach || feet<surface-(grounded?reach:0))return false;
+    if(e.onGround && feet<surface-.01)return false;
+    if(surface<previousFeet){
+      const inset=(e as Entity & {footInset?:number}).footInset??0;
+      if(!this.canFitAt(e.x+inset,surface-e.height,e.width-2*inset,previousFeet-surface))return false;
+    }
+    e.y=surface-e.height;
+    e.velY=0;
+    e.onGround=true;
+    return true;
+  }
 
-    const centerX = entity.x + entity.width / 2;
-    const col = Math.floor(centerX / TILE_SIZE);
-    const localX = centerX - col * TILE_SIZE;
-    const feetY = entity.y + entity.height;
-    const feetRow = Math.floor(feetY / TILE_SIZE);
-    const STICK = 10; // px below the feet we still snap up a descending slope
-
-    // Check the feet row first, then the rows just below/above for fast motion.
-    for (let i=0; i<3; i++) {
-      const row = i===0 ? feetRow : i===1 ? feetRow+1 : feetRow-1;
-      const t = this.getTile(col, row);
-      if (!isSlopeTile(t)) continue;
-      const surfaceY = slopeSurfaceY(t, col, row, localX);
-
-      if (feetY >= surfaceY) {
-        // Penetrating the slope → lift onto the surface.
-        entity.y = surfaceY - entity.height;
-        entity.velY = 0;
-        entity.onGround = true;
-        return true;
-      }
-      if (wasOnGround && feetY >= surfaceY - STICK) {
-        // Walking downhill: feet just above the descending surface → stick.
-        entity.y = surfaceY - entity.height;
-        entity.velY = 0;
-        entity.onGround = true;
-        return true;
-      }
-      return false; // airborne above this slope → leave it alone
+  private resolveSlopeCollision(e:Entity,grounded:boolean,previousFeet:number,dx:number) {
+    const center=e.x+e.width*.5;
+    const col=Math.floor(center/TILE_SIZE);
+    const feetRow=Math.floor((e.y+e.height)/TILE_SIZE);
+    // At the lower seam the last ramp sample may be a substep above
+    // level ground. Snap only onto a solid continuation at that exact
+    // height, never across an empty ledge or onto a spring.
+    const prevCol=Math.floor((center-dx)/TILE_SIZE);
+    if(grounded && col!==prevCol){
+      const row=Math.floor(previousFeet/TILE_SIZE);
+      const previous=this.getTile(prevCol,row);
+      const descend=dx>0?TileType.SLOPE_LEFT_45:TileType.SLOPE_RIGHT_45;
+      if(previous===descend && this.isSolid(col,row+1) && this.getTile(col,row+1)!==TileType.NOTE_BLOCK &&
+          !this.isSlope(col,row) && this.followGround(e,(row+1)*TILE_SIZE,true,previousFeet,dx))return true;
+    }
+    for(let i=0;i<3;i++){
+      const row=feetRow+(i===0?0:i===1?1:-1);
+      const tile=this.getTile(col,row);
+      if(!isSlopeTile(tile))continue;
+      const surface=slopeSurfaceY(tile,col,row,center-col*TILE_SIZE);
+      if(this.followGround(e,surface,grounded,previousFeet,dx))return true;
     }
     return false;
   }
 
-  // Glatte Hügel über eine gekrümmte Höhenkurve auflösen — analog zu den
-  // Slopes, aber die Oberflächen-Höhe kommt aus smoothGroundY (beliebige
-  // sanfte Steigung statt fester 45°). Hebt die Figur auf einen ansteigenden
-  // Hügel und hält sie auf einem abfallenden, damit sie der Kurve folgt.
-  private resolveSmoothHills(entity: Entity, wasOnGround: boolean): boolean {
-    if (this.terrainHills.length === 0) return false;
-    if (entity.velY < -0.5) return false; // steigt/springt → loslassen
-    const centerX = entity.x + entity.width / 2;
-    // Bodenhöhe am MITTELPUNKT der Hitbox abtasten — dort steht der gezeichnete
-    // (mittig verankerte) Fuß. So sitzt die Figur pixelgenau auf der Kurve,
-    // statt am höchsten Punkt unter der Hitbox über der gezeichneten Oberfläche
-    // zu „schweben". Fällt der Mittelpunkt aus der Hügelzone, tragen die
-    // Randpunkte als Fallback (Hügelanfang/-ende).
-    const sMid = smoothGroundY(this.terrainHills, centerX);
-    const sLeft = smoothGroundY(this.terrainHills, entity.x + 2);
-    const sRight = smoothGroundY(this.terrainHills, entity.x + entity.width - 2);
-    const surfaceY = sMid ?? sLeft ?? sRight;
-    // Do not snap a falling player or a visitor to an underground room
-    // back onto a hill far above their feet.
-    if (surfaceY === null || entity.y + entity.height > surfaceY + TILE_SIZE) return false;
-    const feetY = entity.y + entity.height;
-    // Trägt ein solider Block die Füße direkt? Dann hat die normale Block-
-    // Kollision Vorrang — die glatte Hügelkurve darf die Figur nicht über den
-    // Block heben (Schweben) oder in ihn hineinziehen. Verhindert das "ein paar
-    // Pixel über dem Block"-Schweben, wenn die Kurve knapp über einer Block-
-    // Oberkante verläuft. Auf der Kurve selbst (über dem Boden) ist diese Tile
-    // leer, also bleibt das normale Hügelverhalten unberührt.
-    const footCol = Math.floor(centerX / TILE_SIZE);
-    const footRow = Math.floor((feetY + 0.5) / TILE_SIZE);
-    const STICK = 16; // px unter den Füßen, bis zu denen wir bergab anschnappen
-    const FLOAT_EPS = 4; // nur echtes Schweben-Artefakt (Kurve ~2px über Block) schützen
-    // Block-Vorrang NUR, wenn der tragende Block die Füße praktisch auf Kurvenhöhe
-    // hält (echtes Schweben-Artefakt). Schon ab wenigen px Kurve über dem Boden ist
-    // es der Hügel-BASIS-Boden — dann MUSS die Kurve tragen, sonst schneiden die
-    // Füße am Hügelfuß in den Berg (Lift setzte sonst erst spät ein).
-    // Near the end of a slope the half-pixel probe can already see flat
-    // soil while the falling step is still just above it. Keep slope support
-    // until the tile collision actually reports a landing.
-    if (entity.onGround && this.isSolid(footCol, footRow) && feetY - surfaceY < FLOAT_EPS) return false;
-    if (feetY >= surfaceY) {
-      entity.y = surfaceY - entity.height;
-      entity.velY = 0;
-      entity.onGround = true;
-      return true;
-    }
-    if (wasOnGround && feetY >= surfaceY - STICK) {
-      entity.y = surfaceY - entity.height;
-      entity.velY = 0;
-      entity.onGround = true;
-      return true;
-    }
-    return false;
+  private resolveSmoothHills(e:Entity,grounded:boolean,previousFeet:number,dx:number) {
+    if(!this.terrainHills.length)return false;
+    const center=e.x+e.width/2;
+    const surface=smoothGroundY(this.terrainHills,center);
+    if(surface===null)return false;
+    // Smooth hills can be steeper than a 45 degree tile. Use the actual
+    // height difference instead of a fixed snap radius.
+    const delta=grounded ? Math.abs((smoothGroundY(this.terrainHills,center-dx)??surface)-surface) : 0;
+    return this.followGround(e,surface,grounded,previousFeet,Math.max(delta,Math.abs(dx)));
   }
 
   checkTileAt(x: number, y: number): TileType {

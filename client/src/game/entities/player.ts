@@ -708,6 +708,15 @@ export class Player extends Entity {
         }
       }
       const crawlTop = PLAYER_SPEED * DUCK_SPEED_MULT;
+      // Enter a descent even when Down was already held before the crest.
+      const downhillDir=Math.sign(this.slope);
+      const followsSlope=downhillDir>0 ? input.right : input.left;
+      if(!this.isSliding && this.onGround && this.jungleControls && Math.abs(this.slope)>.085 &&
+          this.velX*downhillDir>0 && (followsSlope || Math.abs(this.velX)>crawlTop) && !this.wallContactDir){
+        this.isSliding=true;
+        this.slideStartedThisFrame=true;
+        this.velX=downhillDir*Math.max(crawlTop+.08,Math.abs(this.velX));
+      }
       // SLIDE auto-exit: once momentum bleeds below crawl-top — OR the
       // player slid off a ledge and is now airborne — hand off to the
       // regular crawl branch on subsequent frames. Exiting on liftoff
@@ -720,7 +729,7 @@ export class Player extends Entity {
         // Gated on onGround above so we never apply slide-friction in air.
         const downhill = this.slope * Math.sign(this.velX);
         if (this.jungleControls && downhill > .015) {
-          this.velX = Math.sign(this.velX) * Math.min(9.4, Math.abs(this.velX)+downhill*.94);
+          this.velX = Math.sign(this.velX) * Math.min(9.4, Math.abs(this.velX)+downhill*.94/(1+downhill*downhill));
         } else {
           this.velX *= this.jungleControls && downhill < -.02 ? .88 : SLIDE_FRICTION;
         }
@@ -1064,6 +1073,7 @@ export class Player extends Entity {
     }
 
     this.velY += grav;
+    if(this.isWallSliding && this.velY>WALL_SLIDE_MAX_FALL)this.velY=WALL_SLIDE_MAX_FALL;
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
   }
 
