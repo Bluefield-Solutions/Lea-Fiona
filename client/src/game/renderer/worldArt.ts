@@ -36,6 +36,10 @@ function atlas(src:string) {
   return img.naturalWidth ? img : undefined;
 }
 
+// Decode the two enemy sheets alongside the other character portraits.
+// The first encounter should already use its own world costume.
+for (const src of creatures)atlas(src);
+
 export function preview(theme:string) {
   if(theme==='alien')return cabinPreview;
   const i=themes.indexOf(theme);

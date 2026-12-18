@@ -32,12 +32,12 @@ const rad=Math.PI/180;
 // The calf trails the thigh and begins to retract before touchdown.
 const jog = {
   thigh:[21,-5,-15,-1,22,43,53,51,43,34,21],
-  shin: [-21,-48,-74,-90,-82,-59,-34,-10,5,4,-21],
+  shin: [-21,-48,-74,-90,-82,-59,-34,-13,1,-1,-21],
   shoe: [0,19,49,60,48,30,12,-2,-10,-6,0],
 };
 const walk = {
   thigh:[12,-5,-14,-9,6,21,30,32,29,25,12],
-  shin: [-12,-22,-32,-46,-48,-32,-15,0,9,7,-12],
+  shin: [-12,-22,-32,-46,-48,-32,-15,-2,7,5,-12],
   shoe: [0,4,18,31,26,13,4,-3,-9,-5,0],
 };
 
@@ -104,7 +104,7 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
     const front=m.lead*side>0;
     // Rotate the pelvis a little, but never move a hip socket beyond
     // the waistband. Both legs always start inside the same pelvis.
-    const offset=-side*(2.45-1.25*gait)+.85*gait*Math.sin((m.cycle-.49)*tau)*side;
+    const offset=-side*(2.45-1.96*gait)+.85*gait*Math.sin((m.cycle-.49)*tau)*side;
     const stride=gait*(1-.45*crouch);
     const free=foot.free*stride;
     const sx=hip.x+offset+len*(Math.sin(foot.thigh)+Math.sin(foot.shin));
