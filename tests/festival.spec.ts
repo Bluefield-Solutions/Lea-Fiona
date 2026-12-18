@@ -35,6 +35,9 @@ test('each route has clear notes and a one-time reward in either direction',asyn
       types.add(m.festival);
       for(const a of m.phrases){
         for(const n of a.notes){
+          if(g.entities.some((e:any)=>['coin','special_coin','star','wings'].includes(e.type) &&
+              Math.abs(e.x+e.width/2-n.x)<e.width/2+18 && e.y+e.height>n.y-19 && e.y<n.y+25))
+            fail('hidden pickup');
           const col=Math.floor(n.x/32),row=Math.floor(n.y/32);
           if(g.physics.isSolid(col,row)||g.physics.isHazard(col,row))fail('blocked');
         }

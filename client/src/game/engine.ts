@@ -1181,7 +1181,6 @@ export class GameEngine {
     liftCoinsOffSolids(this.level);
     if (!['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
     spawnLevelEntities(this);
-    this.melody.reset(this);
 
     // Sonder-Münzen (Task #30): bereits eingesammelte Slots (per Profil
     // pro Level persistiert) werden NICHT mehr ge-spawned — die Spielerin
@@ -1210,6 +1209,7 @@ export class GameEngine {
     //   - Mid-Level-Checkpoint zurücksetzen und neu aus Leveldaten lesen.
     //   - Level-Intro-Karte einblenden (React reagiert auf 'levelStart').
     //   - Zeit-Bonus-State für das frische Level neutralisieren.
+    this.melody.reset(this);
     this.checkpointIndex=-1;
     // Plüsch-Verwandlungs-Tracking auf die Startform (klein) zurücksetzen.
     this.plushPrevBig = false;

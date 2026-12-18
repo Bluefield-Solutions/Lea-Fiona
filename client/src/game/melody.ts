@@ -1,5 +1,6 @@
 import type { GameEngine } from './engine';
 import { audio } from './audio';
+import { Coin, SpecialCoin, PowerUp } from './entities/pickups';
 import { TILE_SIZE as U, type ThemeName } from './constants';
 import { SPAN } from './journey';
 import { groundRowOf } from './level';
@@ -43,6 +44,8 @@ export class Melody {
     const row=groundRowOf(l), j=l.journey;
     // A phrase always has a walkable approach and a shallow jump over
     // the centre note. Never move a tile or put a reward over a pit.
+    const pickups=g.entities.filter(e=>e instanceof Coin || e instanceof SpecialCoin || e instanceof PowerUp);
+    const outer=[56,82,42,70],middle=[122,102,134];
     const place=(start:number,end:number)=>{
       scan:for(let col=start;col<=end && col+5<l.width;col++){
         const last=this.phrases.at(-1);
@@ -54,7 +57,14 @@ export class Melody {
           for(let r=Math.floor((ground-1)/U);r>=Math.floor((ground-138)/U);r--){
             if(q.isHazard(col+i,r)||q.isSolid(col+i,r)||q.isOneWay(col+i,r))continue scan;
           }
-          if(i%2===0)notes.push({x,y:ground-(i===2?122:56),taken:false});
+          if(i%2===0){
+            // Keep the entire badge, including progress dots, clear of the
+            // existing trail of stars and coins. Preserve the walking line.
+            const h=(i===2?middle:outer).find(h=>!pickups.some(e=>
+              Math.abs(e.x+e.width/2-x)<e.width/2+19 && e.y+e.height>ground-h-20 && e.y<ground-h+26));
+            if(h===undefined)continue scan;
+            notes.push({x,y:ground-h,taken:false});
+          }
         }
         this.phrases.push({notes,count:0});
         return;
