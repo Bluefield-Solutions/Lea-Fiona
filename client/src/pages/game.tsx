@@ -10,6 +10,7 @@ declare const __BUILD_ID__: string;
 import { GameEngine } from '../game/engine';
 import { GameState } from '../game/constants';
 import { LEVELS } from '../game/level';
+import { difficulties } from '../game/journey';
 import { audio } from '../game/audio';
 import {
   getBestScore,
@@ -123,8 +124,8 @@ function CharacterChooser({ value, onChange, variant = 'compact', noSelection = 
   const opts: { id: Character; label: string; emoji: string; color:string; pose:number; row:number }[] = [
     { id:'fiona', label:'Fiona', emoji:'🌸', color:'#ff86c8', pose:1, row:1 },
     { id:'lea', label:'Lea', emoji:'💛', color:'#ffcf4a', pose:5, row:0 },
-    { id:'stephan', label:'Stephan', emoji:'🌿', color:'#5ab0ff', pose:3, row:2 },
     { id:'vio', label:'Vio', emoji:'🌺', color:'#53dfbd', pose:5, row:3 },
+    { id:'stephan', label:'Stephan', emoji:'🌿', color:'#5ab0ff', pose:3, row:2 },
   ];
   if (variant === 'hero') {
     return (
@@ -135,7 +136,7 @@ function CharacterChooser({ value, onChange, variant = 'compact', noSelection = 
 
             return (
               <button key={o.id} type="button" className="lf-hero-card"
-                aria-pressed={!noSelection && value === o.id} aria-label={`Figur ${o.label}`}
+                aria-pressed={!noSelection && value === o.id} aria-label={`Figur ${o.label}, ${difficulties[o.id].label}`}
                 style={{ '--accent':o.color } as React.CSSProperties}
                 onClick={() => onChange(o.id)}>
                 <div className="lf-portrait" aria-hidden style={{
@@ -144,7 +145,7 @@ function CharacterChooser({ value, onChange, variant = 'compact', noSelection = 
                   backgroundPosition: o.id==='stephan' ? '0% 50%' : (o.pose*100/7)+'% '+(o.row*100/3)+'%',
                   animationDelay: (-i*.86)+'s',
                 }} />
-                <span>{o.label}</span>
+                <span>{o.label}<small>{difficulties[o.id].label}</small></span>
               </button>
             );
           })}
@@ -169,7 +170,7 @@ function CharacterChooser({ value, onChange, variant = 'compact', noSelection = 
               transition: 'all 150ms ease',
             }}
           >
-            {o.emoji} {o.label}
+            {o.emoji} {o.label}<small style={{display:"block",opacity:.83}}>{difficulties[o.id].label}</small>
           </button>
         ))}
       </div>
@@ -940,6 +941,10 @@ export default function GamePage() {
           padding:clamp(4px,1vh,12px) 0; font-size:clamp(12px,min(3.9vw,3.7vh),26px); font-weight:900;
           background:linear-gradient(to bottom,#ffffff99,transparent 58%),var(--accent);
           border:2px solid #fff9dccc; box-shadow:0 4px 0 #163136,0 8px 16px #041e3280;
+        }
+        .lf-lineup small {
+          display:block; font-size:clamp(10px,2.7vh,15px); line-height:1.12;
+          letter-spacing:.025em; font-weight:700; color:#152942;
         }
         .lf-adventure .lf-title {
           font-family:'Arial Rounded MT Bold','Segoe UI',sans-serif;
@@ -2011,6 +2016,7 @@ export default function GamePage() {
         <ModalOverlay testId="pause-overlay" title="Pause" onClose={togglePause}>
           <div style={{ width: '100%', marginBottom: 6 }}>
             <CharacterChooser value={character} onChange={handleCharacterChange} />
+            <small>Die Schwierigkeit wechselt beim nächsten Levelstart.</small>
           </div>
           {levelInfo && (
             <details style={{maxWidth:'min(365px,72vw)',textAlign:'left',margin:'12px auto'}}>

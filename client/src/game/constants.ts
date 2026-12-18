@@ -50,7 +50,7 @@ export const EXTRA_LIFE_COINS = 50;
 
 export const PLAYER_MAX_LIVES = 5;
 export const PLAYER_START_LIVES = 3;
-export const LEVEL_TIME = 300;
+export const LEVEL_TIME = 450;
 
 export const ENEMY_SPEED = 1.2;
 export const ENEMY_FAST_SPEED = 2.0;
@@ -667,9 +667,9 @@ export const TIME_BONUS_DURATION_FRAMES = 30;
 // regulären Münzen, sondern Sammelobjekte).
 export const SPECIAL_COIN_VALUE = 1000;
 // Schwellwert (verbleibende Sekunden beim Flag-Touch) für den Zeit-Stern.
-// Jede Welt hat LEVEL_TIME=300 Sekunden — wer das Level mit ≥200s beendet
+// Jede Welt hat LEVEL_TIME=450 Sekunden — wer das Level mit ≥300s beendet
 // hat <100s gebraucht und bekommt den dritten Stern.
-export const STAR_TIME_THRESHOLD = 200;
+export const STAR_TIME_THRESHOLD = 300;
 // Anzahl Sonder-Münzen pro Level (fest verdrahtet — Levels deklarieren
 // genau drei Tile-Koordinaten in `specialCoins`).
 export const SPECIAL_COINS_PER_LEVEL = 3;

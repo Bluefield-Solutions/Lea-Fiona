@@ -145,7 +145,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'speedrun_clear',
     name: 'Blitz-Schnell',
-    description: 'Schaffe ein Level mit über 250 Sekunden übrig.',
+    description: 'Schaffe ein Level in unter 90 Sekunden.',
     icon: '⏱️',
   },
   // Welten 11–13 (append, niemals umsortieren — siehe Katalog-Hinweis oben).

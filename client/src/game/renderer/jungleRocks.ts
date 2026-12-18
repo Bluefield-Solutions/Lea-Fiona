@@ -1,3 +1,4 @@
+import type { Journey } from '../journey';
 import treasureUrl from '@assets/jungle-cave.webp';
 import poolSrc from '@assets/jungle-pool.webp';
 import src from '@assets/jungle-cliffs.webp';
@@ -113,7 +114,7 @@ export function pool(c:Ctx,x:number,y:number,w:number,t:number) {
   c.restore();
 }
 
-export function jungleLandmarks(r:Renderer,cam:Camera,tiles:TileType[][],base:number,start:number,end:number,playerY:number) {
+export function jungleLandmarks(r:Renderer,cam:Camera,tiles:TileType[][],base:number,start:number,end:number,playerY:number,journey?:Journey) {
   if (!sheet?.naturalWidth) return;
   const c=r.ctx, point={x:0,y:0};
   cam.worldToScreenInto(0,base*S,point);
@@ -134,7 +135,8 @@ export function jungleLandmarks(r:Renderer,cam:Camera,tiles:TileType[][],base:nu
     const [u,w]=rocks[i];
     draw(c,u,0,w,750,x-12,y-h-12,3*S+24,h+18);
   });
-  for (const [first,count,depth] of [[71,3,2],[145,5,3]]) {
+  for (const [col,count,depth] of [[71,3,2],[145,5,3]]) {
+    const first=journey && col>=journey.start ? col+journey.length : col;
     if (first<=end+1 && first+count>=start-1) {
       chamber(c,point.x+first*S,y,count,depth*S,tiles[base],first);
     }

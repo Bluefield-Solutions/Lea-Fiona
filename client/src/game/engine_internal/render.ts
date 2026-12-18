@@ -1,3 +1,4 @@
+import { drawJourney } from '../journeyEffects';
 import { atmosphere, aura, finishBank, foreground, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
 import { drawCreature } from '../renderer/creatures';
@@ -319,7 +320,7 @@ function renderSurface(engine: GameEngine): void {
   if (!alien) wind(engine.renderer,engine.camera,engine.level.theme,startCol,endCol,
     groundBaseRow*TILE_SIZE, col => bankTile(engine.level.tiles[groundBaseRow][col]),
     x => smoothGroundY(engine.level.terrainHills,x));
-  if (jungle) jungleLandmarks(engine.renderer,engine.camera,engine.level.tiles,groundBaseRow,startCol,endCol,engine.player.y);
+  if (jungle) jungleLandmarks(engine.renderer,engine.camera,engine.level.tiles,groundBaseRow,startCol,endCol,engine.player.y,engine.level.journey);
   if (textured) {
     const tiles=engine.level.tiles, c=engine.renderer.ctx;
     const base=tiles[groundBaseRow], below=tiles[groundBaseRow+1];
@@ -492,7 +493,7 @@ function renderWorldLayer(engine: GameEngine): void {
 
     if (alien && entity instanceof Boss) {
       if(entity.onGround)engine.renderer.drawGroundShadow(screen.x+entity.width/2,screen.y+entity.height,entity.width,.85);
-      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.direction,entity.hitFlash,entity.frame,entity.velY);
+      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.maxHp,entity.direction,entity.hitFlash,entity.frame,entity.velY);
     } else if (drawCreature(engine.renderer,entity,screen.x,screen.y)) {
       // Keep shared hit flashes and warnings below the draw pass.
     } else if (entity instanceof Coin) {
@@ -714,14 +715,16 @@ function renderWorldLayer(engine: GameEngine): void {
 
   // Mid-Level-Checkpoint-Flagge (Task #29). Säule + Wimpel; Farbe
   // wechselt von Stahlblau (inaktiv) auf Goldgelb (aktiviert).
-  if (engine.checkpointDrawPos) {
-    const cp = engine.checkpointDrawPos;
+  for(let i=0;i<engine.checkpoints.length;i++){
+    const cp=engine.checkpoints[i];
+    if(!engine.camera.isVisible(cp.x-48,cp.y,100,cp.poleHeight))continue;
     const cpScreen = engine.camera.worldToScreenInto(cp.x, cp.y, _s);
     engine.renderer.drawCheckpoint(
       cpScreen.x, cpScreen.y, cp.poleHeight,
-      engine.checkpointActive, engine.renderer.time,
+      i<=engine.checkpointIndex, engine.renderer.time,
     );
   }
+  drawJourney(engine);
 
   if (!engine.player.isDead || engine.player.deathTimer < 90) {
     const playerScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s);
@@ -1861,7 +1864,7 @@ function forestFgForbidden(level: GameEngine['level']): number[][] {
     }
     if (hazard) zones.push([(c - 4) * TS, (c + 5) * TS]);   // Graben + Kronen-Rand
   }
-  if (level.checkpoint) zones.push([(level.checkpoint.col - 3) * TS, (level.checkpoint.col + 4) * TS]);
+  for(const cp of level.journey?.checkpoints??[])zones.push([(cp.col-3)*TS,(cp.col+4)*TS]);
   if (level.flagPosition) { const fc = level.flagPosition.x / TS; zones.push([(fc - 3) * TS, (fc + 4) * TS]); }
   // Boss-Arena (Reh-Boss) freihalten: der Kampf soll nicht von Vordergrundbäumen
   // verdeckt werden.
@@ -2325,7 +2328,7 @@ function drawVacationPalmFrond(
 const _PALM_DEEP = 'rgba(13,38,19,0.94)', _PALM_DEEPL = 'rgba(20,54,28,0.86)';
 const _PALM_LITE = 'rgba(30,66,34,0.80)', _PALM_LITEL = 'rgba(48,90,46,0.72)';
 // Welt 19 (#3): Etappen-Banner. Beim Betreten einer neuen Etappe (Alpen → Tropen →
-// Küste, Grenzen bei col 90/180) blendet oben kurz ein dezentes Banner ein. Modul-
+// Küste, je ein Drittel der Strecke) blendet oben kurz ein dezentes Banner ein. Modul-
 // State merkt sich die aktuelle Etappe; wechselt sie (auch beim Neustart, wenn der
 // Spieler zurück auf Etappe 1 springt), startet die Einblendung neu.
 let _vacStage = -1;
@@ -2334,7 +2337,7 @@ const VAC_STAGE_NAMES = ['Alpen', 'Tropen-Lagune', 'Küste'];
 function drawVacationStageBanner(engine: GameEngine, VW: number): void {
   const t = engine.renderer.time;
   const col = engine.player.x / TILE_SIZE;
-  const stage = col < 90 ? 0 : col < 180 ? 1 : 2;
+  const stage = Math.min(2,Math.floor(col*3/engine.level.width));
   if (stage !== _vacStage) { _vacStage = stage; _vacBannerT = t; }
   const age = t - _vacBannerT;
   const DUR = 165, FIN = 20, FOUT = 45;
@@ -2797,7 +2800,9 @@ function drawGymHoops(engine: GameEngine, VW: number, _VH: number): void {
   const ctx = engine.renderer.ctx;
   const t = engine.renderer.time;
   const HOOPS: [number, number, string][] = [[82, 10, '#e0563c'], [112, 10, '#3c86e0']];
-  for (const [col, row, ringCol] of HOOPS) {
+  for (const [original, row, ringCol] of HOOPS) {
+    const j=engine.level.journey;
+    const col=j && original>=j.start ? original+j.length : original;
     const p = engine.camera.worldToScreenInto(col * TILE_SIZE + TILE_SIZE / 2, row * TILE_SIZE + TILE_SIZE / 2, _s);
     if (!Number.isFinite(p.x) || p.x < -70 || p.x > VW + 70) continue;
     const R = 27;
@@ -3187,89 +3192,56 @@ function tintBluefieldGround(engine: GameEngine): void {
   }
 }
 
-// ── Terrain-Band-Cache (Perf-Paket 1) ─────────────────────────────────────
-// renderTerrainHills zeichnet das begehbare Boden-/Grasband pro Frame als feine
-// Kurve (step=5) + Grastextur → auf Gras-/Wolken-/Eiswelten ~11.000 lineTo/Frame
-// (der größte CPU-Posten auf iPad). Das Band ist STATISCH (keine Zeit-Animation)
-// und scrollt mit Weltgeschwindigkeit — also rendern wir es EINMAL pro Level in
-// einen Offscreen-Streifen (Weltkoordinaten) und blitten pro Frame nur den
-// sichtbaren Ausschnitt (1× drawImage statt Tausender Pfad-Operationen).
-let _terrainCache: HTMLCanvasElement | null = null;
-let _terrainToken = '';
-let _terrainTopY = 0;
-const TERRAIN_CACHE_THEMES = new Set(['jungle', 'beach', 'australia', 'bluefield', 'sky', 'ice', 'forest']);
+// A full route now exceeds the texture width on many phones. Reuse just
+// three viewport-adjacent strips. Each one is painted in world coordinates
+// with the same border sampling, so a join never cuts a slope or a gap.
+const stripWidth=64*TILE_SIZE;
+const strips:{canvas:HTMLCanvasElement;index:number}[]=[];
+let terrainToken='';
+const TERRAIN_CACHE_THEMES = new Set(['jungle','beach','australia','bluefield','sky','ice','forest']);
 
-function terrainCacheToken(engine: GameEngine): string {
-  const l = engine.level;
-  return `${l.theme}|${l.width}|${l.name}|${l.theme === 'jungle' ? jungleGround?.naturalWidth : !!worldGround(l.theme)}`;
-}
-
-function buildTerrainCache(engine: GameEngine): void {
-  const l = engine.level;
-  const S = TILE_SIZE;
-  const worldW = l.width * S;
-  const baseRow = groundRowOf(l);
-  const hills = l.terrainHills ?? [];
-  // Band-Oberkante = höchste Oberfläche (kleinstes y) minus Rand; Unterkante ein
-  // paar Kacheln unter der Grundlinie (dort übernehmen wieder die Tiles).
-  let minSurf = baseRow * S;
-  for (let wx = 0; wx <= worldW; wx += 8) {
-    const y = smoothGroundY(hills, wx) ?? baseRow * S;
-    if (y < minSurf) minSurf = y;
-  }
-  const topY = Math.max(0, Math.floor(minSurf - 56));
-  const botY = (baseRow + 3) * S + 6;
-  const bandH = Math.max(1, Math.ceil(botY - topY));
-  const cv = document.createElement('canvas');
-  cv.width = Math.max(1, worldW);
-  cv.height = bandH;
-  const offctx = cv.getContext('2d');
-  if (!offctx) return;
-  // Kontext + Kamera temporär auf den Offscreen (Weltkoordinaten) umbiegen und
-  // das GESAMTE Band einmal zeichnen. Fake-Kamera ohne Shake → Cache ist neutral;
-  // der Shake kommt pro Frame beim Blitten dazu.
-  const realCtx = engine.renderer.ctx;
-  const realCam = engine.camera;
-  const fakeCam = {
-    x: 0, y: topY, width: worldW, height: bandH,
-    worldWidth: worldW, worldHeight: (baseRow + 8) * S,
-    lastShakeX: 0, lastShakeY: 0,
-    worldToScreenInto(wx: number, wy: number, out: { x: number; y: number }) { out.x = wx; out.y = wy - topY; return out; },
-  };
-  engine.renderer.ctx = offctx;
-  engine.camera = fakeCam as unknown as typeof realCam;
-  try { renderTerrainHills(engine, 0, l.width - 1); }
-  finally { engine.renderer.ctx = realCtx; engine.camera = realCam; }
-  _terrainCache = cv;
-  _terrainTopY = topY;
-  _terrainToken = terrainCacheToken(engine);
-}
-
-/** Ersetzt den pro-Frame-Aufruf von renderTerrainHills: baut den Cache bei Bedarf
- *  einmalig und blittet dann nur den sichtbaren Ausschnitt. */
-function drawTerrainBand(engine: GameEngine, startCol: number, endCol: number): void {
-  if (!worldGround(engine.level.theme) && !TERRAIN_CACHE_THEMES.has(engine.level.theme)) {
-    renderTerrainHills(engine, startCol, endCol); // Nicht-Graswelten: unverändert
+function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
+  const level=engine.level,cam=engine.camera,r=engine.renderer;
+  const texture=level.theme==='jungle' ? jungleGround : worldGround(level.theme);
+  if(!texture && !TERRAIN_CACHE_THEMES.has(level.theme)){
+    renderTerrainHills(engine,startCol,endCol);
     return;
   }
-  if (!_terrainCache || _terrainToken !== terrainCacheToken(engine)) buildTerrainCache(engine);
-  const cache = _terrainCache;
-  if (!cache) return;
-  const cam = engine.camera;
-  const vw = engine.renderer.viewportW;
-  // Sample the shaken viewport too, otherwise a hit exposes a vertical
-  // strip of the backdrop at the edge of the terrain.
-  const origin = cam.worldToScreenInto(0, _terrainTopY, _s);
-  const sx = Math.max(0, Math.min(cache.width - 1, -origin.x));
-  const sw = Math.min(cache.width - sx, vw + 2);
-  if (sw <= 0) return;
-  // Zielposition über die echte Kamera bestimmen (inkl. Shake + Rundung), damit
-  // das Band exakt wie zuvor sitzt.
-  const p = cam.worldToScreenInto(sx, _terrainTopY, _s);
-  const ctx=engine.renderer.ctx;
-  ctx.imageSmoothingEnabled=true;
-  ctx.drawImage(cache, sx, 0, sw, cache.height, p.x, p.y, sw, cache.height);
-  ctx.imageSmoothingEnabled=false;
+  const token=[level.theme,level.width,level.journey?.rank,texture && texture.naturalWidth].join('/');
+  if(terrainToken!==token){
+    terrainToken=token;
+    for(const slot of strips)slot.index=-1;
+  }
+  const floor=groundRowOf(level)*TILE_SIZE;
+  const top=Math.max(0,floor-8*TILE_SIZE);
+  const height=floor+3*TILE_SIZE+6-top;
+  const origin=cam.worldToScreenInto(0,top,_s);
+  const left=Math.max(0,-origin.x), right=Math.min(level.width*TILE_SIZE,left+r.viewportW+2);
+  for(let i=Math.floor(left/stripWidth);i*stripWidth<right;i++){
+    const x=i*stripWidth;
+    const slot=i%3;
+    const cached=strips[slot]??={canvas:document.createElement('canvas'),index:-1};
+    const cv=cached.canvas;
+    if(cached.index!==i){
+      cv.width=stripWidth;cv.height=height;
+      const ctx=cv.getContext('2d');
+      if(!ctx){renderTerrainHills(engine,startCol,endCol);return;}
+      const old=r.ctx;
+      r.ctx=ctx;
+      engine.camera={
+        x,y:top,width:stripWidth,height,worldWidth:cam.worldWidth,worldHeight:cam.worldHeight,
+        worldToScreenInto(wx:number,wy:number,out:{x:number;y:number}){
+          out.x=wx-x;out.y=wy-top;return out;
+        },
+      } as typeof cam;
+      try{renderTerrainHills(engine,i*64,Math.min(level.width-1,i*64+63));}
+      finally{r.ctx=old;engine.camera=cam;}
+      cached.index=i;
+    }
+    const a=Math.max(x,left),w=Math.min(x+stripWidth,right)-a;
+    const p=cam.worldToScreenInto(a,top,_s);
+    r.ctx.drawImage(cv,a-x,0,w,height,p.x,p.y,w,height);
+  }
 }
 
 function renderTerrainHills(

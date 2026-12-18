@@ -1,5 +1,5 @@
 import {
-  Entity, Coin, SpinningCoin, PowerUp, PiranhaPlant, Wizard, Switch, Door, FireBarrier,
+  Entity, Coin, SpinningCoin, PowerUp, PiranhaPlant, Wizard, Switch, Door, FireBarrier, MovingPlatform, Spring,
 } from '../entities';
 import { isFreezable } from '../util/enemy-tags';
 
@@ -49,6 +49,8 @@ export function isCullExempt(e: Entity): boolean {
     e instanceof PowerUp ||
     e instanceof PiranhaPlant ||
     e instanceof Wizard ||
+    e instanceof MovingPlatform ||
+    e instanceof Spring ||
     e instanceof Switch ||
     e instanceof Door ||
     e instanceof FireBarrier

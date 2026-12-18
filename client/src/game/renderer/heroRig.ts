@@ -1,4 +1,4 @@
-import { clamp, mix, styles } from '../heroMotion';
+import { clamp, mix, styles, strideDistance } from '../heroMotion';
 import type { Renderer } from '../renderer';
 
 type Ctx=CanvasRenderingContext2D;
@@ -120,30 +120,42 @@ function bone(c:Ctx,img:HTMLCanvasElement,start:Point,end:Point,width:number){
   c.restore();
 }
 
-// The stance portion is linear in travelled distance. The planted shoe moves
-// backwards exactly as fast as the body moves forward. A Hermite return
-// matches that same velocity at toe-off and at the next heel strike.
-function stride(cycle:number,period:number,stance:number) {
-  const f=cycle-Math.floor(cycle),s=clamp((f-stance)/(1-stance));
-  return {x:period*(stance*.5-f+s*s*(3-2*s)),arc:Math.sin(Math.PI*s)**2,
-    roll:Math.sin(tau*s)};
+// Cycle zero is mid-stance. In contact the ankle travels exactly one pixel
+// back per pixel of forward motion. A short roll at each end of the swing
+// matches that velocity without overshooting the reach of the leg.
+export function stride(cycle:number,period:number,reach:number,pace:number) {
+  const phase=cycle-Math.floor(cycle);
+  const half=reach/period;
+  if(phase<=half || phase>=1-half) {
+    return {x:(phase>.5 ? 1-phase : -phase)*period, lift:0, roll:0};
+  }
+  const span=1-2*half, t=(phase-half)/span;
+  const edge=Math.min(.17,8/(period*span));
+  const ease=(v:number)=>v*v*(3-2*v);
+  const x=reach*(2*ease(t)-1)
+    -period*span*(t*Math.max(0,1-t/edge)**2-(1-t)*Math.max(0,1-(1-t)/edge)**2);
+  // Heel comes up first. Pass under the pelvis with a bent knee and
+  // straighten gradually, raising the toe just before the heel lands.
+  const wave=Math.sin(Math.PI*t);
+  const lift=wave*wave*(4.4+5.2*pace)*(1+.43*Math.cos(Math.PI*t));
+  const roll=wave*(.15+.28*pace)*Math.cos(Math.PI*t);
+  return {x,lift,roll};
 }
 
 function leg(c:Ctx,a:Parts,look:Costume,m:Pose,hip:Point,side:number,t:number) {
   const style=styles[look.name], adult=look.name==='stephan'||look.name==='vio';
-  const step=stride(m.cycle+(side<0 ? .5:0),style.period,.42-.12*m.pace);
+  const reach=(adult?8.2:7)+m.pace*3.2;
+  const step=stride(m.cycle+(side<0 ? .5:0),strideDistance(style.period,m.pace),reach,m.pace);
   const effort=m.gait*(1-m.brake)*(1-m.slide);
-  const kneeLift=step.arc*(6+9*m.pace)*effort;
-  const start={x:hip.x+side*2.7,y:hip.y};
-  let x=mix(side*5.1,step.x,effort);
-  x=mix(x,-side*10-3,m.brake);
-  let y= -6-kneeLift;
-  let roll=.45*step.roll*effort;
-  // Front leg tucks on take-off, extends on approach. The rear leg trails.
-  const forward=clamp(.5-m.vertical*.052);
-  x=mix(x,side>0 ? 8+forward*6 : -9-forward*6,m.air);
-  y=mix(y,-7-(side>0 ? 12*forward:6+5*forward),m.air);
-  roll=mix(roll,side>0?-.16:.68,m.air);
+  const start={x:hip.x+side*(2.45-1.6*effort),y:hip.y};
+  let x=mix(side*4.8,step.x,effort);
+  x=mix(x,-side*9-1,m.brake);
+  let y=-6-(step.lift+Math.abs(step.roll)*4.8)*effort;
+  let roll=step.roll*effort;
+  const forward=clamp(.5-m.vertical*.052),front=side*m.lead>0;
+  x=mix(x,front ? 6+forward*6 : -6-forward*5,m.air);
+  y=mix(y,-7-(front ? 9*forward:4+4*forward),m.air);
+  roll=mix(roll,front?-.11:.5,m.air);
   const climb=Math.sin(m.climbCycle*tau)*side;
   x=mix(x,side*3-2,m.climb);
   y=mix(y,-16+climb*8,m.climb);
@@ -159,18 +171,19 @@ function leg(c:Ctx,a:Parts,look:Costume,m:Pose,hip:Point,side:number,t:number) {
   y=mix(y,-11+side*Math.cos(t*.2)*4,m.swim);
   roll=mix(roll,.67,m.swim);
   const ground=(1-m.air)*(1-m.swim)*(1-m.climb)*(1-m.grip);
-  const slope=clamp(m.slope,-.68,.68)*ground;
-  const floor=slope*x;
-  y+=floor;
-  roll+=Math.atan(slope);
-  // Ball of the shoe rolls up at toe-off. Keep contact silhouettes grounded.
-  const extension=Math.max(effort,m.air,m.climb,m.swim,m.crouch,m.slide,m.brake,m.grip);
-  const length=mix(adult?11.8:10.9,adult?15.6:13.6,extension);
-  // Lower the hip-side joint slightly on an extended downhill stance.
-  if(ground>.96 && kneeLift<.25) {
-    const reachY=Math.sqrt(Math.max(0,4*length*length-(x-start.x)**2));
-    start.y+=clamp(y-start.y-reachY,0,3.8);
+  const slope=clamp(m.slope,-1,1)*ground;
+  const angle=Math.atan(slope);
+  // Work along the slope tangent. Keep segment lengths fixed, shortening
+  // downhill steps within the available reach instead of moving the hip.
+  const length=adult?13.25:12.25;
+  const down=slope*x;
+  if(down>0) {
+    const maxDrop=Math.max(0,2*length-(y-start.y)-.35);
+    const limit=maxDrop/Math.max(.001,Math.abs(slope));
+    x=Math.sign(x)*Math.min(Math.abs(x),limit);
   }
+  y+=slope*x;
+  roll+=angle;
   const {joint,tip}=hinge(start,{x,y},length,1);
   c.save();
   if(side<0)c.globalAlpha*=.94;
@@ -187,7 +200,7 @@ function arm(c:Ctx,a:Parts,look:Costume,m:Pose,root:Point,side:number,t:number) 
   const style=styles[look.name],dad=look.name==='stephan';
   const legPhase=(m.cycle+(side<0 ? .5:0))*tau;
   const amount=style.arm*m.gait;
-  let swing=.06+side*.12+Math.sin(legPhase-.7)*amount*(.63+.55*m.pace);
+  let swing=.06+side*.12+Math.sin(legPhase)*amount*(.63+.55*m.pace);
   swing=mix(swing,side>0?-1.08:1.75,m.air);
   swing=mix(swing,side>0?1.28:-.75,m.brake);
   swing=mix(swing,side>0?1.6:-.6,m.slide);
@@ -233,12 +246,22 @@ export function drawRig(r:Renderer,row:number,img:HTMLImageElement,width:number,
   const t=r.poseTime, k=80/look.height;
   const child=row<2;
   const breathe=r.stillScenery?0:Math.sin(t*.053+row);
-  const bounce=Math.cos((m.cycle-.17)*tau*2)*m.gait*style.spring;
-  const hipHeight=(child?26.4:28.2)-m.spring+breathe*.52-bounce*(.8+1.15*m.pace)
+  const bounce=Math.cos(m.cycle*tau*2)*m.gait*style.spring;
+  const hipHeight=(child?28.7:30.6)-m.spring+breathe*.38-bounce*(.95+.68*m.pace)
     -m.crouch*11-m.slide*4-m.brake*3-m.turn*2+m.grip*3;
-  const clearance=r.lowCeiling ? height+1 : mix(84*m.size,64*m.size,m.crouch);
+  const clearance=r.lowCeiling ? height+1 : mix(88*m.size,64*m.size,m.crouch);
   const scale=Math.min(m.size,clearance/Math.max(58,hipHeight+(child?53:52)));
   const hip={x:-m.brake*3-m.slide*4,y:-hipHeight};
+  // Both legs share a pelvis. Lower it a little as the heel reaches out
+  // so neither planted foot floats at the edge of its stride.
+  if(m.gait>.01 && m.air<.2){
+    const period=strideDistance(style.period,m.pace);
+    const distance=Math.abs(m.cycle-Math.round(m.cycle*2)*.5)*period;
+    const reach=(child?7:8.2)+m.pace*3.2;
+    const cap=Math.sqrt((child?24.5:26.5)**2-(Math.min(reach,distance)+.9)**2)+5.9;
+    const contact=clamp(1-(distance-reach)/7);
+    hip.y+=Math.max(0,hipHeight-cap)*contact*m.gait;
+  }
   const tilt=m.lean+m.crouch*.46-m.slide*.87+m.dive*.2+m.swim*.84-m.grip*.09;
   const neck=polar(hip,Math.PI-tilt,(look.hip-look.neck)*k);
   const headTilt=m.pitch+m.glance*.15+m.hurt*-.25+tilt*.36;

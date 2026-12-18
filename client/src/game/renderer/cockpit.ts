@@ -1,6 +1,6 @@
 import pilotPhoto from '@assets/lea-alien.png';
 import cabin from '@assets/crew-ship8.webp';
-import {deck, redKey, fingers, fingerHeight, shieldKey} from '../levels/alien';
+import {deck, redKey, fingers, fingerHeight, shieldKey, arena} from '../levels/alien';
 import type { GameEngine } from '../engine';
 import { TILE_SIZE as T, TileType } from '../constants';
 
@@ -91,7 +91,7 @@ export function keyboard(g:GameEngine,start:number,end:number) {
   }
   if(g.level.tiles[deck-5][shieldKey]===TileType.QUESTION_BLOCK)
     label(c,(shieldKey+.5)*T-cam.x,-5*T-18,'UFO-Schild','#68fff5');
-  for(const [i,x] of fingers.entries()){
+  for(const [i,x] of (g.level.keyboardKeys??fingers).entries()){
     const a=x-cam.x,d=x-center;
     if(a < -55 || a>w+55)continue;
     const high=fingerHeight(d),warn=Math.abs(d)<278;
@@ -125,7 +125,10 @@ export function keyboard(g:GameEngine,start:number,end:number) {
     c.restore();
   }
   const boss=g.entities.find(e=>e.type==='boss'&&e.alive);
-  if(boss&&g.renderer.bossGateActive)label(c,144*T-cam.x,-153,'3 Kopfsprünge öffnen das Tor','#76fcfd');
+  if(boss && 'maxHp' in boss && g.renderer.bossGateActive){
+    const x=(arena+4+(g.level.journey?.length??0))*T;
+    label(c,x-cam.x,-153,boss.maxHp+' Kopfsprünge öffnen das Tor','#76fcfd');
+  }
   c.restore();
 }
 
@@ -146,7 +149,7 @@ export function saucer(c:C,x:number,y:number,r:number,t:number) {
   c.restore();
 }
 
-export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,direction:number,flash:number,frame:number,vy:number) {
+export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,maxHp:number,direction:number,flash:number,frame:number,vy:number) {
   if(!pilot?.naturalWidth)return;
   // Original photo: crown y=171, foot y=783. Feelers and tail are decorative.
   const scale=h/(783-171);
@@ -175,8 +178,8 @@ export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,dir
   piece(395,166,110,80,278,166,sway);
   piece(0,164,397,636,0,0,0);
   c.restore();
-  if(hp>0)for(let i=0;i<3;i++){
-    const dx=(i-1)*15,dy=-783*scale-8;
+  if(hp>0)for(let i=0;i<maxHp;i++){
+    const dx=(i-(maxHp-1)/2)*15,dy=-783*scale-8;
     oval(c,dx,dy,5.6,5.6,'#160d3b');
     oval(c,dx,dy,4.4,4.4,i<hp?'#ff4884':'#494563');
     oval(c,dx-1,dy-1.6,1.8,1.1,i<hp?'#ffc9df':'#8c8aae');

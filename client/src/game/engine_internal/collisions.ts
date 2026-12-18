@@ -161,8 +161,8 @@ export function runFlagCollision(engine: GameEngine): boolean {
     const clears = getStickers().filter(id => clearIds.includes(id)).length;
     if (clears >= 8) engine.grantAchievementById('half_worlds');
     if (!engine.tookHitThisLevel) engine.grantAchievementById('no_hit_clear');
-    // Time-trial: finish with > 250s left on the clock (out of LEVEL_TIME=300).
-    if (Math.ceil(engine.time) > 250) engine.grantAchievementById('speedrun_clear');
+    // Time trial for the longer courses: finish in under 90 seconds.
+    if (Math.ceil(engine.time) > 360) engine.grantAchievementById('speedrun_clear');
     if (clears >= LEVELS.length) {
       engine.grantAchievementById('all_levels');
     }

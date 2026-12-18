@@ -33,7 +33,7 @@ await pg.goto(process.env.MOVEMENT_HTML || 'file:///tmp/real.html'); await pg.wa
 
 // ── 1) Sprung-Envelope EINMAL empirisch messen (Standsprung-Höhe + Laufsprung-Weite)
 const env = await pg.evaluate(() => {
-  const g = window.__game; const TS = 32;
+  const g = window.__game; g.stop(); const TS = 32;
   // flaches Bodenlevel wählen (Welt 1) und auf festen Boden setzen
   g.startLevel(0); for (let i = 0; i < 30; i++) g.testStep(1);
   const gr = g.level.groundRow ?? (g.level.height - 2);
@@ -63,8 +63,8 @@ const env = await pg.evaluate(() => {
 // ── 2) je Level das Gitter + Anker extrahieren
 const levels = await pg.evaluate(() => {
   const out = [];
-  for (let idx = 0; idx < 20; idx++) {
-    const g = window.__game; g.startLevel(idx); for (let i = 0; i < 6; i++) g.testStep(1);
+  for (const hero of ['fiona','lea','vio','stephan']) for (let idx = 0; idx < 20; idx++) {
+    const g = window.__game; g.selectedCharacter=hero; g.startLevel(idx); for (let i = 0; i < 6; i++) g.testStep(1);
     const TS = 32, T = g.level.tiles, W = g.level.width, H = g.level.height;
     const gr = g.level.groundRow ?? (H - 2);
     const rows = [];
@@ -72,7 +72,7 @@ const levels = await pg.evaluate(() => {
     const start = g.level.playerStart ? { c: Math.round(g.level.playerStart.x / TS), r: Math.round(g.level.playerStart.y / TS) } : { c: 2, r: gr - 1 };
     const flag = g.level.flagPosition ? { c: Math.round(g.level.flagPosition.x / TS), r: Math.round(g.level.flagPosition.y / TS) } : { c: W - 3, r: gr - 1 };
     const mp = (g.level.movingPlatforms || []).map(p => ({ col: p.centerCol, row: p.centerRow, w: p.widthTiles, amp: p.amplitudeTiles || 0, path: p.path }));
-    out.push({ idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp });
+    out.push({ hero, idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp });
   }
   return out;
 });
@@ -128,14 +128,14 @@ function analyse(L, env) {
 }
 
 console.log(`Sprung-Envelope (gemessen): max. Höhe ${env.maxUp} Kacheln · max. Laufweite ${env.maxDX} Kacheln`);
-console.log('id  theme        flag  reachMax  bis-Flagge?');
+console.log('hero     id  theme        flag  reachMax  bis-Flagge?');
 let fails = 0;
 for (const L of levels) {
   const a = analyse(L, env);
   const status = a.reachable ? 'OK' : `✗ NUR bis Spalte ${a.reachMaxCol}/${a.flagCol}`;
   if (!a.reachable) fails++;
-  console.log(String(L.id).padStart(2), (L.theme || '').padEnd(11), String(a.flagCol).padStart(4), String(a.reachMaxCol).padStart(8), '  ', status, a.reachable ? '' : '  ' + L.name);
+  console.log(L.hero.padEnd(8),String(L.id).padStart(2), (L.theme || '').padEnd(11), String(a.flagCol).padStart(4), String(a.reachMaxCol).padStart(8), '  ', status, a.reachable ? '' : '  ' + L.name);
 }
 console.log('-------------------------------------------------------');
-if (fails === 0) { console.log(`✓ ERREICHBARKEIT: Flagge in allen ${levels.length} Welten rechnerisch erreichbar.`); process.exit(0); }
+if (fails === 0) { console.log(`✓ ERREICHBARKEIT: Flagge in allen ${levels.length} Kombinationen aus Welt und Figur rechnerisch erreichbar.`); process.exit(0); }
 else { console.log(`✗ ERREICHBARKEIT: ${fails} Welt(en) NICHT bis zur Flagge erreichbar (siehe oben).`); process.exit(3); }

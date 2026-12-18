@@ -60,7 +60,8 @@ export function worldBackdrop(r:Renderer,cam:Camera) {
   if(id===1 || id===17)atlas(scenes[6]);
   if(id===17){atlas(surfaces[0]);atlas(surfaces[2]);}
   const progress=clamp(cam.x/Math.max(1,cam.worldWidth-w));
-  const col=(cam.x+w/2)/32;
+  const stage=cam.worldWidth/3;
+  const col=(cam.x+w/2)*90/stage;
   const draw=(index:number,p:number,seam=-Infinity)=>{
     const edge=seam-cam.x, feather=Math.min(100,w*.15);
     if(edge>=w+feather)return false;
@@ -96,8 +97,8 @@ export function worldBackdrop(r:Renderer,cam:Camera) {
   if (ok) {
     if (id===1) draw(20,progress,cam.worldWidth*.43);
     if (id===17) {
-      draw(18,(col-94)/90,90*32);
-      draw(19,(col-184)/77,180*32);
+      draw(18,(col-94)/90,stage);
+      draw(19,(col-184)/77,2*stage);
     }
     c.globalAlpha=1;
     const haze=c.createLinearGradient(0,0,0,h);
@@ -136,18 +137,19 @@ export function paintBank(c:CanvasRenderingContext2D,cam:Camera,theme:string,
   c.save();
   c.imageSmoothingEnabled=true;
   const period=512;
+  const stage=cam.worldWidth/3;
   for(let x=left;x<right;) {
     // Alpine turf, shell sand, then sunlit sandstone along the coast.
-    const transition=index===17 ? (x<135*32?90:180)*32 : Infinity;
+    const transition=index===17 ? (x<stage*1.5?stage:stage*2) : Infinity;
     const blend=smooth((x-transition+80)/160);
-    const id=index!==17 ? index : transition===90*32 ? 17 : 4;
+    const id=index!==17 ? index : transition===stage ? 17 : 4;
     const img=atlas(surfaces[Math.floor(id/6)]) || worldGround(theme);
     if(!img) break;
     const sy=img.height/6, u=x%period, mirror=Math.floor(x/period)%2;
     const y=Math.round(surface(x)), height=bottom-y;
     let span=1;
     while(span<period-u && x+span<right && Math.round(surface(x+span))===y &&
-      !(index===17 && (Math.abs(x+span-90*32)<=80 || Math.abs(x+span-180*32)<=80))) span++;
+      !(index===17 && (Math.abs(x+span-stage)<=80 || Math.abs(x+span-2*stage)<=80))) span++;
     const start=mirror ? period-u-span : u;
     c.save();
     c.translate(x-cam.x+(mirror?span:0),y-cam.y);
@@ -159,7 +161,7 @@ export function paintBank(c:CanvasRenderingContext2D,cam:Camera,theme:string,
     if(blend>0){
       const rock=atlas(surfaces[0])!;
       c.globalAlpha=blend;
-      c.drawImage(rock,start*rock.width/period,(transition===90*32?4:5)*rock.height/6+6,span*rock.width/period,rock.height/6-12,0,0,span,depth);
+      c.drawImage(rock,start*rock.width/period,(transition===stage?4:5)*rock.height/6+6,span*rock.width/period,rock.height/6-12,0,0,span,depth);
       c.globalAlpha=1;
     }
     if(depth>=90) {

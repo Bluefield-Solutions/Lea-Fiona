@@ -34,6 +34,14 @@ export function stepEntities(engine: GameEngine): void {
 
   for (const entity of engine.entities) {
     if (!entity.alive) continue;
+    // Leave distant encounters asleep until the player approaches. In
+    // particular, bosses cannot fire projectiles across the entire course.
+    if (Math.abs(entity.x-player.x)>Math.max(engine.camera.width+256,1152) &&
+        (entity instanceof Coin || entity instanceof Goomba || entity instanceof Bat ||
+         entity instanceof MovingPlatform || entity instanceof Fish || entity instanceof Seagull ||
+         entity instanceof Ghost || entity instanceof Boss || entity instanceof SnakeBoss ||
+         entity instanceof RatBoss || entity instanceof DeerBoss) &&
+         !('isDead' in entity && entity.isDead)) continue;
 
     // Zeitlupen-Uhr: while active, every freezable enemy + their
     // projectiles skip update + physics entirely. Visuals stay frozen
@@ -71,7 +79,8 @@ export function stepEntities(engine: GameEngine): void {
         // In der Arena halten (nicht aus der Kampfzone wandern). Linke Grenze
         // theme-abhängig: Welt 16 (Drache) hat ihre eigene, engere Arena.
         const isDragon = engine.level.theme === 'dragon';
-        const leftBound = (engine.level.theme==='alien' ? arena : isDragon ? 140 : 273) * TILE_SIZE;
+        const leftBound = ((engine.level.journey?.length??0) +
+          (engine.level.theme==='alien' ? arena : isDragon ? 140 : 273)) * TILE_SIZE;
         if (entity.x < leftBound && entity.direction === Direction.LEFT) {
           entity.reverseDirection();
         }

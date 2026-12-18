@@ -1,19 +1,24 @@
 import type { Player } from './entities/player';
 
-// Period is the distance between two plants of the same shoe at regular size.
+// Period is the distance between two plants of the same shoe at a sprint.
 // Body dynamics are cosmetic. Everyone has exactly the same reach in a level.
 export const styles = {
-  fiona:   { period: 77, spring: 1.24, drive: .91, arm: 1.08, settle: .34 },
-  lea:     { period: 87, spring: .94, drive: 1.15, arm: 1.02, settle: .39 },
-  stephan: { period: 97, spring: .76, drive: 1.04, arm: .95, settle: .28 },
-  vio:     { period: 92, spring: .86, drive: .85, arm: .88, settle: .32 },
+  fiona:   { period: 133, spring: 1.24, drive: .91, arm: 1.08, settle: .34 },
+  lea:     { period: 143, spring: .94, drive: 1.15, arm: 1.02, settle: .39 },
+  stephan: { period: 155, spring: .76, drive: 1.04, arm: .95, settle: .28 },
+  vio:     { period: 148, spring: .86, drive: .85, arm: .88, settle: .32 },
 };
 
 export const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 export const clamp = (n:number,min=0,max=1) => Math.min(max,Math.max(min,n));
 
+// Short steps at a walk, then lengthen the stride instead of doubling cadence.
+export function strideDistance(period:number,pace:number) {
+  return period*(.49+.51*pace);
+}
+
 class Pose {
-  cycle=0; gait=0; pace=0; lean=0; pitch=0; slope=0;
+  cycle=0; lead=1; gait=0; pace=0; lean=0; pitch=0; slope=0;
   air=0; vertical=0; crouch=0; slide=0; brake=0; wall=0; dive=0;
   swim=0; climb=0; grip=0; reach=0; climbCycle=0; turn=0; hurt=0;
   spring=0; hair=0; cloth=0; glance=0; size=1;
@@ -54,7 +59,7 @@ export class HeroMotion {
     const hanging=p.isSwinging||p.isVineSwinging;
     const swim=p.inPool || (underwater && !p.onGround);
     const flight=!p.onGround&&!hanging&&!swim&&!p.isClimbing;
-    const walking=p.onGround&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025;
+    const walking=p.onGround&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025&&!reset;
     const speed=clamp(Math.abs(p.velX)/6.8);
     const accel=(p.velX-this.lastSpeed)*p.direction;
     if(this.facing!==p.direction)s.turn=1;
@@ -68,15 +73,23 @@ export class HeroMotion {
     this.velocity=(this.velocity-s.spring*.24)*.67;
     s.spring=clamp(s.spring+this.velocity,-3,6);
     s.size=mix(s.size,p.isPoweredUp?1.175:1,.24);
-    if(walking)s.cycle+=travel/(style.period*s.size);
-    if(p.isClimbing&&!reset)s.climbCycle+=(this.lastY-y)/56;
-    s.gait=mix(s.gait,walking?1:0,walking ? .5:.34);
     s.pace=mix(s.pace,speed,style.settle);
+    if(walking){
+      s.cycle+=travel/(strideDistance(style.period,s.pace)*s.size);
+    }
+    // Preserve which knee was leading at take-off. Switching to a fixed
+    // "jump leg" half way through a stride made the ankles cross in midair.
+    if(this.wasGrounded && flight) {
+      s.lead=s.gait<.25 || Math.sin(s.cycle*Math.PI*2)<0 ? 1 : -1;
+      this.previous.lead=s.lead;
+    }
+    if(p.isClimbing&&!reset)s.climbCycle+=(this.lastY-y)/56;
+    s.gait=mix(s.gait,walking?1:0,walking ? .34:.28);
     s.vertical=mix(s.vertical,p.velY,.54);
     s.air=mix(s.air,flight?1:0,flight ? .52:.64);
     s.crouch=mix(s.crouch,p.isDucking?1:0,.51);
     s.slide=mix(s.slide,p.isSliding?1:0,.55);
-    s.brake=mix(s.brake,p.isSkidding?1:clamp(-accel*.4),.46);
+    s.brake=mix(s.brake,p.isSkidding?1:0,.38);
     s.wall=mix(s.wall,p.isWallSliding?1:0,.44);
     s.dive=mix(s.dive,p.isGroundPounding?1:0,.51);
     s.climb=mix(s.climb,p.isClimbing?1:0,.55);

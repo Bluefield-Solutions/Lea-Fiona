@@ -1,3 +1,4 @@
+import { difficulties } from '../journey';
 // Builds the live entities[] for a freshly-loaded level by mapping the
 // level's EntitySpawn records onto concrete entity instances. Pulled out
 // of engine.startLevel() so the (long) per-type spawn switch lives in
@@ -235,6 +236,12 @@ export function spawnLevelEntities(engine: GameEngine): void {
         break;
       }
     }
+  }
+
+  const hp=difficulties[engine.selectedCharacter].bossHits;
+  for(const actor of engine.entities){
+    if(actor instanceof Boss || actor instanceof RatBoss || actor instanceof SnakeBoss || actor instanceof DeerBoss)
+      actor.hp=actor.maxHp=hp;
   }
 
   // Bewegliche Plattformen aus der Level-Spec erzeugen: jede pendelt um

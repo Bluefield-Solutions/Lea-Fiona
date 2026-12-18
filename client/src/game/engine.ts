@@ -1,3 +1,5 @@
+import { difficulties } from './journey';
+import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
 import { smoothGroundY } from './terrain';
 import {
@@ -242,17 +244,18 @@ export class GameEngine {
   warpFlash = 0;
 
   // --- Spielbarkeit & Fairness (Task #29) ---
-  // Mid-Level-Checkpoint: aktive Position (in Welt-Pixeln) und Flag, ob
-  // der Spieler ihn schon passiert hat. Wird in startLevel() aus
-  // level.checkpoint befüllt; respawnPlayer() benutzt sie statt
-  // playerStart, sobald `checkpointActive` true ist.
-  checkpointActive = false;
-  checkpointSpawn: { x: number; y: number } | null = null;
-  // Welt-X, an der der Spieler die Checkpoint-Säule überquert haben muss.
-  // null = dieses Level hat keinen Checkpoint definiert.
-  private checkpointTriggerX: number | null = null;
-  // Render-Position der Checkpoint-Flagge (Top der Säule).
-  checkpointDrawPos: { x: number; y: number; poleHeight: number } | null = null;
+  // Markers are ordered left to right. Going back never downgrades a save.
+  checkpointIndex = -1;
+  checkpoints: {x:number;y:number;poleHeight:number}[] = [];
+  get checkpointActive() {return this.checkpointIndex>=0;}
+  get checkpointDrawPos() {return this.checkpoints[Math.max(0,this.checkpointIndex)]??null;}
+  get checkpointSpawn() {
+    const cp=this.checkpointDrawPos;
+    return cp ? {x:cp.x,y:cp.y+cp.poleHeight-this.player.normalHeight} : null;
+  }
+  // Old short-course times/ghosts stay intact. Store separate records per
+  // course and difficulty, including when a costume changes during a run.
+  private courseRecord=0;
   // Level-Intro-Karte: zählt von LEVEL_INTRO_FRAMES auf 0 herunter.
   // Die React-Schicht reagiert auf 'levelStart' und blendet die Karte ein;
   // der Wert wird zusätzlich gespiegelt, damit Tests / Debug-UI ihn lesen können.
@@ -430,7 +433,7 @@ export class GameEngine {
   // the new profile's music/SFX volumes immediately.
   reloadFromActiveProfile() {
     this.unlockedLevels = Math.min(Math.max(1, getUnlocked()), LEVELS.length); // echte Progression des aktiven Profils
-    this.carryStats = { lives: PLAYER_START_LIVES, coins: 0, score: 0 };
+    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     audio.applyVolume();
     this.emit('unlock');
     this.emit('hud');
@@ -448,7 +451,7 @@ export class GameEngine {
     // lives/coins/score (matches the user expectation of a real "retry").
     this.input.resetTouchState();
     this.touchJumpTriggered = false;
-    this.carryStats = { lives: PLAYER_START_LIVES, coins: 0, score: 0 };
+    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     this.startLevel(this.currentLevelIndex);
   }
   continueToNextLevel() {
@@ -701,7 +704,7 @@ export class GameEngine {
     this.currentLevelIndex = levelIndex;
     // From the title screen: reset run-stats. From level transitions startLevel keeps them.
     if (this.state === GameState.TITLE || this.state === GameState.GAME_OVER) {
-      this.carryStats = { lives: PLAYER_START_LIVES, coins: 0, score: 0 };
+      this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     }
     this.startLevel(levelIndex);
   }
@@ -723,7 +726,7 @@ export class GameEngine {
     audio.stopMusic();
     this.touchJumpTriggered = false;
     this.input.resetTouchState();
-    this.carryStats = { lives: PLAYER_START_LIVES, coins: 0, score: 0 };
+    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     this.setState(GameState.TITLE);
     audio.startTitleMusic();
   }
@@ -1063,14 +1066,14 @@ export class GameEngine {
     // Flag-Touch. Kleiner ist besser. „Neue Bestzeit" nur, wenn es schon eine
     // frühere Zeit gab und die neue schneller ist.
     const elapsed = Math.max(1, LEVEL_TIME - this.timeBonusInitial);
-    const prevBestTime = getBestTime(this.currentLevelIndex);
-    recordBestTime(this.currentLevelIndex, elapsed);
+    const prevBestTime = getBestTime(this.courseRecord);
+    recordBestTime(this.courseRecord, elapsed);
     this.renderer.levelTime = elapsed;
     this.renderer.levelBestTime = prevBestTime > 0 ? Math.min(prevBestTime, elapsed) : elapsed;
     this.renderer.levelNewTimeRecord = prevBestTime > 0 && elapsed < prevBestTime;
     // Time-Attack-Geist: bei neuer Bestzeit (oder erstem Lauf) die Spur sichern.
     if (prevBestTime === 0 || elapsed < prevBestTime) {
-      saveGhost(this.currentLevelIndex, this.ghostRec);
+      saveGhost(this.courseRecord, this.ghostRec);
     }
     // Sterne-Bewertung (Task #30):
     //   1 Stern — alle drei Sonder-Münzen eingesammelt (im Run oder
@@ -1124,9 +1127,10 @@ export class GameEngine {
     this.levelFrame = 0;
     this.fpsSamples = this.fpsAccum = this.longestFrame = 0;
     this.ghostRec = [];
-    this.ghostPlay = getGhost(levelIndex);
+    this.courseRecord=100+difficulties[this.selectedCharacter].rank*100+levelIndex;
+    this.ghostPlay = getGhost(this.courseRecord);
     const levelInfo = LEVELS[levelIndex];
-    this.level = levelInfo.create();
+    this.level = levelInfo.create(this.selectedCharacter);
     this.renderer.resetBackground();
     this.renderer.setTheme(this.level.theme);
     this.renderer.currentGroundRow = groundRowOf(this.level);
@@ -1205,39 +1209,15 @@ export class GameEngine {
     //   - Mid-Level-Checkpoint zurücksetzen und neu aus Leveldaten lesen.
     //   - Level-Intro-Karte einblenden (React reagiert auf 'levelStart').
     //   - Zeit-Bonus-State für das frische Level neutralisieren.
-    this.checkpointActive = false;
-    this.checkpointSpawn = null;
-    this.checkpointTriggerX = null;
-    this.checkpointDrawPos = null;
+    this.checkpointIndex=-1;
     // Plüsch-Verwandlungs-Tracking auf die Startform (klein) zurücksetzen.
     this.plushPrevBig = false;
     this.plushPrevFire = false;
     this.plushSawPanda = false;
     this.plushSawElephant = false;
-    if (this.level.checkpoint) {
-      const { col, row } = this.level.checkpoint;
-      // Spawn-Punkt: zwei Tiles über dem Flaggenfuß (entspricht
-      // playerStart-Konvention in jedem Level), so steht der Spieler
-      // nach dem Tod direkt auf festem Grund.
-      this.checkpointSpawn = {
-        x: col * TILE_SIZE,
-        y: row * TILE_SIZE - (this.player.jungleControls ? this.player.normalHeight : 2*TILE_SIZE),
-      };
-      // Trigger-X: Mitte der Säule. Sobald Spielerin diesen Wert
-      // mit dem Body-Center kreuzt, gilt der Checkpoint als aktiviert.
-      this.checkpointTriggerX = col * TILE_SIZE + TILE_SIZE / 2;
-      // Render-Position: Säule reicht von row-5 bis row (5 Tiles hoch,
-      // bewusst kürzer als die Ziel-Flagge so dass beide visuell
-      // unterscheidbar sind). Vorher 9 Tiles -> ragte fast bis zum HUD und
-      // las sich wie ein senkrechter Balken/Artefakt statt einer Fahne.
-      // poleHeight ist die Höhe in Welt-Pixeln.
-      const poleTopRow = Math.max(0, row - 5);
-      this.checkpointDrawPos = {
-        x: col * TILE_SIZE,
-        y: poleTopRow * TILE_SIZE,
-        poleHeight: (row - poleTopRow) * TILE_SIZE,
-      };
-    }
+    this.checkpoints=(this.level.journey?.checkpoints??[]).map(({col,row})=>({
+      x:col*TILE_SIZE, y:(row-5)*TILE_SIZE, poleHeight:5*TILE_SIZE,
+    }));
     this.timeBonusInitial = 0;
     this.timeBonusRemaining = 0;
     this.timeBonusDrainPerFrame = 0;
@@ -1327,28 +1307,19 @@ export class GameEngine {
     this.emit('levelStart');
   }
 
-  /**
-   * Player-vs-Checkpoint-Test: einmaliger Trigger pro Level. Sobald
-   * die Spielfigur die Säule passiert, swap auf "aktiv" inkl. SFX,
-   * Partikeln und Floating-Text. Idempotent.
-   */
   private checkCheckpointActivation() {
-    if (this.checkpointActive) return;
-    if (this.checkpointTriggerX === null || !this.checkpointSpawn) return;
-    if (this.player.isDead) return;
-    const playerCenterX = this.player.x + this.player.width / 2;
-    if (playerCenterX < this.checkpointTriggerX) return;
-    this.checkpointActive = true;
+    if(this.player.isDead || this.inBonusRoom)return;
+    const cx=this.player.x+this.player.width/2;
+    const previous=this.checkpointIndex;
+    while(this.checkpointIndex+1<this.checkpoints.length &&
+          cx>=this.checkpoints[this.checkpointIndex+1].x+TILE_SIZE/2)this.checkpointIndex++;
+    if(previous===this.checkpointIndex)return;
+    const cp=this.checkpoints[this.checkpointIndex];
+    if(this.level.journey?.rank===0 && this.level.theme!=='alien')this.player.shieldCharges=1;
+    this.spawnStarParticles(cp.x+4,cp.y+8);
+    this.particles.push(this.acquireFloatingText(cp.x+4,cp.y,
+      'Checkpoint '+(this.checkpointIndex+1)+'/'+this.checkpoints.length));
     audio.playSfx('powerup');
-    // Goldsterne rund um die Säule.
-    if (this.checkpointDrawPos) {
-      const cx = this.checkpointDrawPos.x + 4;
-      const cy = this.checkpointDrawPos.y + 8;
-      this.spawnStarParticles(cx, cy);
-      this.particles.push(
-        this.acquireFloatingText(cx, cy - 8, 'Checkpoint!'),
-      );
-    }
     this.emit('checkpoint');
   }
 
@@ -1644,6 +1615,7 @@ export class GameEngine {
         this.player.velY=Math.min(this.input.jump ? 2.4 : 5,this.player.velY);
       }
     }
+    applyFields(this,beforeGravity);
     const hadStar=this.player.starTimer>0;
     this.player.update(1);
     if (hadStar && this.player.starTimer%60===0) this.emitEvent('hud');
@@ -1957,6 +1929,7 @@ export class GameEngine {
 
       this.checkEntityCollisions();
       this.checkCheckpointActivation();
+      collectCrystals(this);
       this.checkFlagCollision();
       this.checkBossGate();
     }
@@ -2065,7 +2038,7 @@ export class GameEngine {
       e.pressed = true;
       const pan = Math.max(-1, Math.min(1, (e.x + e.width / 2 - (this.camera.x + CANVAS_WIDTH / 2)) / (CANVAS_WIDTH / 2)));
       audio.playSfx('powerup', pan);
-      this.particles.push(this.acquireFloatingText(e.x + e.width / 2, e.y - 6, 'Match!'));
+      this.particles.push(this.acquireFloatingText(e.x + e.width / 2, e.y - 6, e.group>=1000?'Tor offen!':'Match!'));
       for (const d of this.entities) {
         if (d instanceof Door && d.group === e.group && !d.open) {
           d.open = true;
@@ -2394,6 +2367,7 @@ export class GameEngine {
     this.player.isJumping = false;
     if (this.player.jungleControls) this.camera.snapTo(spawn.x + this.player.width/2, spawn.y + this.player.height/2);
     this.player.deathTimer = 0;
+    if(this.level.journey?.rank===0 && this.level.theme!=='alien')this.player.shieldCharges=1;
     // Bugfix: Beim Tod (klein) wird die Musik gestoppt und das Todes-Jingle
     // gespielt. Beim Wiedereinstieg (noch Leben übrig) muss die Level-Musik
     // wieder anlaufen — sonst bleibt der Rest des Versuchs stumm.

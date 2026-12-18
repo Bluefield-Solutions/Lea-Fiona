@@ -1,3 +1,4 @@
+import { extendWorld, type Hero, type Journey } from './journey';
 import { createAlienLevel } from './levels/alien';
 import { TileType, EntityType, ThemeName, TILE_SIZE } from './constants';
 import type { HillSpec } from './terrain';
@@ -91,6 +92,8 @@ import type { HillSpec } from './terrain';
   }
 
   export interface LevelData {
+    journey?: Journey;
+    keyboardKeys?: number[];
     name: string;
     theme: ThemeName;
     width: number;
@@ -158,10 +161,10 @@ import type { HillSpec } from './terrain';
     name: string;
     subtitle: string;
     theme: ThemeName;
-    create: () => LevelData;
+    create: (character?:Hero) => LevelData;
   }
 
-  export const LEVELS: LevelInfo[] = [
+  const originals: LevelInfo[] = [
     { id: 1, name: 'Dschungel Abenteuer', subtitle: 'Der Anfang', theme: 'jungle', create: createJungleLevel },
     { id: 2, name: 'Plüsch-Traumland', subtitle: 'Bei den Kuscheltieren', theme: 'plush', create: createPlushLevel },
     { id: 3, name: 'Wald der Dämmerung', subtitle: 'Vom Tag bis in die Nacht', theme: 'forest', create: createForestLevel },
@@ -183,6 +186,11 @@ import type { HillSpec } from './terrain';
     { id: 19, name: 'Stephans Urlaub', subtitle: 'Endlich Ferien!', theme: 'vacation', create: createVacationLevel },
     { id: 20, name: 'Leas Alien-Raumschiff', subtitle: 'Alarm auf der Tastatur', theme: 'alien', create: createAlienLevel },
   ];
+
+  export const LEVELS: LevelInfo[] = originals.map(info=>({
+    ...info,
+    create: (hero:Hero='fiona') => extendWorld(info.create(),hero),
+  }));
 
   export function isSolidTile(type: TileType): boolean {
     return isSolidForCollision(type);

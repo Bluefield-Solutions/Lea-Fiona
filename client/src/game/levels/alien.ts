@@ -24,7 +24,7 @@ export function createAlienLevel(): LevelData {
   for(const col of [8,81,134]) addCoinRow(col,2,deck-7);
   for(const x of [redKey,...fingers]) addCoinArc(x/T-2,5,deck-3,2);
   entities.push({type:EntityType.BOSS,x:150*T,y:(deck-3)*T});
-  return {name:'Leas Alien-Raumschiff',theme:'alien',width,height,groundRow:deck,tiles,entities,
+  return {name:'Leas Alien-Raumschiff',theme:'alien',keyboardKeys:[...fingers],width,height,groundRow:deck,tiles,entities,
     shieldBlocks:[shieldKey+','+(deck-5)],playerStart:{x:3*T,y:(deck-2)*T},
     flagPosition:{x:164*T,y:(deck-9)*T},checkpoint:{col:85,row:deck},
     bossGate:{col:gate,rowTop:0,rowBottom:deck-1},
@@ -48,7 +48,7 @@ export function keyboardContact(g:GameEngine) {
     g.playerHit();
     return;
   }
-  for(const x of fingers) {
+  for(const x of g.level.keyboardKeys??fingers) {
     const d=cx-x;
     if(Math.abs(d)<17+p.width*.25 && bottom>deck*T-fingerHeight(d)+4) {
       g.playerHit();

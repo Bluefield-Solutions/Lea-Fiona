@@ -255,7 +255,7 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
   // One stride follows distance travelled. The gait and torso motion
   // therefore stay in sync during acceleration, braking and changes in slope.
   const swim=dead||duck||slam ? 0 : r.swimDepth;
-  const phase = swim ? r.poseTime/8 : r.jungleStride / (powered ? 24 : 21);
+  const phase = swim ? r.poseTime/8 : r.heroPose ? r.heroPose.cycle*4 : r.jungleStride / (powered ? 24 : 21);
   const fraction=phase-Math.floor(phase);
   const moving = !airborne && !duck && !skid && Math.abs(vx)>.45;
   const pose = swim ? gait[Math.floor(phase)%4] : duck ? 7 : dead || skid || slam || wall ? 6 : airborne ? (vy<.8?5:6)
@@ -333,26 +333,6 @@ export function jungleHero(r: Renderer, row: number, w: number,h: number, frame:
     const target: Rect = sheet ? sheet.poses[next] : [next*288,row*320+315-bodyH,288,bodyH];
     const t = (fraction - 1 + blendZone) / blendZone;
     blendStride(c, img, rect, target, center, dw, dh, t*t*(3-2*t));
-  } else if(!suit&&(moving||swim)&&!sit&&!dead&&!slam&&!wall&&(pose===1||pose===3)){
-    // Only articulate separated feet. In passing poses one shoe crosses
-    // the centreline and must be drawn as part of the continuous sprite.
-    const hip=.80;
-    const turn = -Math.sin(fraction * Math.PI * 2 / (1 - blendZone)) * (swim ? .13 : .1);
-    const [u,v,a,b]=rect;
-    const middle=sheet===monkey ? .57:.5;
-    const edge=-dw*center;
-    const joint=(hip-1)*dh;
-    for(const side of [-1,1]){
-      const x0=side<0?0:middle,span=side<0?middle:1-middle;
-      const pivot=edge+dw*(middle+side*.055);
-      c.save();c.translate(pivot,joint);
-      const swing=turn;
-      c.rotate(swing*(side<0 ? -.84:1));
-      stamp(c,img,[u+a*x0,v+b*(hip-.026),a*span,b*(1.026-hip)],
-        edge+x0*dw-pivot,-.026*dh,dw*span,dh*(1.026-hip));
-      c.restore();
-    }
-    stamp(c,img,[u,v,a,b*hip],edge,-dh,dw,dh*hip);
   }else {
     if((moving||swim)&&(pose===2||pose===4)) c.rotate(Math.sin(fraction*Math.PI*2)*.018);
     stamp(c,img,rect,-dw*center,-dh,dw,dh);
