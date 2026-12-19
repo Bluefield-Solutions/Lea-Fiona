@@ -149,8 +149,8 @@ function buildSection(l:LevelData,j:Journey,section:Section,index:number,g:numbe
       shelf(5,1,3);
       shelf(bridge.start,bridge.height,bridge.width);
       shelf(30,bridge.height,4);
-      coins(5,1,3);coins(9,3,4);coins(26,3,4);
-      for(const x of [12,20,27])coins(x-1,4,3,1.35);
+      coins(5,1,3);coins(9,3,3);coins(28,3,2);
+      coins(14,3,5,1.4);coins(22,3,4,1.4);
       gem(31,3);
       if(rank>=1)pillar(16,1);
       if(rank>=2)pillar(24,1);

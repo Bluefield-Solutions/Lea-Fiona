@@ -54,8 +54,8 @@ export class Pursuit {
     if(race){
       this.clock++;
       const pace=this.speed*(.6+.4*Math.min(1,this.clock/70));
-      const lag=Math.max(0,x-this.front-Math.min(265,g.camera.width*.36));
-      this.front+=(pace+Math.min(5,lag*.064))*(this.brake>0 ? .32 : 1);
+      const lag=Math.max(0,x-this.front-Math.min(151,g.camera.width*.22));
+      this.front+=(pace+Math.min(5.5,lag*.12))*(this.brake>0 ? .57 : 1);
       if(this.brake)this.brake--;
       const beat=g.melody.beat;
       if(Math.floor(beat)!==this.cueBeat){

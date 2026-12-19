@@ -69,7 +69,7 @@ export class Camera {
     const rawLook = focus ? Math.max(-this.width*.22,Math.min(this.width*.22,focus*.44)) : moveDir === this.lookDir
       ? this.lookDir * Math.min(this.width*.24,Math.abs(playerVelX)*CAMERA_LOOKAHEAD) : 0;
     // Leave room for the pursuer without losing sight of the next jump.
-    const lead=rawLook*(1-.65*chase)-chase*this.width*.055;
+    const lead=rawLook*(1-.8*chase)-chase*this.width*.072;
     this.lookAhead += (lead - this.lookAhead) * CAMERA_LOOKAHEAD_SMOOTH;
     this.targetX = playerX - this.width / 2 + this.lookAhead;
 

@@ -527,15 +527,17 @@ function drawCaveAmbient(this: Renderer, cameraX: number, _cameraY: number, canv
   const pseudoRand = pseudoRandom;
 
   ctx.save();
-  const vignette = ctx.createRadialGradient(
-    canvasW / 2, canvasH / 2, canvasW * 0.25,
-    canvasW / 2, canvasH / 2, canvasW * 0.7
-  );
-  vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vignette.addColorStop(0.7, 'rgba(0, 0, 0, 0.15)');
-  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.4)');
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, canvasW, canvasH);
+  // The lens stays in screen space while the world zooms. Reuse its
+  // texture instead of evaluating a full radial gradient every frame.
+  const lens=this.getBgGradCache('cave-lens',(c,w,h)=>{
+    const vignette=c.createRadialGradient(w/2,h/2,w*.25,w/2,h/2,w*.7);
+    vignette.addColorStop(0,'rgba(0,0,0,0)');
+    vignette.addColorStop(.7,'rgba(0,0,0,.15)');
+    vignette.addColorStop(1,'rgba(0,0,0,.4)');
+    c.fillStyle=vignette;
+    c.fillRect(0,0,w,h);
+  });
+  ctx.drawImage(lens,0,0,canvasW,canvasH);
 
   for (let i = 0; i < 5; i++) {
     const seed = i * 4519;
@@ -565,7 +567,7 @@ function drawCaveAmbient(this: Renderer, cameraX: number, _cameraY: number, canv
   // Tanzender Staub: feine helle Partikel, die langsam schweben und im
   // einfallenden Licht aufblitzen — macht die Lichtschächte volumetrisch.
   if (this.quality !== 'low') {
-    ctx.globalCompositeOperation = 'screen';
+    if(!this.cachedGrade)ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 36; i++) {
       const seed = i * 197.3;
       const bx = pseudoRand(seed) * canvasW * 1.4;
@@ -763,8 +765,13 @@ function drawThemedRays(this: Renderer, cameraX: number, W: number, H: number) {
   const ctx = this.ctx;
   const t = this.time;
   ctx.save();
-  ctx.globalCompositeOperation = 'screen';
+  if(!this.cachedGrade)ctx.globalCompositeOperation = 'screen';
   const rayBottom = H * 0.82;
+  const grad = ctx.createLinearGradient(0, 0, 0, rayBottom);
+  grad.addColorStop(0, `rgba(${cfg.col},${cfg.peak})`);
+  grad.addColorStop(0.5, `rgba(${cfg.col},${cfg.peak * 0.45})`);
+  grad.addColorStop(1, `rgba(${cfg.col},0)`);
+  ctx.fillStyle = grad;
   for (let i = 0; i < cfg.count; i++) {
     const seed = i * 4231;
     const baseX = pseudoRandom(seed) * W * 1.5;
@@ -773,11 +780,6 @@ function drawThemedRays(this: Renderer, cameraX: number, W: number, H: number) {
     const topX = x + sway;
     const botX = x + sway * 0.5 - cfg.slant;
     const rayW = 24 + pseudoRandom(seed + 1) * 42;
-    const grad = ctx.createLinearGradient(0, 0, 0, rayBottom);
-    grad.addColorStop(0, `rgba(${cfg.col},${cfg.peak})`);
-    grad.addColorStop(0.5, `rgba(${cfg.col},${cfg.peak * 0.45})`);
-    grad.addColorStop(1, `rgba(${cfg.col},0)`);
-    ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(topX - rayW * 0.3, 0);
     ctx.lineTo(topX + rayW * 0.3, 0);
@@ -1855,9 +1857,15 @@ function drawDynamicLighting(
   const W = this.viewportW, H = this.viewportH;
   if (!_lightCanvas) _lightCanvas = document.createElement('canvas');
   const lc = _lightCanvas;
-  if (lc.width !== W || lc.height !== H) { lc.width = W; lc.height = H; }
-  const lctx = lc.getContext('2d');
-  if (!lctx) return;
+  // Low-frequency light masks need no per-pixel detail. Bucket the
+  // offscreen size to avoid reallocating on each camera zoom tick.
+  const scale=this.cachedGrade?.35:.65;
+  const w=Math.ceil(W*scale/64)*64,h=Math.ceil(H*scale/64)*64;
+  if(lc.width!==w)lc.width=w;
+  if(lc.height!==h)lc.height=h;
+  const lctx=lc.getContext('2d');
+  if(!lctx)return;
+  lctx.setTransform(w/W,0,0,h/H,0,0);
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, W, H);
   lctx.fillStyle = `rgba(${tint},${darkness})`;
@@ -1872,7 +1880,10 @@ function drawDynamicLighting(
     lctx.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
   }
   lctx.globalCompositeOperation = 'source-over';
-  this.ctx.drawImage(lc, 0, 0);
+  this.ctx.save();
+  this.ctx.imageSmoothingEnabled=true;
+  this.ctx.drawImage(lc,0,0,W,H);
+  this.ctx.restore();
 }
 
 function drawSchoolAmbient(this: Renderer, cameraX: number, _cameraY: number, canvasW: number, canvasH: number) {

@@ -1,4 +1,4 @@
-import { difficulties } from './journey';
+import { difficulties, SPAN } from './journey';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
 import { Duel } from './duel';
@@ -2797,6 +2797,7 @@ export class GameEngine {
 
     const chosen: number[] = [];
     const spotOk = (col: number) =>
+      (!lv.journey || col<lv.journey.start || col>=lv.journey.start+SPAN) &&
       solid(col, ground) &&                                  // fester Boden zum Hinkommen
       empty(col, blockRow) && empty(col, blockRow - 1) && empty(col, blockRow + 1) &&
       empty(col - 1, blockRow) && empty(col + 1, blockRow) && // seitlich frei
