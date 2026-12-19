@@ -29,7 +29,11 @@ test('level starts behind quick settings, resumes after settings and rotation, s
   await page.evaluate(() => (window as any).__game.returnToTitle());
   await expect(page.getByTestId('quick-settings-panel')).toHaveCount(0);
   await page.getByTestId('button-quick-settings').tap();
-  await page.evaluate(() => (window as any).__game.startLevel(1));
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.currentLevelIndex = 1;
+    g.restartCurrentLevel();
+  });
   await page.waitForFunction(() => (window as any).__game.levelFrame > 4);
   await expect(page.getByTestId('button-touch-left')).toBeVisible();
   await page.keyboard.down('ArrowLeft');
@@ -108,23 +112,26 @@ test('two thumbs can walk, sprint both ways, jump and cancel independently', asy
     client.send('Input.dispatchTouchEvent',{type,touchPoints});
   const thumb=(dx:number,dy=0)=>({id:1,x:c.x+dx,y:c.y+dy});
   const jump={id:2,...j};
+  // A CDP acknowledgement can precede the browser's coalesced pointermove.
+  const check = (expected: Partial<typeof neutral>) =>
+    expect.poll(() => input(page), {intervals:[16,32,64]}).toEqual({...neutral, ...expected});
   await touch('touchStart',thumb(15));
-  expect(await input(page)).toEqual({...neutral,right:true});
+  await check({right:true});
   await touch('touchMove',thumb(40));
-  expect(await input(page)).toEqual({...neutral,right:true,run:true});
+  await check({right:true,run:true});
   await page.waitForFunction(() => (window as any).__game.player.isRunning);
   await touch('touchStart',thumb(40),jump);
-  expect(await input(page)).toEqual({...neutral,right:true,run:true,jump:true});
+  await check({right:true,run:true,jump:true});
   await touch('touchMove',thumb(-40),jump);
-  expect(await input(page)).toEqual({...neutral,left:true,run:true,jump:true});
-  await touch('touchEnd',jump);
-  expect(await input(page)).toEqual({...neutral,jump:true});
+  await check({left:true,run:true,jump:true});
+  await touch('touchEnd',thumb(-40));
+  await check({jump:true});
   await touch('touchEnd');
   await touch('touchStart',thumb(40));
-  expect(await input(page)).toEqual({...neutral,right:true,run:true});
+  await check({right:true,run:true});
   await touch('touchMove',thumb(0,32));
-  expect(await input(page)).toEqual({...neutral,down:true});
+  await check({down:true});
   await touch('touchCancel');
-  expect(await input(page)).toEqual(neutral);
+  await check({});
   expect(await center(page,'touch-wheel')).toEqual(c);
 });

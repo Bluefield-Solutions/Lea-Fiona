@@ -318,7 +318,6 @@ export default function GamePage() {
   // State verlassen.
   const [bonus, setBonus] = useState<{ initial: number; remaining: number } | null>(null);
 
-
   const refreshProfileState = useCallback(() => {
     setProfiles(listProfiles());
     setActiveProfile(getActiveProfile());
@@ -1402,7 +1401,7 @@ export default function GamePage() {
                 maxHeight: 'calc(100% - clamp(58px, 9vh, 80px) - var(--lf-bottom) - 6px)',
                 overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain',
                 padding: 16, borderRadius: 18,
-                background: 'rgba(18,14,38,0.78)',
+                background: 'linear-gradient(150deg,rgba(26,59,80,.97),rgba(12,21,45,.96))',
                 backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)',
                 border: '1px solid rgba(255,255,255,0.16)',
                 boxShadow: '0 18px 48px rgba(0,0,0,0.5)',
