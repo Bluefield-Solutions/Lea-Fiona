@@ -107,6 +107,7 @@ export class Renderer {
   heroFacing=1;
   stillScenery = false;
   cachedGrade = true;
+  heroLight=0;
   lowCeiling = false;
   jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur

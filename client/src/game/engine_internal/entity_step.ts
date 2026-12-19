@@ -63,6 +63,7 @@ export function stepEntities(engine: GameEngine): void {
     } else if (entity instanceof Switch || entity instanceof Door || entity instanceof FireBarrier) {
       entity.update(1);              // Animation; Logik macht die Engine (Player-/Fireball-Pass)
     } else if (entity instanceof Goomba) {
+      entity.notice(player.x+player.width/2,player.y+player.height,engine.level.journey?.rank??0);
       entity.update(1);
       if (!entity.isDead) {
         const result = physics.moveEntity(entity);
@@ -151,6 +152,7 @@ export function stepEntities(engine: GameEngine): void {
       }
     } else if (entity instanceof Bat) {
       entity.activate(player.x);
+      entity.evade(player.x+player.width/2,player.y+player.height*.4);
       entity.update(1);
       // Flatter-Dino macht ein leises Flügel-„Flatter" (nur plush, nah, gedrosselt).
       if (plush && entity.active && dinoNear(entity)) {
@@ -579,6 +581,8 @@ export function stepEntities(engine: GameEngine): void {
         entity.bounce();
       }
     }
+    if(entity instanceof Boss || entity instanceof DeerBoss || entity instanceof RatBoss || entity instanceof SnakeBoss)
+      engine.duel.observe(engine,entity);
     advanceEnemy(entity,beforeX);
   }
 

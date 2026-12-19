@@ -157,7 +157,18 @@ function assemble(img:HTMLImageElement,id:number) {
   }
   const back={pants:shade(pants),flesh:shade(front.flesh),sleeve:shade(front.sleeve),
     hand:shade(front.hand),shoe:shade(front.shoe)};
-  return {head:cut(look.head),shirt:cut(look.shirt),front,back,
+  // A thin directional highlight follows the real head and shoulder masks.
+  // Bake each mask once, then vary its intensity as the actor passes a light.
+  function rim(piece:HTMLCanvasElement){
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    const c=cv.getContext('2d')!;
+    c.drawImage(piece,0,0);
+    c.globalCompositeOperation='destination-out';c.drawImage(piece,4,6);
+    c.globalCompositeOperation='source-in';c.fillStyle='#ffedb9';c.fillRect(0,0,w,h);
+    return cv;
+  }
+  const head=cut(look.head),shirt=cut(look.shirt);
+  return {head,shirt,headLight:rim(head),shirtLight:rim(shirt),front,back,
     prop:look.prop && cut(look.prop),skirt:look.skirt && cut(look.skirt),
     tail:id===4 ? cut('M75 0H212L197 39Q147 83 180 140L202 147L166 208L167 245H75Z')
       :id===8 ? cut('M72 209H155L170 223L152 301L187 327L187 346H72Z'):undefined,
@@ -269,7 +280,7 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   c.imageSmoothingEnabled=true;
   const shoulder=polar(hip,Math.PI-tilt,spine-4.1);
   shoulder.y-=m.grip*5+special.wheel*6;
-  const twist=Math.sin(m.cycle*tau+.06)*m.gait*1.38+special.action*(special.swing-.5)*3;
+  const twist=Math.sin(m.cycle*tau+.06)*m.gait*1.38-m.twist*1.12+special.action*(special.swing-.5)*3;
   const front=arm(m,{x:shoulder.x-5.8+twist,y:shoulder.y+twist*.31},1,style.arm,special);
   const back=arm(m,{x:shoulder.x+5-twist,y:shoulder.y-twist*.31},-1,style.arm,special);
   if(a.tail){
@@ -299,7 +310,9 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   c.drawImage(a.front.pants,-8.6,-5.7,17.2,12.4); c.restore();
   leg(c,a.front,look,near,toy);
   c.save();c.translate(hip.x,hip.y);c.rotate(tilt);
+  c.scale(1-.036*Math.abs(m.twist),1);
   c.scale(k,k);c.drawImage(a.shirt,-look.spine,-look.hip);
+  if(r.heroLight>.05){c.save();c.globalAlpha*=r.heroLight*.83;c.drawImage(a.shirtLight,-look.spine,-look.hip);c.restore();}
   if(a.skirt){
     c.rotate(m.cloth*.36-tilt*.66);
     c.drawImage(a.skirt,-look.spine,-look.hip);
@@ -309,6 +322,7 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   c.fillStyle=look.skin[1];c.fillRect(-3,-4,7,7);
   c.scale(k,k);c.translate(-look.spine,-look.neck);
   c.drawImage(a.head,0,0);
+  if(r.heroLight>.05){c.save();c.globalAlpha*=r.heroLight*.8;c.drawImage(a.headLight,0,0);c.restore();}
   if(!r.stillScenery && id<8 && id!==6){
     c.translate(0,top);
     blink(c,id,t,m);

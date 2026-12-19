@@ -1,6 +1,8 @@
 import { difficulties } from './journey';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
+import { Duel } from './duel';
+import { Pursuit } from './pursuit';
 import { Melody } from './melody';
 import { smoothGroundY } from './terrain';
 import {
@@ -1210,6 +1212,8 @@ export class GameEngine {
     //   - Level-Intro-Karte einblenden (React reagiert auf 'levelStart').
     //   - Zeit-Bonus-State für das frische Level neutralisieren.
     this.melody.reset(this);
+    this.duel.reset();
+    this.pursuit.reset(this);
     this.checkpointIndex=-1;
     // Plüsch-Verwandlungs-Tracking auf die Startform (klein) zurücksetzen.
     this.plushPrevBig = false;
@@ -1343,6 +1347,8 @@ export class GameEngine {
     return 0;
   }
 
+  readonly duel=new Duel();
+  readonly pursuit=new Pursuit();
   readonly melody=new Melody();
 
   private atEdge(x:number,y:number) {
@@ -1848,12 +1854,14 @@ export class GameEngine {
       }
     }
     if (this.player.landedThisFrame) {
-      audio.playSfx('land');
+      const impact = this.player.landingSpeed;
+      const weight=this.player.character==='stephan'?.87:this.player.character==='fiona'?1.14:1;
+      audio.playSfx('land',this.panForWorldX(this.player.x),weight*(1.07-Math.min(14,impact)*.013));
       // Game-Feel: kick up a dust puff on landing, scaled by impact speed.
       // Tiny hops (peakFallVelY <= 4) stay clean; hard falls puff to both
       // sides for a heavier "thud".
-      const impact = this.player.peakFallVelY;
-      if (impact > 4) {
+
+      if (impact > 4 && !this.player.inPool && !this.player.jumpedThisFrame) {
         const fx = this.player.x + this.player.width / 2;
         const fy = this.player.y + this.player.height;
         this.spawnDust(fx, fy, -1);
@@ -2020,6 +2028,7 @@ export class GameEngine {
     }
 
     stepEntities(this);
+    this.duel.update(this);
 
     const beforeCarry=body.x;
     // Use the nearby actors already visited for platform contacts as gaze targets.
@@ -2122,13 +2131,14 @@ export class GameEngine {
       const look=this.input.down ? 1 : p.isClimbing || p.grappleActive ? -1 : glance;
       const support=this.landingPreview(cx,feet);
       this.melody.update(this);
+      this.pursuit.update(this);
       p.motion.advance(p,travel,this.level.theme==='underwater',look,support,headHit,this.atEdge(cx,feet));
       this.melody.contact(this);
       const reduced=this.motionReduced();
-      this.sceneWide=reduced ? 0 : Math.max(this.melody.reveal*.055,focus ? .046 : 0,
+      this.sceneWide=reduced ? 0 : Math.max(this.duel.active ? .072 : 0,this.pursuit.wide*.085,this.melody.reveal*.055,focus ? .046 : 0,
         p.isSwinging||p.isVineSwinging||p.grappleActive ? .036 : 0);
       this.updateSpeedZoom();
-      this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support,reduced?0:focus,reduced?0:p.motion.current.balance);
+      this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.velY,p.onGround,support,reduced?0:focus,reduced?0:p.motion.current.balance,reduced?0:this.pursuit.wide);
       if (this.bonusRoom) {
         const {left,right,top,bottom}=this.bonusRoom;
         this.camera.x=(left+right-this.camera.width)/2;
@@ -2369,6 +2379,8 @@ export class GameEngine {
   private respawnPlayer() {
     this.riding=null;
     this.melody.clearEffects();
+    this.duel.reset();
+    this.pursuit.reset(this,true);
     this.bonusRoom = null;
     // Spielbarkeit: wenn der Spieler den Mid-Level-Checkpoint passiert
     // hat, respawnen wir dort statt ganz am Anfang. Das gilt nur

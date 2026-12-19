@@ -1,3 +1,6 @@
+import { middleDistance, lightScene, footLight } from '../renderer/depth';
+import { race, wave } from '../renderer/race';
+import { bridge } from '../journey';
 import { festival, drawMelody } from '../renderer/festival';
 import { drawJourney } from '../journeyEffects';
 import { atmosphere, aura, finishBank, foreground, wind } from '../renderer/scenery';
@@ -110,6 +113,8 @@ function renderSurface(engine: GameEngine): void {
     engine.renderer.drawAerialHaze(engine.renderer.viewportW, engine.renderer.viewportH);
   }
 
+  middleDistance(engine);
+  lightScene(engine);
   atmosphere(engine.renderer,engine.camera,engine.level.theme);
   festival(engine);
   const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
@@ -165,6 +170,8 @@ function renderSurface(engine: GameEngine): void {
   for (let row = startRow; row <= endRow; row++) {
     for (let col = startCol; col <= endCol; col++) {
       const tile = engine.level.tiles[row][col];
+      const q=engine.pursuit;
+      if(q.enabled && row===q.row && col>=q.left && col<q.left+bridge.width+4 && tile===TileType.WOOD_PLATFORM)continue;
       if(alien) {
         if(row>=groundBaseRow)continue;
         if(tile===TileType.QUESTION_BLOCK || tile===TileType.QUESTION_BLOCK_USED) {
@@ -467,6 +474,7 @@ function renderWorldLayer(engine: GameEngine): void {
   const alien = engine.level.theme === 'alien';
   const groundBaseRow = groundRowOf(engine.level);
   const room = engine.bonusRoom;
+  engine.renderer.heroLight=0;
   if (room) bonusGrotto(engine.renderer, engine.camera, room);
   else renderSurface(engine);
 
@@ -712,7 +720,7 @@ function renderWorldLayer(engine: GameEngine): void {
     // Telegraphing (Audit D1): schnelle Angreifer holen sichtbar aus. Solange
     // windupTimer > 0 läuft, schwebt ein pulsierendes Warn-„!" über dem Gegner
     // — faires Vorwarn-Fenster für Kinder, bevor Sturz/Sprint/Abschuss startet.
-    if ((entity instanceof Hornet || entity instanceof Seagull
+    if ((entity instanceof Goomba || entity instanceof Hornet || entity instanceof Seagull
          || entity instanceof BanzaiBill || entity instanceof CharginChuck)
         && !entity.isDead && entity.windupTimer > 0) {
       drawEnemyTelegraph(engine.renderer.ctx, screen.x+entity.width/2,screen.y,engine.renderer.stillScenery?0:pose.time);
@@ -761,12 +769,15 @@ function renderWorldLayer(engine: GameEngine): void {
       i<=engine.checkpointIndex, engine.renderer.time,
     );
   }
+  race(engine);
+  wave(engine);
   drawJourney(engine);
   drawMelody(engine);
 
   if (!engine.player.isDead || engine.player.deathTimer < 90) {
     const playerScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s);
     heroShadow(engine,playerScreen.x,playerScreen.y,groundBaseRow);
+    footLight(engine,playerScreen.x,playerScreen.y);
     // Time-Attack-Geist: interpolierte, durchsichtige Figur der Bestzeit-Spur.
     if (engine.ghostPlay && getSettings().showGhost) {
       const gp = engine.ghostPlay;

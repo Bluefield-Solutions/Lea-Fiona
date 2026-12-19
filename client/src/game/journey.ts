@@ -15,7 +15,7 @@ export type Journey = {
   fields:Field[]; gems:{x:number;y:number;taken:boolean}[]; collected:number;
 };
 
-type Section = 'vine'|'canopy'|'ferry'|'wind'|'switch'|'springs'|'speed'|'vault'
+type Section = 'chase'|'vine'|'canopy'|'ferry'|'wind'|'switch'|'springs'|'speed'|'vault'
   |'peaks'|'bubbles'|'embers'|'steps'|'rings'|'ice'|'moon'|'piano'|'tide'|'towers'
   |'train'|'ruins'|'prisms'|'hurdles'|'orbit'|'loom';
 type Plan = [string, ...Section[]];
@@ -45,6 +45,7 @@ const routes:Record<ThemeName,Plan> = {
   alien: ['Sternenklavier','piano','orbit','moon','switch','prisms','speed'],
 };
 export const SPAN=42;
+export const bridge={start:9,width:21,height:3,trigger:5,finish:34} as const;
 const blockLists = ['specialCoins','starBlocks','heartBlocks','shieldBlocks','magnetBlocks',
   'clockBlocks','superBlocks','fireBlocks','capeBlocks'] as const;
 
@@ -104,7 +105,8 @@ function insert(l:LevelData,at:number,n:number,g:number) {
 
 // Tile coordinates within a section, measured up from its floor.
 function buildSection(l:LevelData,j:Journey,section:Section,index:number,g:number) {
-  const base=j.start+SPAN*index, rank=j.rank, theme=l.theme;
+  // Keep the original route indices for obstacle and difficulty patterns.
+  const base=section==='chase'?j.start:j.start+SPAN*(index+1), rank=j.rank, theme=l.theme;
   const tile=(x:number,h:number,t:T)=>{l.tiles[g-h][base+x]=t;};
   const item=(type:E,x:number,h:number)=>l.entities.push({type,x:(base+x)*U,y:(g-h)*U});
   const coins=(x:number,h:number,count:number,arc=0)=>{
@@ -142,6 +144,18 @@ function buildSection(l:LevelData,j:Journey,section:Section,index:number,g:numbe
   const passage=[6,5,4,3][rank];
   const hurdle=rank<2 ? 1:2;
   switch(section){
+    case 'chase': {
+      // The lower path is continuous, even if every plank has fallen.
+      shelf(5,1,3);
+      shelf(bridge.start,bridge.height,bridge.width);
+      shelf(30,bridge.height,4);
+      coins(5,1,3);coins(9,3,4);coins(26,3,4);
+      for(const x of [12,20,27])coins(x-1,4,3,1.35);
+      gem(31,3);
+      if(rank>=1)pillar(16,1);
+      if(rank>=2)pillar(24,1);
+      return;
+    }
     case 'canopy':
       ladder(7,6);pillar(18,hurdle);shelf(8,3,6);shelf(15,6,6);coins(15,6,5);
       deck(23,6,false);shelf(29,5,passage+2);gem(31,5);ladder(35,5);break;
@@ -252,14 +266,15 @@ function buildSection(l:LevelData,j:Journey,section:Section,index:number,g:numbe
 export function extendWorld(l:LevelData,hero:Hero):LevelData {
   const [name,...parts]=routes[l.theme];
   const ground=l.groundRow??l.height-2;
-  const start=joinColumn(l,ground), length=parts.length*SPAN;
+  const start=joinColumn(l,ground), length=(parts.length+1)*SPAN;
   const rank=difficulties[hero].rank;
   insert(l,start,length,ground);
   const journey:Journey={start,length,rank,name,checkpoints:[],fields:[],gems:[],collected:0};
   l.journey=journey;
+  buildSection(l,journey,'chase',0,ground);
   for(let i=0;i<parts.length;i++){
     buildSection(l,journey,parts[i],i,ground);
-    if(i>0 && i%2===0)journey.checkpoints.push({col:start+SPAN*i,row:ground});
+    if(i>0 && i%2===0)journey.checkpoints.push({col:start+SPAN*(i+1),row:ground});
   }
   if(l.checkpoint)journey.checkpoints.push(l.checkpoint);
   const spacing=rank===0?48:70;

@@ -93,9 +93,10 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
   const spring=(.46-1.6*run)*beat*gait*style.spring;
   const crouch=m.crouch*(1-m.slide);
   const lunge=s.row===2?s.action*s.swing:0;
-  const hip={x:-3.2*m.balance-3.8*crouch-6*m.slide+2*m.brake-4*m.wall-6*m.swim+2*lunge,
+  const transfer=.9*m.twist-m.drive*1.2-m.recoil*1.6;
+  const hip={x:transfer-3.2*m.balance-3.8*crouch-6*m.slide+2*m.brake-4*m.wall-6*m.swim+2*lunge,
     y:-(2*len+4.6)-breath*.18-spring+m.spring+1.6*m.turn+2.6*m.brake
-      +m.load*2.9+m.balance*1.35+crouch*11.7+m.slide*17.4+m.dive*4.7+s.wheel*3+m.impact*1.6+3*lunge};
+      +m.load*2.35+m.drive*1.7+m.recoil*1.8+m.coast*1.5+m.balance*1.35+crouch*11.7+m.slide*17.4+m.dive*4.7+s.wheel*3+m.impact*1.6+3*lunge};
   hip.y=Math.min(-10,hip.y);
   const drive=smooth(.56-m.vertical*.047);
   const activity=Math.max(m.air,m.climb,m.swim,m.grip,m.slide,m.wall,m.dive,m.glide,s.action);
@@ -110,17 +111,26 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
     const sx=hip.x+offset+len*(Math.sin(foot.thigh)+Math.sin(foot.shin));
     const sy=hip.y+len*(Math.cos(foot.thigh)+Math.cos(foot.shin));
     let x=mix(-4.3*side,-foot.distance,stride)+free*(sx+foot.distance);
+    // Clear the floor through toe-off. At heel strike the heel touches
+    // first, then the whole shoe rolls flat under the load.
     let roll=foot.roll*stride;
+    if(foot.distance<0)roll-=.13*stride*smooth((-foot.distance-2)/5)*(1-foot.free);
     const clear=Math.max(0,Math.sin(roll)*(roll>0?8:-5)+5.6*(Math.cos(roll)-1));
     let y=Math.min(mix(-5.6,sy,free),-5.6-clear);
+    x=mix(x,-side*7.7,m.coast);
     x=mix(x,-3+side*8.4,m.brake);
     x+=3*crouch-m.balance*(side>0?3:5.5);
     y-=side<0?m.balance*3:0;
     roll-=side<0?m.balance*.32:0;
     const extend=1-m.brace;
+    const trailing=front?0:m.brace;
+    roll=mix(roll,0,m.load);
     x=mix(x,front?5+3*drive:-4-(3+4*drive)*extend,m.air);
     y=mix(y,-5.6-(front?1+(8+style.spring)*drive:5+5*drive)*extend,m.air);
-    roll=mix(roll,front?-.07:.28+.51*drive,m.air);
+    roll=mix(roll,front?-.07*extend:.28*extend+.51*drive,m.air);
+    // Let the rear heel follow rather than making both shoes stamp down.
+    y-=trailing*2.2*m.air;
+    roll+=trailing*.18*m.air;
     x=mix(x,-10+side*4,m.glide);
     y=mix(y,-10+side*3,m.glide);
     x=mix(x,side*3+1,m.dive);
@@ -181,8 +191,9 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
     const tip=polar(joint,lower,len);
     // Keep the sole tangent to the floor while changing from joint
     // animation to a planted foot. Re-solve both links, preserving length.
-    if(tip.y>-5.6 && activity<.01){
-      const planted=hinge(root,{x:tip.x,y:-5.6},len,1);
+    const sole=-5.6-Math.max(0,Math.sin(f.roll)*(f.roll>0?8:-5)+5.6*(Math.cos(f.roll)-1));
+    if(tip.y>sole && activity<.01){
+      const planted=hinge(root,{x:tip.x,y:sole},len,1);
       return {...planted,roll:f.roll};
     }
     return {root,joint,tip,roll:f.roll};
@@ -206,6 +217,8 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
     swing=mix(swing,gesture,m.idle);
     bend=mix(bend,flex,m.idle);
   }
+  swing=mix(swing,-side*1.05,m.coast);
+  bend+=m.drive*.34;
   swing=mix(swing,-side*1.33,m.balance);
   swing=mix(swing,side>0?-1.03:.7,m.load*.8);
   const cheer=m.delight*(1-m.gait)*(1-m.balance);
@@ -241,7 +254,8 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
   const len=10.6+m.grip*3.25+s.wheel*4.5;
   const elbow=polar(root,swing,len);
   let wrist=polar(elbow,swing+bend,len);
-  wrist=tween(wrist,{x:18,y:-42+side*6},m.push);
+  const brace=Math.max(m.push,m.recoil);
+  wrist=tween(wrist,{x:17-m.recoil*4,y:-42+side*6},brace);
   wrist=tween(wrist,{x:17,y:-47+side*7},m.wall);
   wrist=tween(wrist,{x:m.rope,y:-51+hold(m.climbCycle+(side<0?.5:0))},m.climb);
   wrist=tween(wrist,{x:side*2,y:-78},m.grip);
@@ -250,7 +264,7 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
   wrist=tween(wrist,{x:root.x+Math.sin(paddle)*19,y:root.y+Math.cos(paddle)*14},m.swim);
   // Free arm swing uses forward kinematics. Only constrain the elbow when
   // there is a specific grip, so it never flips at the back of a stride.
-  const lock=Math.max(m.push,m.wall,m.climb,m.grip,side>0?m.reach:0,m.swim);
+  const lock=Math.max(brace,m.wall,m.climb,m.grip,side>0?m.reach:0,m.swim);
   const chain=hinge(root,wrist,len,-1);
   return {root,joint:tween(elbow,chain.joint,lock),tip:chain.tip};
 }

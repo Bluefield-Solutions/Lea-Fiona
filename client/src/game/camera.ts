@@ -44,7 +44,7 @@ export class Camera {
     this.y = Math.max(0, Math.min(this.targetY, this.worldHeight - this.height));
   }
 
-  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false, landingDistance = 0, focus = 0, edge = 0) {
+  follow(playerX: number, playerY: number, playerVelX: number, playerVelY = 0, playerOnGround = false, landingDistance = 0, focus = 0, edge = 0, chase = 0) {
     // ── Horizontal: geglätteter, tempoabhängiger Vorausblick ────────
     // Die Roh-Vorausschau folgt der Geschwindigkeit (mehr beim Sprinten),
     // wird aber über `lookAhead` weich nachgeführt, damit Stops und
@@ -68,7 +68,9 @@ export class Camera {
     // middle half of the viewport, including on narrow phone screens.
     const rawLook = focus ? Math.max(-this.width*.22,Math.min(this.width*.22,focus*.44)) : moveDir === this.lookDir
       ? this.lookDir * Math.min(this.width*.24,Math.abs(playerVelX)*CAMERA_LOOKAHEAD) : 0;
-    this.lookAhead += (rawLook - this.lookAhead) * CAMERA_LOOKAHEAD_SMOOTH;
+    // Leave room for the pursuer without losing sight of the next jump.
+    const lead=rawLook*(1-.65*chase)-chase*this.width*.055;
+    this.lookAhead += (lead - this.lookAhead) * CAMERA_LOOKAHEAD_SMOOTH;
     this.targetX = playerX - this.width / 2 + this.lookAhead;
 
     // ── Vertical: platform snapping ─────────────────────────────────

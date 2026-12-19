@@ -40,6 +40,20 @@ import {
 import { Entity } from './base';
 
 export class Goomba extends Entity {
+  windupTimer=0;
+  private burst=0;
+  private rest=0;
+  get charging(){return this.burst>0;}
+  // Guards of the upper difficulty routes stop, look, then commit to
+  // a short run. Their original patrol limits still bound the attack.
+  notice(x:number,feet:number,rank:number){
+    if(this.isDead || this.rest || this.burst || this.windupTimer || !this.onGround || !this.patrol || rank<2)return;
+    const dx=x-this.x-this.width/2;
+    if(Math.abs(dx)>148 || Math.abs(dx)<48 || Math.abs(feet-this.y-this.height)>35)return;
+    if((dx<0 && this.x-this.patrol[0]<14)||(dx>0 && this.patrol[1]-this.x<14))return;
+    this.direction=dx<0?Direction.LEFT:Direction.RIGHT;
+    this.windupTimer=rank===3?24:35;
+  }
   isDead = false;
   deadTimer = 0;
   edgeBehavior = true;
@@ -62,7 +76,11 @@ export class Goomba extends Entity {
       if (this.x <= this.patrol[0]) this.direction = Direction.RIGHT;
       if (this.x >= this.patrol[1]) this.direction = Direction.LEFT;
     }
-    this.velX = this.direction === Direction.LEFT ? -ENEMY_SPEED : ENEMY_SPEED;
+    if(this.rest)this.rest--;
+    const speed=this.windupTimer?0:this.burst?ENEMY_SPEED*1.86:this.rest>88?ENEMY_SPEED*.36:ENEMY_SPEED;
+    this.velX=this.direction*speed;
+    if(this.windupTimer && --this.windupTimer===0)this.burst=16;
+    else if(this.burst && --this.burst===0)this.rest=106;
     this.velY += GRAVITY;
     if (this.velY > MAX_FALL_SPEED) this.velY = MAX_FALL_SPEED;
   }
@@ -762,6 +780,16 @@ export class Bat extends Entity {
   flyTimer = 0;
   active = false;
   activateDistance = 250;
+  private bank=0;
+  private passed=false;
+  // Duck out of a close aerial encounter once per pass.
+  evade(x:number,y:number){
+    if(!this.active || this.passed || this.gentle)return;
+    const dx=(x-this.x-this.width/2)*this.direction;
+    if(dx>32 && dx<115 && Math.abs(y-this.y)<44){
+      this.bank=36;this.passed=true;
+    }
+  }
   // Sanft-Modus (Plüsch-Flatterdino): langsamer + kleinere Flugwelle, damit
   // der fliegende Gegner für ein kleines Kind gut vorhersehbar bleibt.
   gentle = false;
@@ -778,7 +806,10 @@ export class Bat extends Entity {
 
     this.flyTimer += this.gentle ? BAT_FLY_SPEED * 0.7 : BAT_FLY_SPEED;
     const amp = this.gentle ? BAT_FLY_AMPLITUDE * 0.6 : BAT_FLY_AMPLITUDE;
-    this.y = this.startY + Math.sin(this.flyTimer) * amp;
+    const previous=this.y;
+    const lift=this.bank>0?Math.sin((36-this.bank--)*Math.PI/36)**2*27:0;
+    this.y = this.startY + Math.sin(this.flyTimer) * amp-lift;
+    this.velY=this.y-previous;
     const speed = this.gentle ? BAT_SPEED * 0.55 : BAT_SPEED;
     this.velX = this.direction === Direction.LEFT ? -speed : speed;
     this.x += this.velX;

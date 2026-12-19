@@ -159,6 +159,7 @@ export class Player extends Entity {
   cornerCorrect = true;
   // Peak downward velocity tracked while airborne. Sampled the moment the
   // player lands so the renderer can pick a stronger squash for hard falls.
+  landingSpeed = 0;
   peakFallVelY = 0;
   // Wall-slide latch: counts down for a few frames after wall-slide ends so
   // a jump pressed *just* after losing wall contact still fires a wall-jump.
@@ -644,8 +645,13 @@ export class Player extends Entity {
     const reducedAir = this.speedAtJump > PLAYER_SPEED;
     const baseAir = reducedAir ? AIR_ACCELERATION_LOCKED : AIR_ACCELERATION;
     const grip = this.footing==='ice' ? .61 : this.footing==='sand' ? .87 : this.footing==='wood' ? .96 : 1;
+    // Project traction along the tangent. Keep launch speed on flat ground
+    // and let a held run carry speed over a crest without an instant cap.
+    const drive=input.left?-1:input.right?1:0;
+    const grade=this.jungleControls?Math.max(-.8,Math.min(.8,this.slope*drive)):0;
+    const traction=(1+grade*.34)/Math.sqrt(1+grade*grade*.4);
     const accel = this.onGround
-      ? grip * (input.run ? RUN_ACCELERATION : ACCELERATION * (this.jungleControls && !this.onIce ? 1.24 : 1))
+      ? grip * traction * (input.run ? RUN_ACCELERATION : ACCELERATION * (this.jungleControls && !this.onIce ? 1.24 : 1))
       : baseAir * (this.jungleControls && !reducedAir ? 1.12 : 1);
     this.isRunning = input.run;
 
@@ -728,11 +734,11 @@ export class Player extends Entity {
         // Weak friction; no input-driven accel — just preserve momentum.
         // Gated on onGround above so we never apply slide-friction in air.
         const downhill = this.slope * Math.sign(this.velX);
-        if (this.jungleControls && downhill > .015) {
-          this.velX = Math.sign(this.velX) * Math.min(9.4, Math.abs(this.velX)+downhill*.94/(1+downhill*downhill));
-        } else {
-          this.velX *= this.jungleControls && downhill < -.02 ? .88 : SLIDE_FRICTION;
-        }
+        if (this.jungleControls) {
+          const resistance=this.onIce?.994:this.footing==='sand'?.934:SLIDE_FRICTION;
+          const tangent=downhill*.94/(1+downhill*downhill);
+          this.velX=Math.sign(this.velX)*Math.min(9.4,Math.max(0,Math.abs(this.velX)*resistance+tangent));
+        } else this.velX*=SLIDE_FRICTION;
         // Facing follows current motion so the slide pose looks right.
         if (this.velX > 0) this.direction = Direction.RIGHT;
         else if (this.velX < 0) this.direction = Direction.LEFT;
@@ -785,7 +791,7 @@ export class Player extends Entity {
           this.isSkidding = true;
           // Brake by SKID_DECEL_MULT × current accel (clamped to not flip
           // velX past zero in a single frame).
-          const brake = accel * SKID_DECEL_MULT;
+          const brake = accel * SKID_DECEL_MULT * (this.onIce ? .8 : 1);
           const before = this.velX;
           this.velX += wantDir * brake;
           // Don't shoot past zero.
@@ -796,7 +802,7 @@ export class Player extends Entity {
           // either we've been skidding for at least a frame or velX has
           // already shrunk below the original sprint speed. This kills the
           // 1-frame facing flicker on a quick reverse-tap.
-          const brakeBit = prevSkidding || Math.abs(this.velX) < Math.abs(before);
+          const brakeBit = prevSkidding || Math.abs(this.velX) <= PLAYER_SPEED;
           if (brakeBit) {
             this.direction = wantDir < 0 ? Direction.LEFT : Direction.RIGHT;
           }
@@ -896,6 +902,7 @@ export class Player extends Entity {
         // Landing always resets sprint-jump air-control state and stomp combo.
         this.speedAtJump = 0;
         this.airComboCount = 0;
+        this.landingSpeed=this.peakFallVelY;
         this.peakFallVelY = 0;
       }
     } else {

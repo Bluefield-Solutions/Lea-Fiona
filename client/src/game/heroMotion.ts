@@ -22,6 +22,7 @@ class Pose {
   air=0; vertical=0; crouch=0; slide=0; brake=0; wall=0; dive=0;
   swim=0; climb=0; grip=0; reach=0; climbCycle=0; turn=0; hurt=0;
   leap=0; glide=0; brace=0; impact=0; push=0; stroke=0; rope=0;
+  recoil=0; drive=0; coast=0; twist=0;
   balance=0; idle=0; wave=0; delight=0; load=0;
   spring=0; hair=0; cloth=0; glance=0; size=1;
 }
@@ -64,8 +65,10 @@ export class HeroMotion {
     const hanging=p.isSwinging||p.isVineSwinging;
     const swim=p.inPool || (underwater && !p.onGround);
     const flight=!p.onGround&&!hanging&&!swim&&!p.isClimbing;
+    const coasting=p.onIce && p.onGround && !p.isSliding && !p.isSkidding &&
+      Math.abs(p.velX)<Math.abs(this.lastSpeed) && travel>.6 && Math.abs(p.velX-this.lastSpeed)<.32;
     const reverse=p.onGround && p.velX*p.direction<-.04 && !p.isSliding;
-    const walking=p.onGround&&!reverse&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025&&!reset;
+    const walking=p.onGround&&!coasting&&!reverse&&!p.isSliding&&!p.isSkidding&&!swim&&travel>.025&&!reset;
     const speed=clamp((walking ? travel : Math.abs(p.velX))/6.8);
     const turning=this.facing!==p.direction;
     if(turning){
@@ -94,9 +97,14 @@ export class HeroMotion {
     else s.turn*=.66;
     if(p.invincibleTimer>this.lastInvincible+3&&!reset)s.hurt=1;
     else s.hurt*=.78;
+    const hitSide=!reset && p.wallContactDir===p.direction && this.lastSpeed*p.direction>2 &&
+      Math.abs(p.velX)<.2 && !p.isClimbing;
+    s.recoil=hitSide?clamp(Math.abs(this.lastSpeed)/6):s.recoil*.73;
+    s.drive=mix(s.drive,walking?clamp(accel*1.35):0,.36);
+    s.coast=mix(s.coast,coasting?clamp(speed*1.7):0,.32);
     const landed=!this.wasGrounded && p.onGround && !swim;
     // Load through the hip and shoulders on impact, then release on push-off.
-    s.load=landed?clamp((this.previous.vertical-2)/11):s.load*(flight?.4:.79);
+    s.load=landed?clamp((this.previous.vertical-2)/11)*(p.footing==="sand"?1.14:.96):s.load*(flight?.4:.79);
     const free=!p.isDucking&&!p.isSliding&&!p.superMoveTimer&&!swim&&!hanging&&!p.isClimbing;
     const quiet=free&&p.onGround&&travel<.08&&s.push<.05&&Math.abs(look)<.6;
     this.quiet=quiet&&!edge&&!turning ? this.quiet+1:0;
@@ -117,7 +125,21 @@ export class HeroMotion {
     s.pace=mix(s.pace,speed,style.settle);
     if(walking){
       const surface=travel*Math.hypot(1,p.slope);
-      s.cycle+=surface/(strideDistance(style.period,s.pace)*s.size);
+      const oldPeriod=strideDistance(style.period,this.previous.pace)*this.previous.size;
+      const period=strideDistance(style.period,s.pace)*s.size;
+      // Changing cadence while the foot is down must not move that shoe.
+      // Measure from the last half-cycle (one contact per foot), then
+      // re-express that distance in the new stride before advancing it.
+      const plant=Math.round(s.cycle*2)*.5;
+      const offset=(s.cycle-plant)*oldPeriod;
+      if(landed && this.previous.air>.6){
+        const support=s.lead>0?0:.5;
+        s.cycle=Math.round(s.cycle-support)+support-4/period;
+        this.previous.cycle=s.cycle;
+      }else{
+        if(Math.abs(offset)<9 && !turning)s.cycle=plant+offset/period;
+        s.cycle+=surface/period;
+      }
     }
     // Preserve which knee was leading at take-off. Switching to a fixed
     // "jump leg" half way through a stride made the ankles cross in midair.
@@ -130,6 +152,8 @@ export class HeroMotion {
       s.rope=clamp((p.ropeCenterX-x)*p.direction/s.size,-14,14);
     }
     s.gait=mix(s.gait,walking?clamp(travel/1.35):0,walking ? .43:.3);
+    const turnOfHip=Math.cos((s.cycle+.024)*Math.PI*2)*s.gait*(1-s.air)*(1-s.brake);
+    s.twist=mix(s.twist,turnOfHip,.57);
     s.vertical=mix(s.vertical,p.velY,.54);
     s.air=mix(s.air,flight?1:0,flight ? .52:.64);
     s.crouch=mix(s.crouch,p.isDucking?1:0,.51);
@@ -141,12 +165,12 @@ export class HeroMotion {
     s.grip=mix(s.grip,hanging?1:0,.63);
     s.reach=mix(s.reach,p.grappleActive?1:0,.42);
     s.swim=mix(s.swim,swim?1:0,.24);
-    s.slope=mix(s.slope,p.onGround?p.slope*p.direction:0,.57);
+    s.slope=mix(s.slope,p.onGround?p.slope*p.direction:0,p.onGround?.88:.5);
     s.glance=mix(s.glance,Math.max(look,s.balance),.16);
     const lean=style.drive*(speed*.18+clamp(accel,-1,1)*.063)+s.brake*.16+s.push*.1
-      -s.balance*.19+s.load*.13-s.wall*.17-s.hurt*.18+(p.dashTimer>0 ? .23:0);
+      +s.drive*.089-s.recoil*.23-s.balance*.19+s.load*.13-s.wall*.17-s.hurt*.18+(p.dashTimer>0 ? .23:0);
     s.lean=mix(s.lean,lean,style.settle);
-    s.pitch=mix(s.pitch,clamp(s.vertical*.016+s.slope*.16,-.21,.2),.27);
+    s.pitch=mix(s.pitch,clamp(s.vertical*.016+s.slope*.16-s.drive*.1-s.recoil*.14,-.24,.2),.27);
     const pull=speed*.58+clamp(p.velY*.022,-.24,.32)+s.spring*.038;
     this.hairSpeed=(this.hairSpeed+(pull-s.hair)*.23)*.69;
     this.clothSpeed=(this.clothSpeed+(s.hair-s.cloth)*.35)*.58;
