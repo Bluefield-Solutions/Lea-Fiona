@@ -1,4 +1,5 @@
 import React from 'react';
+import { useHeldPointer } from './useHeldPointer';
 import type { PadProps } from './types';
 
 export function HudButton({
@@ -65,50 +66,56 @@ export function PrimaryButton({ children, onClick, testId }: { children: React.R
   );
 }
 
+type Direction = (id: number, down: boolean) => void;
+const directions = new WeakMap<Element, Direction>();
+
 export function PadButton({ children, testId, small, onActivate }: PadProps) {
   const [pressed, setPressed] = React.useState(false);
   const pointers = React.useRef(new Set<number>());
+  const ref = React.useRef<HTMLButtonElement>(null);
   const direction = /-(left|right|down)$/.test(testId);
-  const set = (id: number, down: boolean) => {
+  const activate = React.useRef(onActivate);
+  activate.current = onActivate;
+  const set = React.useCallback<Direction>((id, down) => {
     const ids = pointers.current;
     const active = ids.size > 0;
     if (down) ids.add(id);
     else ids.delete(id);
     if (active === (ids.size > 0)) return;
     setPressed(down);
-    onActivate(down);
-  };
-  React.useEffect(() => {
-    // The parent also clears engine input on focus changes.
-    const clear = () => { pointers.current.clear(); setPressed(false); };
-    window.addEventListener('blur', clear);
-    document.addEventListener('visibilitychange', clear);
-    return () => {
-      window.removeEventListener('blur', clear);
-      document.removeEventListener('visibilitychange', clear);
-    };
+    activate.current(down);
   }, []);
+  React.useLayoutEffect(() => {
+    if (!direction) return;
+    const button = ref.current!;
+    directions.set(button, set);
+    return () => { directions.delete(button); };
+  }, [direction, set]);
+
+  const press = useHeldPointer(({ pointerId, currentTarget }) => {
+    let target: Direction | undefined = set;
+    target(pointerId, true);
+    return {
+      move: direction ? (e) => {
+        const button = document.elementFromPoint(e.clientX, e.clientY)?.closest('button');
+        const next = button && button.parentElement === currentTarget.parentElement
+          ? directions.get(button) : undefined;
+        if (target === next) return;
+        target?.(pointerId, false);
+        target = next;
+        target?.(pointerId, true);
+      } : undefined,
+      release: () => target?.(pointerId, false),
+    };
+  });
   return (
     <button
+      ref={ref}
       type="button"
       data-testid={testId}
       data-pressed={pressed ? 'true' : 'false'}
       aria-label={testId.replace('button-touch-', '')}
-      onPointerDown={(e) => {
-        set(e.pointerId, true);
-        // Let the thumb slide between directions. Action buttons retain
-        // implicit touch capture so a jump can be held through a swipe.
-        if (direction && e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-        e.preventDefault();
-      }}
-      onPointerUp={(e) => { set(e.pointerId, false); e.preventDefault(); }}
-      onPointerCancel={(e) => set(e.pointerId, false)}
-      onPointerLeave={(e) => set(e.pointerId, false)}
-      onPointerEnter={(e) => {
-        if (direction && (e.buttons & 1)) set(e.pointerId, true);
-      }}
+      onPointerDown={press}
       style={{
         width: small ? 72 : 92,
         height: small ? 72 : 92,

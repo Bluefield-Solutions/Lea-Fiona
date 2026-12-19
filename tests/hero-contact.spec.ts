@@ -120,3 +120,56 @@ test('solid objects distinguish top, bottom and side contacts and block standing
   });
   expect(hits).toEqual(['crate','door','fire_barrier']);
 });
+
+test('both forms pass signs, leave shallow overlaps and respawn free of stale attachments',async ({page})=>{
+  await page.goto('/');
+  await page.waitForFunction(()=>!!(window as any).__game);
+  const errors=await page.evaluate(()=>{
+    const g=(window as any).__game;
+    g.stop();
+    const issues:string[]=[];
+    for (const hero of ['fiona','lea','vio','stephan']) {
+      g.selectedCharacter=hero;
+      g.startLevel(0);
+      const p=g.player,w=g.physics;
+      g.entities=[];
+      w.terrainHills=[];
+      for(const row of w.tiles)row.fill(0);
+      w.tiles[8].fill(1);
+      const place=(center:number,vx:number,feet=256)=>{
+        Object.assign(p,{x:center-p.width/2,y:feet-p.height,velX:vx,velY:1,onGround:true});
+      };
+      for (const powered of [false,true]) {
+        if(powered)p.powerUp();
+        const half=p.width/2-p.footInset;
+        for(const dir of [-1,1]){
+          w.setTile(10,7,33);
+          place(336-60*dir,dir*6);
+          for(let t=0;t<20;t++){
+            p.velY=1;
+            const result=w.moveEntity(p);
+            if(result.hitWall || !p.onGround)issues.push(hero+' sign');
+          }
+          if(p.x+p.width/2!==336+60*dir)issues.push(hero+' sign travel');
+          w.setTile(10,7,1);
+          place(dir>0 ? 352+half-2 : 320-half+2,dir);
+          const old=p.x;
+          const result=w.moveEntity(p);
+          if(result.hitWall || p.x!==old+dir || p.velX!==dir)issues.push(hero+' separation '+dir);
+          w.setTile(10,7,0);
+          place(336,dir,258);
+          if(w.moveEntity(p).hitWall || p.y+p.height!==256)issues.push(hero+' floor seam');
+        }
+        Object.assign(p,{isVineSwinging:true,isClimbing:true,isSwinging:true,dropThrough:true,
+          isWallSliding:true,grappleActive:true,dashTimer:7,wallContactDir:-1,jumpBufferTimer:5});
+        g.riding={};
+        if(powered)g.softRescue();else g.respawnPlayer();
+        if(g.riding || p.isVineSwinging || p.isClimbing || p.isSwinging || p.dropThrough ||
+           p.grappleActive || p.dashTimer || p.wallContactDir || p.jumpBufferTimer || p.isPoweredUp!==powered)
+          issues.push(hero+' respawn');
+      }
+    }
+    return issues;
+  });
+  expect(errors).toEqual([]);
+});

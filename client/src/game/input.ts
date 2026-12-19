@@ -64,6 +64,7 @@ export class InputManager {
     this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
     this.onKeyDown = (e: KeyboardEvent) => {
+      if (this.suspended || (e.repeat && !this.keys.get(e.key))) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift', 'Enter', 'Escape', 'p', 'P',
            'a', 'A', 'd', 'D', 'w', 'W', 's', 'S', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
            'm', 'M', 'f', 'F', 'Alt'].includes(e.key)) {
@@ -75,12 +76,7 @@ export class InputManager {
     this.onKeyUp = (e: KeyboardEvent) => {
       this.keys.set(e.key, false);
     };
-    this.onBlur = () => {
-      this.keys.clear();
-      this.keyEdges.clear();
-      this.previousKeys.clear();
-      this.resetTouchState();
-    };
+    this.onBlur = () => this.resetAll();
     // Listen on BOTH window (capture phase) and document so a focused button,
     // overlay div, or iframe-hosted preview doesn't swallow the keydown
     // before it reaches us.
@@ -98,9 +94,17 @@ export class InputManager {
     document.removeEventListener('keydown', this.onKeyDown);
     document.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    this.resetAll();
+  }
+
+  suspended = false;
+
+  resetAll() {
     this.keys.clear();
     this.previousKeys.clear();
     this.justPressedKeys.clear();
+    this.doubleTapRunDir = null;
+    this.lastTapLeft = this.lastTapRight = -Infinity;
     this.resetTouchState();
   }
 

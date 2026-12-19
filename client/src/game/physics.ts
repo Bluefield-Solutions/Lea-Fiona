@@ -220,7 +220,8 @@ export class Physics {
     const startOnGround = entity.onGround;
 
     let bodyStopped = false;
-    const desiredX = entity.x + dx;
+    const startX = entity.x;
+    const desiredX = startX + dx;
     // The solid fill at the high end of a ramp can be under one shoe
     // before the centre passes the seam. It is not a vertical wall.
     const center=desiredX+entity.width/2;
@@ -276,6 +277,25 @@ export class Physics {
             if (hillSurfaceY !== null && startY+entity.height<=hillSurfaceY+TILE_SIZE &&
                 row*TILE_SIZE>=hillSurfaceY-.01 && row*TILE_SIZE<hillSurfaceY+5*TILE_SIZE &&
                 [TileType.GROUND,TileType.GROUND_TOP,TileType.ICE_TOP,TileType.ICE,TileType.MOSS_GROUND].includes(this.getTile(col,row))) continue;
+            if (inset > 0) {
+              // A moving object, growth or a seam can leave a shoe just
+              // inside a tile. Never resolve that contact to its far face.
+              const left = col*TILE_SIZE, top = row*TILE_SIZE;
+              const fromLeft = startX + entity.width - inset - left;
+              const fromRight = left + TILE_SIZE - startX - inset;
+              const overlap = Math.min(fromLeft, fromRight);
+              if (overlap > .5) {
+                const floor = startY + entity.height - top, ceiling = top + TILE_SIZE - startY;
+                const lift = floor < ceiling ? -floor : ceiling;
+                if (Math.abs(lift) <= Math.min(4, overlap) &&
+                    this.canFitAt(entity.x + inset, startY + lift, entity.width - 2*inset, entity.height)) {
+                  entity.y = startY + lift;
+                  continue;
+                }
+                // Allow separation even while the next substep still overlaps.
+                if (dx === 0 || (dx > 0 ? fromRight < fromLeft : fromLeft < fromRight)) continue;
+              }
+            }
             if (dx > 0) {
               entity.x = col * TILE_SIZE - entity.width + inset;
               hitWall = true;

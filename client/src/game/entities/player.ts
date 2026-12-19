@@ -396,6 +396,27 @@ export class Player extends Entity {
     return this.hasCape && this.jumpHeld && this.velY > 0 && !this.onGround && !this.isGroundPounding;
   }
 
+  // A checkpoint starts a fresh movement sequence. Keep the hero, outfit,
+  // inventory and score, but no attachment or impulse from the previous room.
+  resetMovement() {
+    this.velX = this.velY = this.slope = 0;
+    this.onGround = this.wasOnGround = this.onIce = this.inPool = this.onOneWayGround = false;
+    this.isJumping = this.jumpHeld = this.hasDoubleJumped = this.dropThrough = false;
+    this.canDoubleJump = true;
+    this.jumpTimer = this.noJumpCutTimer = this.jumpBufferTimer = this.coyoteTimer = this.dropThroughTimer = 0;
+    this.isRunning = this.isPCharged = this.isSliding = this.isSkidding = this.isWallSliding = false;
+    this.wallContactDir = this.wallSlideLatchDir = 0;
+    this.runChargeTimer = this.airControlLockTimer = this.wallSlideLatch = 0;
+    this.isGroundPounding = this.prevDown = this.wantsUnduck = false;
+    this.poundLockTimer = this.unduckBufferTimer = this.peakFallVelY = this.landingFrame = this.flipSpin = 0;
+    this.grappleActive = this.isClimbing = this.onRope = this.isSwinging = this.isVineSwinging = false;
+    this.nearSwingRing = this.nearVine = false;
+    this.swingRingIndex = this.swingGrabIndex = this.vineIndex = this.vineGrabIndex = -1;
+    this.swingTimer = this.vineTimer = this.vineGrabCooldown = this.vineFlingTimer = this.vineChainCount = 0;
+    this.dashTimer = this.dashCooldown = this.superMoveTimer = this.airComboCount = 0;
+    this.dashTrail.length = 0;
+  }
+
   // Engine performs the actual unduck after collision check.
   performUnduck() {
     if (!this.isDucking) return;

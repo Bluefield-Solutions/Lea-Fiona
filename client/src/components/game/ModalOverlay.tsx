@@ -31,7 +31,7 @@ export function ModalOverlay({
       ),
     );
     const focusables = getFocusables();
-    if (focusables.length > 0) focusables[0].focus();
+    if (focusables.length > 0) focusables[0].focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
       const els = getFocusables();
@@ -41,12 +41,12 @@ export function ModalOverlay({
       const active = document.activeElement as HTMLElement | null;
       if (e.shiftKey) {
         if (active === first || !card.contains(active)) {
-          last.focus();
+          last.focus({ preventScroll: true });
           e.preventDefault();
         }
       } else {
         if (active === last || !card.contains(active)) {
-          first.focus();
+          first.focus({ preventScroll: true });
           e.preventDefault();
         }
       }
@@ -54,7 +54,7 @@ export function ModalOverlay({
     card.addEventListener('keydown', onKey);
     return () => {
       card.removeEventListener('keydown', onKey);
-      previouslyFocused?.focus?.();
+      previouslyFocused?.focus?.({ preventScroll: true });
     };
   }, []);
   return (
@@ -92,6 +92,10 @@ export function ModalOverlay({
           outline: 'none',
         }}
       >
+        {testId === 'settings-overlay' && (
+          <button type="button" className="lf-close-settings" aria-label="Einstellungen schließen"
+            data-testid="settings-done" onClick={onClose}>×</button>
+        )}
         <h2 style={{ margin: '0 0 12px', fontSize: 22, color: '#FFD700' }}>{title}</h2>
         {children}
       </div>

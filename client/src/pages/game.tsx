@@ -29,7 +29,8 @@ import { HudButton, PrimaryButton, PadButton } from '../components/game/Buttons'
 import { ModalOverlay } from '../components/game/ModalOverlay';
 import { MathQuiz } from '../components/game/MathQuiz';
 import { ProfilesPanel } from '../components/game/ProfilesPanel';
-import { SettingsPanel } from '../components/game/SettingsPanel';
+import { ThumbStick } from '../components/game/ThumbStick';
+import { ControlChoice, SettingsPanel } from '../components/game/SettingsPanel';
 import runSheetFiona from '@assets/run_sheet_fiona.webp';
 import runSheetLea from '@assets/run_sheet_lea.webp';
 import jungleValley from '@assets/jungle-valley.webp';
@@ -288,7 +289,10 @@ export default function GamePage() {
   const [profiles, setProfiles] = useState<Profile[]>(() => listProfiles());
   const [activeProfile, setActiveProfile] = useState<Profile>(() => getActiveProfile());
   const [settings, setSettings] = useState<Settings>(() => getSettings());
-  const [showQuickSettings, setShowQuickSettings] = useState<boolean>(false);
+  const [quickRequested, setShowQuickSettings] = useState(false);
+  const showQuickSettings = gameState === GameState.TITLE && quickRequested;
+  const touch = isTouchDevice();
+  const uiBlocked = modal !== null || showQuickSettings || (touch && isPortrait && smallPhone);
   // Mathe-Modus: Quiz-Overlay nach Levelende + kurze Ergebnis-Meldung.
   const [showQuiz, setShowQuiz] = useState<boolean>(false);
   const [mathMsg, setMathMsg] = useState<string | null>(null);
@@ -296,10 +300,6 @@ export default function GamePage() {
   const [mathPractice, setMathPractice] = useState<boolean>(false);
   // Debug-Overlay-Telemetrie (AP 0.3) — alle 80 ms aus der Engine gepollt.
   const [debugInfo, setDebugInfo] = useState<ReturnType<GameEngine['getDebugInfo']> | null>(null);
-  // Floating Virtual Stick (AP 1.8): Sicht-State + Ref auf den aktiven Finger.
-  const stickKnob=useRef<HTMLDivElement>(null);
-  const [stickView, setStickView] = useState<{ baseX: number; baseY: number; knobX: number; knobY: number } | null>(null);
-  const stickRef = useRef<{ id: number; baseX: number; baseY: number } | null>(null);
   const [stickers, setStickers] = useState<string[]>(() => getStickers());
   // Toast queue for achievement unlocks. We pop the head every ~3s so
   // multiple unlocks chain instead of overlapping.
@@ -318,7 +318,6 @@ export default function GamePage() {
   // State verlassen.
   const [bonus, setBonus] = useState<{ initial: number; remaining: number } | null>(null);
 
-  const touch = isTouchDevice();
 
   const refreshProfileState = useCallback(() => {
     setProfiles(listProfiles());
@@ -331,11 +330,6 @@ export default function GamePage() {
   const dpadRunRef = useRef<{ lastRelease: { left: number; right: number }; running: 'left' | 'right' | null }>(
     { lastRelease: { left: 0, right: 0 }, running: null },
   );
-
-  // Mirrors gameState so the (stable) resize callback can read it without
-  // being re-created. Updated every render below.
-  const gameStateRef = useRef(gameState);
-  gameStateRef.current = gameState;
 
   const handleResize = useCallback(() => {
     if (engineRef.current && containerRef.current) {
@@ -404,6 +398,7 @@ export default function GamePage() {
     setMuted(engine.isAudioMuted());
 
     const offState = engine.on('state', () => {
+      if (engine.state !== GameState.TITLE) setShowQuickSettings(false);
       setGameState(engine.state);
       setLevelInfo(engine.getCurrentLevelInfo());
       setHud(engine.getStats());
@@ -488,32 +483,39 @@ export default function GamePage() {
     };
   }, [handleResize]);
 
-  // P0 (Touch-Profil): Wenn ein Menü/Modal offen ist, die Engine anhalten
-  // (kein Update/Render/Post → Main-Thread frei für reaktive Knöpfe) und alle
-  // Keyframe-Animationen pausieren (Compositor-Entlastung genau beim Bedienen).
-  // Zusätzlich: „Bewegung reduzieren" (In-App) blendet CSS-Animationen ganz aus.
-  useEffect(() => {
-    const open = modal !== null || showQuickSettings || (touch && isPortrait && smallPhone);
-    engineRef.current?.setUiPaused?.(open);
-    document.documentElement.classList.toggle('lf-reduce-motion', !!settings.reducedMotion);
-  }, [modal, showQuickSettings, settings.reducedMotion, touch, isPortrait, smallPhone]);
+  // Never let a hidden title panel suspend gameplay or hide the controls.
+  React.useLayoutEffect(() => {
+    engineRef.current?.setUiPaused(uiBlocked);
+  }, [uiBlocked]);
 
   useEffect(() => {
+    document.documentElement.classList.toggle('lf-reduce-motion', !!settings.reducedMotion);
+  }, [settings.reducedMotion]);
+
+  React.useLayoutEffect(() => {
     const clear = () => {
-      stickRef.current = null;
-      setStickView(null);
-      engineRef.current?.input.resetTouchState();
+      engineRef.current?.input.resetAll();
       dpadRunRef.current.running = null;
       dpadRunRef.current.lastRelease = { left:-Infinity, right:-Infinity };
     };
+    const restore = () => {
+      clear();
+      if (!document.hidden) handleResize();
+    };
     clear();
     window.addEventListener('blur', clear);
-    document.addEventListener('visibilitychange', clear);
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('pageshow', restore);
+    window.addEventListener('orientationchange', clear);
+    document.addEventListener('visibilitychange', restore);
     return () => {
       window.removeEventListener('blur', clear);
-      document.removeEventListener('visibilitychange', clear);
+      window.removeEventListener('pagehide', clear);
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('orientationchange', clear);
+      document.removeEventListener('visibilitychange', restore);
     };
-  },[gameState,modal,settings.touchControl,isPortrait]);
+  }, [gameState, uiBlocked, settings.touchControl, handleResize]);
 
   // Auto-dismiss the head toast after 3s. Chain via length-dep effect so
   // backed-up toasts each get their own 3s window.
@@ -616,26 +618,20 @@ export default function GamePage() {
   // Modal Esc-to-close + body scroll lock not strictly needed (game is
   // already fixed full-screen) but Esc support matters for keyboard users.
   useEffect(() => {
-    if (!modal) return;
+    if (!modal && !showQuickSettings) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        setShowQuickSettings(false);
         setModal(null);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [modal]);
+  }, [modal, showQuickSettings]);
 
   // --- Touch gamepad pointer handlers ---
   // We use pointer events so multitouch works (left+jump together).
-  // Touch D-Pad binding. We deliberately do NOT call setPointerCapture
-  // here: capturing would route ALL further pointer events to the
-  // originating button, so a finger sliding off Left → Right (a common
-  // "shimmy" while platforming) would never release Left and never
-  // engage Right. Without capture, pointerLeave/pointerEnter on each
-  // button do the right thing, and a single rolling finger seamlessly
-  // hands off between siblings.
   const bindHold = (setter: (v: boolean) => void) => ({ onActivate: setter });
   // Double-tap-to-run: tap a direction, then press it again within the
   // window and HOLD → sprint while held. Replaces the dedicated RUN button.
@@ -672,64 +668,6 @@ export default function GamePage() {
     if (v) vibrate(15);
   };
   const setDown = (v: boolean) => { const e = engineRef.current; if (e) e.input.touchDown = v; };
-  // --- Floating Virtual Stick (AP 1.8) -----------------------------------
-  // Erscheint dort, wo der Daumen die linke Zone zuerst berührt; die Auslenkung
-  // steuert links/rechts (+ Rennen bei voller Auslenkung) und Ducken (nach
-  // unten). Setzt die touch-Felder direkt (eigene Renn-Logik, kein Doppeltipp).
-  const setStickInput = (left: boolean, right: boolean, down: boolean, run: boolean) => {
-    const e = engineRef.current; if (!e) return;
-    e.input.touchLeft = left;
-    e.input.touchRight = right;
-    e.input.stickDown = down;
-    e.input.stickRun = run;
-  };
-  const onStickStart = (ev: React.TouchEvent) => {
-    if (stickRef.current || !ev.changedTouches.length) return;
-    const t = ev.changedTouches[0];
-    stickRef.current = { id: t.identifier, baseX: t.clientX, baseY: t.clientY };
-    setStickView({ baseX: t.clientX, baseY: t.clientY, knobX: t.clientX, knobY: t.clientY });
-    vibrate(10);
-  };
-  const onStickMove = (ev: React.TouchEvent) => {
-    const s = stickRef.current; if (!s) return;
-    let t: React.Touch | null = null;
-    for (let i = 0; i < ev.changedTouches.length; i++) {
-      if (ev.changedTouches[i].identifier === s.id) { t = ev.changedTouches[i]; break; }
-    }
-    if (!t) return;
-    const dx = t.clientX - s.baseX;
-    const dy = t.clientY - s.baseY;
-    const maxR = 56;
-    const dist = Math.hypot(dx, dy) || 1;
-    const clamp = dist > maxR ? maxR / dist : 1;
-    // Dragging moves a composited layer, without rebuilding the entire HUD.
-    if (stickKnob.current) stickKnob.current.style.transform =
-      'translate3d(' + dx*clamp + 'px,' + dy*clamp + 'px,0)';
-    // Hysterese: eine bereits aktive Richtung wird erst gelöst, wenn der Finger
-    // DEUTLICH zurückgeht (OFF), während das Einschalten erst ab ON greift. So
-    // lässt ein an der Schwelle wackelnder Daumen links/rechts/Ducken nicht
-    // flattern (sonst pendelt die Geschwindigkeit → Zittern beim Wechsel/Loslassen).
-    const e = engineRef.current;
-    const ON = 14, OFF = 7, RUN = 38, DOWN_ON = 24, DOWN_OFF = 14;
-    const curLeft = e?.input.touchLeft ?? false;
-    const curRight = e?.input.touchRight ?? false;
-    const curDown = e?.input.stickDown ?? false;
-    const left = dx < -(curLeft ? OFF : ON);
-    const right = dx > (curRight ? OFF : ON);
-    const down = dy > (curDown ? DOWN_OFF : DOWN_ON);
-    setStickInput(left, right, down, Math.abs(dx) > RUN);
-  };
-  const onStickEnd = (ev: React.TouchEvent) => {
-    const s = stickRef.current; if (!s) return;
-    for (let i = 0; i < ev.changedTouches.length; i++) {
-      if (ev.changedTouches[i].identifier === s.id) {
-        stickRef.current = null;
-        setStickView(null);
-        setStickInput(false, false, false, false);
-        return;
-      }
-    }
-  };
   // Touch-Feuer: spiegelt die F-Taste auf Mobile. Just-pressed-Flag wird in
   // input.ts beim flachen Klick gesetzt, damit nur ein Feuerball pro Tap entsteht.
   const setFire = (v: boolean) => {
@@ -839,7 +777,7 @@ export default function GamePage() {
     updateSettings(patch);
     setSettings(getSettings());
     audio.applyVolume();
-    handleResize();
+    if (patch.quality !== undefined) handleResize();
     if (patch.webglPost !== undefined) applyPost(patch.webglPost);
     if (patch.unlockAllWorlds !== undefined) {
       setUnlocked(engineRef.current?.getUnlockedLevels() ?? 1);
@@ -1461,6 +1399,8 @@ export default function GamePage() {
               style={{
                 position: 'absolute', top: 'clamp(58px, 9vh, 80px)', right: 'clamp(16px, 4vw, 40px)',
                 width: 'min(86vw, 300px)', zIndex: 30, pointerEvents: 'auto',
+                maxHeight: 'calc(100% - clamp(58px, 9vh, 80px) - var(--lf-bottom) - 6px)',
+                overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain',
                 padding: 16, borderRadius: 18,
                 background: 'rgba(18,14,38,0.78)',
                 backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)',
@@ -1473,6 +1413,7 @@ export default function GamePage() {
               <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, letterSpacing: 0.3 }}>
                 Schnell-Einstellungen
               </div>
+              <ControlChoice quick settings={settings} onChange={applySettingsPatch} />
               {/* Spielfigur Lea/Fiona */}
               <CharacterChooser value={character} onChange={handleCharacterChange} />
               {/* Ton an/aus */}
@@ -1566,7 +1507,7 @@ export default function GamePage() {
           {/* Schritt 1: Figur wählen (ohne Vorauswahl) — ein Klick startet Schritt 2. */}
           {!charPicked ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2vh', width: '100%', pointerEvents: 'auto', position: 'relative', zIndex: 1 }}>
-              <CharacterChooser value={character} variant="hero" noSelection onChange={(c) => { handleCharacterChange(c); setCharPicked(true); }} />
+              <CharacterChooser value={character} variant="hero" noSelection onChange={(c) => { handleCharacterChange(c); setShowQuickSettings(false); setCharPicked(true); }} />
               {/* Kleiner, dezenter Direktstart in Leas Mathe-Übung (Mal/Geteilt). */}
               <button
                 type="button"
@@ -2377,34 +2318,10 @@ export default function GamePage() {
       )}
 
       {/* Mobile gamepad — only on touch devices, only while PLAYING. */}
-      {touch && gameState === GameState.PLAYING && !modal && !showQuickSettings && !(isPortrait && smallPhone) && (
+      {touch && gameState === GameState.PLAYING && !uiBlocked && engineRef.current && (
         <>
           {settings.touchControl === 'stick' ? (
-            <>
-              <div
-                data-testid="touch-stick-zone"
-                onTouchStart={onStickStart}
-                onTouchMove={onStickMove}
-                onTouchEnd={onStickEnd}
-                onTouchCancel={onStickEnd}
-                style={{ position: 'absolute', left: 0, bottom: 0, width: '45%', height: '80%', zIndex: 24, touchAction: 'none' }}
-              />
-              {/* Fix B-10: Ruhe-Hinweis für die Joystick-Zone. Vorher war die
-                  linke Hälfte eine unsichtbare Stick-Fläche — Kinder sahen nicht,
-                  wo sie tippen müssen. Ein dezenter Ring + Knauf zeigt die Zone;
-                  beim Berühren übernimmt der schwebende Stick (stickView). */}
-              {!stickView && (
-                <div aria-hidden style={{ position: 'absolute', left: 'calc(var(--lf-left) + 19px)', bottom: 'calc(var(--lf-bottom) + 30px)', width: 86, height: 86, borderRadius: '50%', border: '2px solid rgba(255,248,207,0.65)', background: 'rgba(7,44,48,0.43)', boxShadow: 'inset 0 2px 6px #0005, 0 2px 4px #071f3460', zIndex: 25, pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'linear-gradient(#aff2cfaa,#429b8dbb)', border: '2px solid #fff8cfa0' }} />
-                </div>
-              )}
-              {stickView && (
-                <>
-                  <div style={{ position: 'absolute', left: stickView.baseX - 46, top: stickView.baseY - 46, width: 92, height: 92, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', zIndex: 26, pointerEvents: 'none' }} />
-                  <div ref={stickKnob} style={{ position: 'absolute', left: stickView.knobX - 28, top: stickView.knobY - 28, width: 56, height: 56, borderRadius: '50%', background: 'rgba(255,255,255,0.45)', border: '2px solid rgba(255,255,255,0.65)', zIndex: 27, pointerEvents: 'none' }} />
-                </>
-              )}
-            </>
+            <ThumbStick input={engineRef.current.input} />
           ) : (
             <div
               data-testid="gamepad-left-cluster"

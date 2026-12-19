@@ -73,3 +73,43 @@
 }
 .lf-jungle-pad .lf-icon { pointer-events:none; stroke-width:3; width:45%;height:45% }
 .lf-jungle-pad [data-testid="button-touch-jump"] .lf-icon { color:#42240e }
+
+[data-testid="quick-settings-panel"] > * { flex-shrink:0 }
+.lf-close-settings {
+  float:right; margin:-9px -14px 0 -30px; width:44px; height:44px; cursor:pointer;
+  background:#ffffff14; border:1px solid #fff4; border-radius:50%; font:26px/1 system-ui; color:white
+}
+.lf-control-choice {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; flex:none;
+  text-align:left; font:600 14px/1.3 system-ui; margin-bottom:6px
+}
+.lf-control-choice > :is(div,small) { grid-column:1/-1 }
+.lf-control-choice small { color:#d5e7ee; font-weight:400; font-size:12px }
+.lf-control-choice button {
+  display:flex; align-items:center; justify-content:center; gap:5px; cursor:pointer;
+  min-height:44px; padding:4px; background:#0b243e99; color:white; border:1px solid #b5dfff66;
+  border-radius:13px; font:700 13px system-ui
+}
+.lf-control-choice button span { font:bold 18px/1 system-ui }
+.lf-control-choice [aria-pressed="true"] {
+  color:#42240e; background:linear-gradient(#fff5af,#ffb534); border-color:#ffeda3; box-shadow:inset 0 -2px #a7521d55
+}
+.lf-stick-zone {
+  position:absolute; left:0; bottom:0; width:45%; height:80%; z-index:24;
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none
+}
+.lf-wheel {
+  pointer-events:none; position:absolute; left:calc(var(--lf-left) + 15px); bottom:calc(var(--lf-bottom) + 14px);
+  width:clamp(86px,26vh,114px); aspect-ratio:1; border-radius:50%;
+  display:flex; align-items:center; justify-content:space-between;
+  padding-inline:8px; border:2px solid #fff9d6ad; background:radial-gradient(#16475880,#081f32bf);
+  box-shadow:inset 0 0 0 5px #69e5d91a,0 3px 8px #07112255;
+  font:700 23px/1 system-ui; color:#e7fff6dd
+}
+.lf-knob {
+  position:absolute; inset:27%; border-radius:50%; border:2px solid #ffffe6be;
+  background:linear-gradient(#c5f7df,#249e99); box-shadow:0 3px 6px #001c29a6,inset 0 -3px #1450604d
+}
+.lf-wheel[data-active] { border-color:#a4f5ef }
+.lf-wheel[data-run="true"] { border-color:#ffd34c; box-shadow:0 0 12px #ffc63f91,inset 0 0 14px #eb9a368c }
+.lf-wheel[data-run="true"] .lf-knob { background:linear-gradient(#fff3a1,#ffad20) }

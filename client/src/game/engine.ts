@@ -444,20 +444,20 @@ export class GameEngine {
 
   /** Public actions for the React DOM overlay. */
   returnToTitle() {
-    this.input.resetTouchState();
+    this.input.resetAll();
     this.touchJumpTriggered = false;
     this.goToTitle();
   }
   restartCurrentLevel() {
     // "Erneut versuchen" after GAME_OVER: we always restart with fresh full
     // lives/coins/score (matches the user expectation of a real "retry").
-    this.input.resetTouchState();
+    this.input.resetAll();
     this.touchJumpTriggered = false;
     this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     this.startLevel(this.currentLevelIndex);
   }
   continueToNextLevel() {
-    this.input.resetTouchState();
+    this.input.resetAll();
     this.touchJumpTriggered = false;
     this.advanceFromLevelComplete();
   }
@@ -572,7 +572,7 @@ export class GameEngine {
     // Whenever we leave PLAYING (overlay appears, level ends, level changes, etc.)
     // force-clear touch booleans so a held finger doesn't leak into the next run.
     if (prev === GameState.PLAYING && next !== GameState.PLAYING) {
-      this.input.resetTouchState();
+      this.input.resetAll();
       this.touchJumpTriggered = false;
     }
     this.emit('state');
@@ -727,7 +727,7 @@ export class GameEngine {
     this.cancelFanfare();
     audio.stopMusic();
     this.touchJumpTriggered = false;
-    this.input.resetTouchState();
+    this.input.resetAll();
     this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
     this.setState(GameState.TITLE);
     audio.startTitleMusic();
@@ -1732,8 +1732,8 @@ export class GameEngine {
           const exit = this.level.warpPipes.find(pipe => pipe.from.row > groundRowOf(this.level));
           this.bonusRoom = !returning && exit ? roomBounds(exit.from) : null;
           this.player.y = wp.to.y+(returning ? 2*TILE_SIZE-this.player.height : 0);
-          this.player.velX = 0;
-          this.player.velY = 0;
+          this.riding = null;
+          this.player.resetMovement();
           this.warpCooldown = 35;
           this.warpFlash = 14;
           audio.playSfx('powerup');
@@ -2351,53 +2351,36 @@ export class GameEngine {
     this.acquireFloatingText(gx - 24, gy - 44, 'ZUGANG FREI!', 1.2);
   }
 
-  /**
-   * Paket 3 · Sanfte Rettung (nur Assist-Modus): setzt die Figur ohne Tod
-   * und ohne Leben-Verlust an den letzten Checkpoint (bzw. Levelstart)
-   * zurück. Für Aus-der-Welt-Stürze, damit ein sehr kleines Kind nicht durch
-   * einen Fehltritt einen ganzen Versuch verliert.
-   */
+  private placeAtCheckpoint() {
+    this.riding = this.bonusRoom = null;
+    const p = this.player;
+    p.resetMovement();
+    const spawn = (this.checkpointActive && this.checkpointSpawn) || this.level.playerStart;
+    const feet = spawn.y + p.normalHeight;
+    p.x = spawn.x + (p.normalWidth - p.width)/2;
+    const height = p.isPoweredUp ? p.poweredHeight : p.normalHeight;
+    // A powered hero may return to a checkpoint under a low overhang.
+    p.isDucking = !this.bodyFits(p.x+p.footInset, feet-height, p.width-2*p.footInset, height);
+    p.height = p.isDucking ? (p.isPoweredUp ? p.poweredDuckHeight : p.duckHeight) : height;
+    p.y = feet - p.height;
+    this.camera.snapTo(p.x + p.width/2, p.y + p.height/2);
+  }
+
   private softRescue() {
-    this.bonusRoom = null;
-    this.player.inPool=this.player.isSliding=this.player.isGroundPounding=false;
-    const spawn = this.checkpointActive && this.checkpointSpawn
-      ? this.checkpointSpawn
-      : this.level.playerStart;
-    this.player.performUnduck();
-    this.player.x = spawn.x+(this.player.normalWidth-this.player.width)/2;
-    this.player.y = spawn.y+this.player.normalHeight-this.player.height;
-    this.player.velX = 0;
-    this.player.velY = 0;
-    this.player.isJumping = false;
-    if (this.player.jungleControls) this.camera.snapTo(spawn.x + this.player.width/2, spawn.y + this.player.height/2);
+    this.placeAtCheckpoint();
     this.player.invincibleTimer = Math.max(this.player.invincibleTimer, 60);
-    this.spawnHeartParticles(spawn.x + this.player.width / 2, spawn.y + this.player.height / 2);
+    this.spawnHeartParticles(this.player.x + this.player.width / 2, this.player.y + this.player.height / 2);
     audio.playSfx('powerup');
     this.emitEvent('hud');
   }
 
   private respawnPlayer() {
-    this.riding=null;
     this.melody.clearEffects();
     this.duel.reset();
     this.pursuit.reset(this,true);
-    this.bonusRoom = null;
-    // Spielbarkeit: wenn der Spieler den Mid-Level-Checkpoint passiert
-    // hat, respawnen wir dort statt ganz am Anfang. Das gilt nur
-    // innerhalb des laufenden Versuchs (Game-Over / Restart resetten
-    // den Checkpoint via startLevel()).
-    const spawn = this.checkpointActive && this.checkpointSpawn
-      ? this.checkpointSpawn
-      : this.level.playerStart;
-    this.player.performUnduck();
-    this.player.x = spawn.x+(this.player.normalWidth-this.player.width)/2;
-    this.player.y = spawn.y+this.player.normalHeight-this.player.height;
-    this.player.velX = 0;
-    this.player.velY = 0;
-    this.player.isDead = this.player.inPool = this.player.isSliding = false;
+    this.placeAtCheckpoint();
+    this.player.isDead = false;
     this.player.invincibleTimer = 120;
-    this.player.isJumping = false;
-    if (this.player.jungleControls) this.camera.snapTo(spawn.x + this.player.width/2, spawn.y + this.player.height/2);
     this.player.deathTimer = 0;
     if(this.level.journey?.rank===0 && this.level.theme!=='alien')this.player.shieldCharges=1;
     // Bugfix: Beim Tod (klein) wird die Musik gestoppt und das Todes-Jingle
@@ -2528,8 +2511,12 @@ export class GameEngine {
    *  UND Render an, damit die UI den Main-Thread bekommt (reaktive Knöpfe). */
   private uiPaused = false;
   setUiPaused(paused: boolean): void {
-    if (paused) this.input.resetTouchState();
-    this.uiPaused = paused;
+    if (paused === this.uiPaused) return;
+    this.uiPaused = this.input.suspended = paused;
+    this.input.resetAll();
+    if (this.player) this.player.jumpBufferTimer = 0;
+    this.accumulator = 0;
+    this.lastTimestamp = performance.now();
   }
   /** W1.6: gecachter gerichteter Licht-Gradient (nur bei Viewport-Änderung neu). */
   private lightGrad: CanvasGradient | null = null;
@@ -2588,6 +2575,8 @@ export class GameEngine {
   }
 
   resize(containerWidth: number, containerHeight: number) {
+    // iOS may report an empty viewport during rotation or app switching.
+    if (!Number.isFinite(containerWidth + containerHeight) || containerWidth < 1 || containerHeight < 1) return;
     // Fill-width strategy with zoom: we shrink the logical view height
     // BELOW CANVAS_HEIGHT (ZOOM > 1 → camera shows fewer world pixels →
     // everything looks larger / "closer"), then derive a logical WIDTH from

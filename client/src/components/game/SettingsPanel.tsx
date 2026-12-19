@@ -1,13 +1,33 @@
 import type { Settings } from '../../game/storage';
 
-export function SettingsPanel({
-  settings, onChange,
-}: {
+type SettingsProps = {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
-}) {
+};
+
+export function ControlChoice({ settings, onChange, quick }: SettingsProps & { quick?: boolean }) {
+  const stick = settings.touchControl === 'stick';
+  return (
+    <div role="group" aria-label="Steuerung" className="lf-control-choice">
+      <div>Steuerung</div>
+      {(['stick', 'buttons'] as const).map(mode => (
+        <button type="button" key={mode} aria-pressed={settings.touchControl === mode}
+          data-testid={`${quick ? 'quick' : 'quality'}-${mode}`}
+          onClick={() => onChange({ touchControl: mode })}>
+          <span aria-hidden="true">{mode === 'stick' ? '◉' : '‹ ›'}</span>
+          {mode === 'stick' ? 'Daumenrad' : 'Tasten'}
+        </button>
+      ))}
+      <small>{stick ? 'Leicht ziehen zum Gehen, weiter ziehen zum Rennen.'
+        : 'Zum Rennen zweimal in eine Richtung tippen und halten.'}</small>
+    </div>
+  );
+}
+
+export function SettingsPanel({ settings, onChange }: SettingsProps) {
   return (
     <div data-testid="settings-panel" style={{ textAlign: 'left', marginBottom: 12 }}>
+      <ControlChoice settings={settings} onChange={onChange} />
       <SliderRow
         testId="slider-music-volume"
         label="Musik"
@@ -61,12 +81,6 @@ export function SettingsPanel({
         value={settings.quality}
         options={[['auto', 'Auto'], ['low', 'Niedrig'], ['mid', 'Mittel'], ['high', 'Hoch']]}
         onChange={(v) => onChange({ quality: v as Settings['quality'] })}
-      />
-      <SegmentRow
-        label="Steuerung"
-        value={settings.touchControl}
-        options={[['stick', 'Joystick'], ['buttons', 'Tasten']]}
-        onChange={(v) => onChange({ touchControl: v as Settings['touchControl'] })}
       />
       <ToggleRow
         testId="toggle-webgl-post"
