@@ -168,7 +168,7 @@ const monkey=load(monkeyUrl),panda=load(pandaUrl),elephant=load(elephantUrl);
 export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boolean,
     star:number,fire:boolean,progress:number,dead=false) {
   if(!r.heroPose)return false;
-  const suit=(star>0 || progress>0) && starForms[row]?.naturalWidth;
+  const suit=(star>0 || progress>0 || r.heroPose.kit>.5) && starForms[row]?.naturalWidth;
   const plush=!suit && r.currentTheme==='plush';
   const id=suit ? row+4 : plush ? (fire?10:powered?9:8) : row;
   const portrait=suit ? starForms[row] : plush ? (fire?elephant:powered?panda:monkey)
@@ -189,11 +189,11 @@ export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boole
 // Bake one strip along the exact collision surface when the terrain cache is built.
 // Alternate the texture direction at the seams. Flat runs share one draw call.
 export function paintJungleBank(c: Ctx, cam: Camera, left:number, right:number,
-  floor:number, surface:(x:number)=>number) {
+  floor:number, surface:(x:number)=>number, viewA=left, viewB=right) {
   if (!jungleGround?.naturalWidth) return false;
   c.save();
   c.imageSmoothingEnabled = true;c.imageSmoothingQuality='high';
-  ribbon(c,cam,jungleGround,0,0,jungleGround.naturalWidth,jungleGround.naturalHeight,416,139,'#281409',left,right,floor,surface);
+  ribbon(c,cam,jungleGround,0,0,jungleGround.naturalWidth,jungleGround.naturalHeight,416,139,'#281409',left,right,floor,surface,Math.max(left,viewA),Math.min(right,viewB));
   // Fade into the deep soil below the cached strip without a horizontal seam.
   sink(c,cam,left,right,floor,'#29140c',40);
   c.restore();

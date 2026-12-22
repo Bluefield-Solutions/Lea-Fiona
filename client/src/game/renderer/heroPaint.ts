@@ -266,43 +266,57 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
   const s=signature(m,row,id>=4,progress,powered);
   const bonesNow=skeleton(m,style,s,breath,time,still,{toe:p.toe,spine:t.shirt.spine!*K});
   const {slope,head:headTilt}=bonesNow;
-  const wheel=row===0 && (powered||id===4) && progress>0;
   // The head goes first in a turn, and at rest it looks around a little.
   const swap=.5+.5*facing(m.yaw), body=quarter*facing(m.yaw)+m.spin, seen=views(body);
   const rest=(1-m.gait)*(1-m.air);
   const look=(still?0:.17*Math.sin(time*.0127)*Math.sin(time*.0071+1)*rest)+.2*Math.sin(m.beat)*(m.dance*.6+m.cheer)
     -.1*Math.sin(m.cycle*tau)*m.gait*m.pace;
-  const gaze=quarter*(facing(m.yaw,1.6)+look*(1-Math.min(1,Math.abs(m.yaw)*2)))+m.spin;
+  const gaze=quarter*(facing(m.yaw,1.6)+look*(1-Math.min(1,Math.abs(m.yaw)*2))-.5*m.gym)+m.spin;
   const twist=Math.sin(m.cycle*tau+.06)*m.gait*(.09+.15*m.pace);
   const main=turned(bonesNow,swap,seen[0],m.twirl*9);
   const nod=Math.sin(wrap(gaze))/Math.sin(quarter), turn=(nod<0?-1:1)*(.8+.2*Math.min(1,Math.abs(nod)));
 
-  const hop=height*.21*s.hop+m.cheer*13*Math.abs(Math.sin(m.beat));
+  const hop=height*.21*s.hop+m.cheer*13*Math.abs(Math.sin(m.beat))+m.up;
   const at=(v:Point)=>({x:v.x*seen[0].side,y:v.y});
   const neck=at(main.neck), crown=polar(neck,Math.PI-headTilt*nod,p.crown*K);
   const worldY=(q:Point)=>Math.cos(slope)*q.y+Math.sin(slope)*q.x;
   const clearance=r.lowCeiling?height:mix(87,64,m.crouch)*m.size;
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
-  const bend=wheel?0:m.stretch*(1-m.tuck)*(1-m.faint), tallness=1+bend, slim=1-bend*.7;
+  const bend=m.stretch*(1-m.gym)*(1-m.tuck)*(1-m.faint), tallness=1+bend, slim=1-bend*.7;
   const anchor=r.heroAnchor, middle=tween(neck,crown,.48);
-  const over=(q:Point)=>{                       // somersault around the belt
+  // Somersaults turn around the belt. A cartwheel or a handstand rests on
+  // whatever is lowest: a shoe, a hand, never the head.
+  const turn0=m.flip+m.over, rock=(q:Point)=>{
     const y=q.y+38;
-    return {x:q.x*Math.cos(m.flip)-y*Math.sin(m.flip),y:q.x*Math.sin(m.flip)+y*Math.cos(m.flip)-38};
+    return {x:q.x*Math.cos(turn0)-y*Math.sin(turn0),y:q.x*Math.sin(turn0)+y*Math.cos(turn0)-38};
   };
+  let carry=0;
+  if(m.over&&m.support>.01){
+    const points:Point[]=[];
+    for(const q of [main.near,main.far])for(const [x,y] of [[-5,bones.sole],[p.toe,bones.sole]]){
+      const c=Math.cos(q.roll),d=Math.sin(q.roll);
+      points.push({x:q.tip.x+x*c-y*d,y:q.tip.y+x*d+y*c});
+    }
+    for(const q of [main.nearArm,main.farArm])points.push(polar(q.tip,Math.atan2(q.tip.x-q.joint.x,q.tip.y-q.joint.y),5));
+    let sum=0;
+    for(const q of points)sum+=Math.exp(rock({x:q.x*seen[0].side,y:q.y}).y*1.6);
+    carry=-Math.log(sum)/1.6*m.support*Math.min(1,m.gym*1.4);
+  }
+  const over=(q:Point)=>{const v=rock(q);return {x:v.x,y:v.y+carry};};
   const top=over(middle), half=Math.abs(crown.y-neck.y);
-  anchor.active=!r.playerFlipAngle && !wheel;
+  anchor.active=!r.playerFlipAngle && !m.over;
   anchor.headX=(top.x*Math.cos(slope)-top.y*Math.sin(slope))*scale*slim*r.heroFacing;
   anchor.eyeY=height-hop+worldY(top)*scale*tallness-.08*half*scale;
   anchor.neckY=anchor.eyeY+.56*half*scale;
   anchor.crownY=anchor.eyeY-.44*half*scale;
   anchor.turn=turn;
-  anchor.tilt=(headTilt*nod+slope+m.flip)*r.heroFacing;
+  anchor.tilt=(headTilt*nod+slope+turn0)*r.heroFacing;
   anchor.handX=main.farArm.tip.x*seen[0].side*scale*r.heroFacing;
   anchor.handY=m.reach>.2 ? height+main.farArm.tip.y*scale : 0;
 
   // The sheet shares the pixel grid of the screen, so nothing gets blurred.
   // Upright it only spans the figure, in a somersault the full circle.
-  const T=screen.getTransform(), round=wheel||m.flip!==0||r.playerFlipAngle!==0;
+  const T=screen.getTransform(), round=m.over!==0||m.flip!==0||r.playerFlipAngle!==0;
   const [x0,x1,y0,y1]=round?[-92,92,-134,54]:[-62,62,-116,15];
   let left=Infinity,right=-Infinity,upper=Infinity,lower=-Infinity;
   for(const u of [x0,x1])for(const v of [y0,y1]){
@@ -313,12 +327,8 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
   const broad=Math.ceil(right-left)+1, tall=Math.ceil(lower-upper)+1;
   const place=(c:Ctx)=>{
     c.save();c.translate(width/2,height-hop);
-    if(wheel){
-      const roll=tau*2*progress**2*(3-2*progress), invert=Math.max(0,-Math.cos(roll));
-      c.translate(0,-height*.5-invert*5*scale);c.rotate(roll);c.translate(0,height*.5);
-    }
     c.scale(scale*slim,scale*tallness);c.rotate(slope);
-    if(m.flip){c.translate(0,-38);c.rotate(m.flip);c.translate(0,38);}
+    if(turn0){c.translate(0,carry-38);c.rotate(turn0);c.translate(0,38);}
   };
   // Wings grow from the back: one is seen from the side, both from the front.
   const mantle=()=>{
@@ -334,6 +344,20 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
     screen.restore();
   };
   if(!seen[0].back)mantle();
+  if(m.swirl>.03){
+    // Two ribbons follow the shoes around the belt.
+    place(screen);screen.lineCap='round';
+    for(const [q,color] of [[main.near,'#ff5fb4'],[main.far,'#ffd34d']] as const){
+      const x=q.tip.x*seen[0].side, y=q.tip.y+38, ray=Math.hypot(x,y)+3, at=Math.atan2(y,x), way=m.over<0?-1:1, n=7;
+      screen.strokeStyle=color;
+      for(let i=0;i<n;i++){
+        const a=at-way*(.12+i*.2*m.swirl), b=at-way*(.12+(i+1)*.2*m.swirl);
+        screen.globalAlpha=.85*m.swirl*(1-i/n);screen.lineWidth=5.4*(1-i/n)+.8;
+        screen.beginPath();screen.arc(0,-38,ray+Math.sin(i*1.1+time*.3)*1.6,a,b,way>0);screen.stroke();
+      }
+    }
+    screen.restore();
+  }
   for(const view of seen){
     if(view.alpha<.02)continue;
     const [sheet,c]=scratch('sheet',broad,tall);
@@ -407,7 +431,7 @@ function figure(c:Ctx,r:Renderer,{p,id,row,m,s,view,q,gaze,twist,headTilt,time,s
     if(away)return;
     // Hair fills the gap between ear and neck, however far the ends fly.
     c.save();c.translate(neck.x,neck.y);c.rotate(tilt);c.fillStyle=row===3?'#17110f':'#4c2213';
-    c.beginPath();c.ellipse(-2.4*lead.side*sway,-5.5,5.6,8,.15*lead.side*sway,0,tau);c.fill();c.restore();
+    c.beginPath();c.ellipse(-2.4*lead.side*sway,-5.5,5.6*(1-m.gym*.6),8*(1-m.gym*.6),.15*lead.side*sway,0,tau);c.fill();c.restore();
   };
   if(!away)mane();
   c.save();c.translate(neck.x,neck.y);c.rotate(tilt*.7+chest*.3);
@@ -520,7 +544,7 @@ function skull(c:Ctx,r:Renderer,p:Paint,id:number,row:number,m:Pose,s:Signature,
   if(plain)d.drawImage(plain,0,0);else d.drawImage(p.near!,x,y,w,h,0,0,w,h);
   if(!v.back){
     d.save();d.translate(ax,ay);
-    if(!still||m.hurt>.3||m.faint>.3)face(d,p.near!,t,m,time,s.wheel,row);
+    if(!still||m.hurt>.3||m.faint>.3)face(d,p.near!,t,m,time,Math.max(m.gym,m.salto,m.scale,m.sit),row);
     d.restore();
   }
   if(r.heroLight>.05&&!plain){d.globalAlpha=r.heroLight*.8;d.drawImage(p.rim!,x,y,w,h,0,0,w,h);}
@@ -570,7 +594,7 @@ function face(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,time:number,stunt:numbe
   const falling=m.air*m.plunge*(1-m.glide)*(1-m.swim)*(1-m.dive);
   const feelings:[string,number][]=[
     ['fright',Math.max(quick(m.hurt),quick(m.recoil),quick(m.balance*.8),falling*.95,quick(m.impact*.8),quick(m.faint))],
-    ['laugh',Math.max(quick(m.delight*(1-m.gait)*(1-m.air)),quick(m.idle),m.dive,quick(m.slide*.9),quick(m.cheer),quick(m.greet),quick(m.bounce*m.air))],
+    ['laugh',Math.max(quick(m.delight*(1-m.gait)*(1-m.air)),quick(m.idle),m.dive,quick(m.slide*.9),quick(m.cheer),quick(m.greet),quick(m.finish),quick(m.bounce*m.air))],
     ['blink',Math.max(quick(m.load*.75),lids)],
     ['joy',Math.max(stunt,quick(m.delight),m.leap*m.air,m.glide,m.twirl,m.tuck,quick(m.dance*(row===2?0:1)),m.grip,clamp((m.pace-.6)*4)*m.gait)],
   ];
@@ -594,7 +618,9 @@ function shirt(c:Ctx,img:HTMLCanvasElement,p:Part,hip:Point,mid:Point,neck:Point
 // Long hair as one ribbon that hangs from the back of the head. Speed bends it
 // back, a fall lifts it, and a slow wave runs through it.
 function hair(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,neck:Point,tilt:number,time:number,still:boolean,g=1,away=false){
-  const p=t.hair, n=9, h=p.at[3], step=h/n*K;
+  // Turning over, the hair streams away from the body.
+  const thrown=1.8*(.5-.5*Math.cos(m.over))*m.gym+.9*(.5-.5*Math.cos(m.flip));
+  const p=t.hair, n=thrown>.15?22:9, h=p.at[3], step=h/n*K;
   const u=(away?p.x-p.at[2]/2:p.root![0]*g)*K, v=p.root![1]*K, flow=p.flow!;
   const at={x:neck.x+u*Math.cos(tilt)-v*Math.sin(tilt),y:neck.y+u*Math.sin(tilt)+v*Math.cos(tilt)};
   const fall=clamp(m.vertical/12,-.35,1)*m.air*.75+m.dive*.4;
@@ -606,8 +632,8 @@ function hair(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,neck:Point,tilt:number,
     const wave=still?0:Math.sin(time*.07-s*3.4)*(.035+.05*m.gait*m.pace)*s;
     const pull=chain(s);
     // The head carries the root, gravity takes over towards the tips.
-    const angle=base*g-tilt*(1-s*.75)-pull*s**1.25*1.05*g-wave;
-    strip(c,img,p,h*i/n,h*(i+1)/n,at,angle,step,K,1.4+Math.abs(pull)*1.8);
+    const angle=base*g-tilt*(1-s*.75)-pull*s**1.25*1.05*g-wave-thrown*Math.min(1,.45+s*1.2);
+    strip(c,img,p,h*i/n,h*(i+1)/n,at,angle,step,K,1.4+Math.abs(pull)*1.8+thrown*2.2);
     const next=polar(at,angle,step);at.x=next.x;at.y=next.y;
   }
 }

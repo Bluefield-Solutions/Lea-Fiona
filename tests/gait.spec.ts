@@ -39,20 +39,46 @@ test('walking and sprinting preserve leg lengths, knee direction and sole contac
   }
 });
 
-test('a split requires a real takeoff and each signature move finishes cleanly',()=>{
+// Lea is a gymnast. The special move is a handstand on the spot and a
+// cartwheel on the run; she ends on her feet, facing the way she did before.
+const gymnast=()=>({character:'lea',x:0,y:0,width:52,height:80,velX:0,velY:0,direction:1,onGround:true,slope:0,score:0,
+  wallContactDir:0,ropeCenterX:0,invincibleTimer:0,superMoveTimer:0,dashTimer:0,flipSpin:0,footing:''}) as unknown as Player;
+const deg=(a:{x:number;y:number},b:{x:number;y:number})=>Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI;
+
+test('the running jump of the gymnast is a full split',()=>{
   const m=new HeroMotion().current;
-  m.air=1;
-  expect(signature(m,0,true,0,false).split).toBe(0);
-  m.leap=1;m.vertical=-1;
-  expect(signature(m,0,true,0,false).split).toBe(1);
-  m.air=m.leap=0;
-  expect(signature(m,0,true,.5,false).wheel).toBe(1);
-  expect(signature(m,1,true,.5,false).hop).toBe(1);
-  for(let row=0;row<4;row++){
-    const pose=legs(m,styles.lea,row>=2,0,signature(m,row,true,.5,false));
-    if(row===2)expect(pose.far.tip.x-pose.near.tip.x).toBeGreaterThan(16);
-    if(row===3)expect(pose.near.tip.y).toBeLessThan(-12);
-    expect(signature(m,row,true,1,true).action).toBe(0);
+  m.air=1;m.leap=1;m.vertical=0;m.loft=1;
+  for(m.fist=0;m.fist<2;m.fist++){
+    const p=posture(m,styles.lea,0,signature(m,0,false,0,false));
+    const front=deg(p.near.root,m.fist?p.near.joint:p.near.tip), rear=deg(p.far.root,p.far.joint);
+    expect(front-rear).toBeGreaterThan(172);
+    expect(front-rear).toBeLessThan(200);
+  }
+  // Nobody else does the splits.
+  m.fist=0;
+  const q=posture(m,styles.fiona,0,signature(m,1,false,0,false));
+  expect(deg(q.near.root,q.near.tip)-deg(q.far.root,q.far.joint)).toBeLessThan(140);
+});
+
+test('the special move is a handstand on the spot and a wheel on the run',()=>{
+  for(const speed of [0,3,6.8]){
+    const motion=new HeroMotion(), p=gymnast();
+    let most=0,upside=0,jump=0,last=0,done=0;
+    for(let t=0;t<150;t++){
+      p.x+=speed;p.velX=speed;p.superMoveTimer=t>=20&&t<70?70-t:0;
+      motion.advance(p,speed,false,0);
+      const m=motion.current;
+      const step=Math.abs(m.over-last);
+      if(step<Math.PI)jump=Math.max(jump,step);
+      last=m.over;most=Math.max(most,Math.abs(m.over));
+      if(Math.abs(Math.abs(m.over)-Math.PI)<.2)upside++;
+      if(m.over)done=t;
+    }
+    expect(most).toBeGreaterThan(3.1);
+    expect(upside).toBeGreaterThan(speed?1:18);
+    expect(jump).toBeLessThan(.36);
+    expect(done).toBeLessThan(92);
+    for(const k of ['over','gym','open'] as const)expect(Math.abs(motion.current[k])).toBeLessThan(.02);
   }
 });
 
@@ -114,7 +140,8 @@ test('painted heroes blend continuously through a whole jump and into the landin
     if(before)now.forEach((v,j)=>{worst=Math.max(worst,Math.abs(v-before![j]));});
     before=now;
   }
-  expect(worst).toBeLessThan(1.4);
+  // Into the split the feet travel half as far again, at an even speed.
+  expect(worst).toBeLessThan(row?1.4:2.1);
   }
 });
 
@@ -159,7 +186,7 @@ test('painted heroes change from one movement to the next without a jerk',()=>{
     expect(hand).toBeLessThan(7);
     expect(fingers).toBeLessThan(.6);
     // Every turn has unwound: the hero stands straight and faces the way it looks.
-    for(const k of ['yaw','spin','flip','tuck','twirl'] as const)expect(Math.abs(motion.current[k])).toBeLessThan(.02);
+    for(const k of ['yaw','spin','flip','tuck','twirl','salto','over'] as const)expect(Math.abs(motion.current[k])).toBeLessThan(.02);
   }
 });
 

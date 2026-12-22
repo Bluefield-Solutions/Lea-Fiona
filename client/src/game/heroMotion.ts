@@ -12,6 +12,8 @@ export const styles = {
 export const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 export const clamp = (n:number,min=0,max=1) => Math.min(max,Math.max(min,n));
 
+const smoothstep=(t:number)=>clamp(t)**2*(3-2*clamp(t));
+
 // Short steps at a walk, then lengthen the stride instead of doubling cadence.
 export function strideDistance(period:number,pace:number) {
   return period*(.4+.6*pace);
@@ -38,9 +40,20 @@ class Pose {
   // Momentum: hips and arms go on when the body stops, and the whole figure
   // stretches in flight and gives way on landing.
   surge=0; fling=0; stretch=0;
+  // Gymnastics. over turns the whole figure, support says that hands or feet
+  // carry it on the floor, open is the straddle or split of the legs.
+  gym=0; over=0; open=0; support=0;
+  salto=0; finish=0; scale=0; sit=0; up=0;
+  // The gym suit stays on until she stands again, swirl draws the ribbons.
+  kit=0; swirl=0;
 }
 type Key=keyof Pose;
 const trickTime=25;
+// A figure on the floor. Its angle follows the way that is covered, so hands
+// and feet stay where they are planted.
+type Figure={kind:'stand'|'wheel';t:number;hold:number;angle:number;split:number;proud:boolean};
+const quintic=(t:number)=>{t=clamp(t);return t*t*t*(10-t*(15-6*t));};
+const kickUp=17, comeDown=19;
 
 // Animating on the gameplay clock keeps contacts stable on 60/90/120 Hz
 // screens, during hit-stop, slow motion and deterministic frame stepping.
@@ -68,6 +81,13 @@ export class HeroMotion {
   private halt=0;
   private roll=0;
   private last=true;
+  private figure:Figure|null=null;
+  private figures=0;
+  private tricks=0;
+  private somersault=0;
+  private charged=0;
+  private pose=0;
+  private party=0;
   private hit={load:0,hurt:0,impact:0,recoil:0,turn:0,delight:0,bounce:0};
   private rates:Partial<Record<Key,number>>={};
   private aims:Partial<Record<Key,number>>={};
@@ -82,10 +102,12 @@ export class HeroMotion {
     this.rates[k]=v;s[k]+=v;
   }
   // The same turn counted from zero again. The picture does not change.
-  private unwind(k:'yaw'|'spin'|'flip',by:number){
+  private unwind(k:'yaw'|'spin'|'flip'|'over',by:number){
     this.current[k]+=by;this.previous[k]+=by;
     if(this.aims[k]!==undefined)this.aims[k]!+=by;
   }
+
+  private gymnast=false;
 
   sample(lag:number) {
     for(const k of HeroMotion.keys) this.sampled[k]=mix(this.current[k],this.previous[k],lag);
@@ -97,7 +119,50 @@ export class HeroMotion {
     Object.assign(this.previous,this.current);
     this.ease('faint',1,.5);this.ease('air',1,.5);this.ease('flip',-1.25,.16);
     this.ease('spin',0,.4);this.ease('yaw',0,.4);this.ease('gait',0,.5);
+    this.figure=null;this.rest(.4);
     this.ease('hair',-.3,.3,.6);this.ease('cloth',-.5,.25,.6);this.ease('tress',-.7,.2,.6);
+  }
+
+  private rest(rate:number,skip=''){
+    if(this.current.over)this.settle(rate);
+    for(const k of ['gym','open','support','salto','finish','scale','sit','up'] as Key[])if(!skip.includes(k))this.ease(k,0,rate);
+  }
+  // Back to the feet by the shorter way.
+  private settle(rate:number){
+    const s=this.current;
+    if(Math.abs(s.over)>Math.PI)this.unwind('over',s.over>0?-2*Math.PI:2*Math.PI);
+    if(Math.abs(s.over)<.004)s.over=0;else this.ease('over',0,rate);
+  }
+
+  // A handstand on the spot, a cartwheel or a walkover on the move.
+  private perform(p:Player,travel:number,free:boolean){
+    const s=this.current, f=this.figure;
+    if(f&&!free){this.figure=null;}
+    else if(f){
+      f.t++;
+      if(f.kind==='stand'){
+        const down=kickUp+f.hold;
+        if(travel>.8||!p.onGround){f.kind='wheel';f.t=12;}
+        else f.angle=Math.PI*(f.t<down?quintic(f.t/kickUp):1-quintic((f.t-down)/comeDown));
+        if(f.t>=down+comeDown){this.figure=null;this.pose=f.proud?46:0;}
+        // Kick up in a split, close the legs, show the split once more.
+        const show=f.hold>50?Math.sin(clamp((f.t-kickUp-14)/(f.hold-28))*Math.PI)**.7:0;
+        const closed=smoothstep((f.t-kickUp+3)/9)*smoothstep((down-f.t+3)/9);
+        this.ease('open',Math.max(1-closed,show),.5,.9);
+      }
+      if(f.kind==='wheel'){
+        const left=2*Math.PI-f.angle;
+        f.angle+=Math.min(left,clamp(travel/(45*s.size),.108,.155)*Math.min(1,.35+f.t/11)*Math.min(1,.4+left*1.3));
+        this.ease('open',left>.55?f.split:.25,.42,.9);
+        if(left<.012){this.unwind('over',-this.way*2*Math.PI);f.angle=0;this.figure=null;this.pose=f.proud?46:0;}
+      }
+      if(this.figure||f.kind==='wheel')s.over=this.way*f.angle;
+      delete this.aims.over;this.rates.over=0;
+    }
+    const g=this.figure, near=g?.kind==='wheel'?2*Math.PI-g.angle:9;
+    if(!g){if(s.over)this.settle(.42);this.ease('open',0,.4);}
+    this.ease('gym',g&&near>.5?1:0,g?.55:.36,.95);
+    this.ease('support',p.onGround?1:0,.5);
   }
 
   // Joy at the flag while the points are counted.
@@ -105,9 +170,20 @@ export class HeroMotion {
     const s=this.current;
     Object.assign(this.previous,s);
     for(const k of ['gait','nearStep','farStep','loft','surge','fling','stretch','pace','air','brake','slide','crouch','grip','dive','wall','glide','push','lean','load','hurt','pitch','idle','greet','dance'] as Key[])this.ease(k,0,.35);
-    for(const k of ['yaw','spin','flip','tuck','twirl'] as Key[])this.ease(k,0,.4);
-    this.ease('cheer',1,.22);
-    s.beat+=.135;
+    for(const k of ['yaw','spin','flip','tuck','twirl'] as Key[])if(k!=='flip'||!this.gymnast||this.party>30)this.ease(k,0,.4);
+    // The gymnast adds a somersault from the stand and presents her landing.
+    const t=this.party++, solo=this.gymnast&&t<72;
+    this.figure=null;this.rest(.4,'finish'+(solo?'up':''));
+    if(solo&&t>=30)this.ease('up',0,.5);
+    if(this.gymnast&&t<30){
+      const u=clamp((t-6)/22);
+      s.flip=-2*Math.PI*quintic(u);delete this.aims.flip;this.rates.flip=0;
+      this.ease('tuck',u>.12&&u<.72?1:0,.6);this.ease('up',u>0&&u<1?34*Math.sin(Math.PI*u):0,.9,1,.9);
+      if(t===29)this.unwind('flip',2*Math.PI);
+    }
+    this.ease('finish',solo&&t>26?1:0,.4,.8);
+    this.ease('cheer',solo?0:1,.22);
+    s.beat=solo?0:s.beat+.135;
     const swing=.34*Math.cos(s.beat*2)*s.cheer;
     this.ease('hair',swing,.4,.5);this.ease('cloth',s.hair,.35,.5);this.ease('tress',s.cloth,.3,.5);
   }
@@ -120,11 +196,12 @@ export class HeroMotion {
       this.velocity=this.lastSpeed=0;
       this.wasGrounded=p.onGround;
       this.facing=p.direction;
-      this.quiet=0;this.score=p.score;this.trick=0;this.roll=0;this.rates={};this.aims={};this.leading=1;
+      this.quiet=0;this.score=p.score;this.trick=0;this.roll=0;this.figure=null;this.pose=0;this.rates={};this.aims={};this.leading=1;
       this.lastVertical=0;
       for(const k of Object.keys(this.hit) as (keyof typeof this.hit)[])this.hit[k]=0;
     }
-    const hit=this.hit;
+    const hit=this.hit, gymnast=this.gymnast=p.character==='lea';
+    this.party=0;
     Object.assign(this.previous,s);
     const hanging=p.isSwinging||p.isVineSwinging;
     const swim=p.inPool || (underwater && !p.onGround);
@@ -141,7 +218,7 @@ export class HeroMotion {
       this.unwind('yaw',s.yaw>0?-Math.PI:Math.PI);
       s.slope=-s.slope;this.previous.slope=s.slope;
       // A trick goes on in the same direction on the screen.
-      for(const k of ['spin','flip'] as const){s[k]=-s[k];this.previous[k]=-this.previous[k];this.rates[k]=-(this.rates[k]??0);delete this.aims[k];}
+      for(const k of ['spin','flip','over'] as const){s[k]=-s[k];this.previous[k]=-this.previous[k];this.rates[k]=-(this.rates[k]??0);delete this.aims[k];}
       this.way=-this.way;
       hit.turn=1;
     }
@@ -157,24 +234,28 @@ export class HeroMotion {
       const running=s.gait>.3;
       if(running)this.jumps++;
       s.high=this.previous.high=running?0:1;
-      s.fist=this.previous.fist=running&&this.jumps%2===0?1:0;
+      s.fist=this.previous.fist=running&&this.jumps%(gymnast?3:2)===0?1:0;
     }
     // The second jump is a trick: a somersault or a pirouette.
-    const spins=p.character==='fiona'||p.character==='vio';
-    if(p.doubleJumpedThisFrame && !this.trick){this.trick=1;this.way=1;}
+    // The gymnast has three: an open somersault in a split, a tucked one and a
+    // pirouette.
+    if(p.doubleJumpedThisFrame && !this.trick && !this.figure){this.trick=1;this.way=1;this.somersault=this.tricks++%3;}
+    const spins=p.character==='fiona'||p.character==='vio'||gymnast&&this.somersault===2;
     if(this.trick){
       const k=spins?'spin':'flip';
       this.trick+=flight&&!(floorDistance>0&&floorDistance<34)?1:2.5;
       const t=clamp((this.trick-1)/trickTime);
       // Slow at both ends, so the trick grows out of the jump.
       s[k]=this.way*2*Math.PI*t*t*t*(10-t*(15-6*t));delete this.aims[k];
-      if(t===1){this.unwind(k,-this.way*2*Math.PI);this.trick=0;}
+      if(t===1){this.unwind(k,-this.way*2*Math.PI);this.trick=0;if(gymnast)this.pose=-1;}
     } else if(s.flip){
       // Get up again after a fall.
       if(Math.abs(s.flip)<.004)s.flip=0;else this.ease('flip',0,.35);
     }
     const turningOver=this.trick>0&&this.trick<trickTime*.72 || p.flipSpin>8;
-    this.ease('tuck',turningOver&&(!spins||p.flipSpin>8)?1:0,.52);
+    const open=gymnast&&this.somersault===0&&this.trick>0;
+    this.ease('tuck',turningOver&&!open&&(!spins||p.flipSpin>8)?1:0,.52);
+    this.ease('salto',open&&this.trick<trickTime*.84?1:0,.5);
     this.ease('twirl',turningOver&&spins&&p.flipSpin<=8?1:0,.45);
     this.ease('faint',0,.4);this.ease('cheer',0,.4);
     // Bouncing off an enemy or a spring: knees up, arms up.
@@ -193,7 +274,7 @@ export class HeroMotion {
     const accel=(p.velX-this.lastSpeed)*p.direction;
     if(!turning)hit.turn*=.74;
     this.ease('turn',hit.turn,.5);
-    hit.hurt=p.invincibleTimer>this.lastInvincible+3&&!reset ? 1.25 : hit.hurt*.9;
+    hit.hurt=p.invincibleTimer>this.lastInvincible+3&&!reset&&!p.superMoveTimer ? 1.25 : hit.hurt*.9;
     this.ease('hurt',Math.min(1,hit.hurt),.75);
     const hitSide=!reset && p.wallContactDir===p.direction && this.lastSpeed*p.direction>2 &&
       Math.abs(p.velX)<.2 && !p.isClimbing;
@@ -212,11 +293,33 @@ export class HeroMotion {
       this.quiet=0;
     }else this.quiet++;
     // Pastimes at rest take turns: wave, own dance, stretch.
-    const pastime=this.quiet>104&&this.quiet<232?this.act%3:-1;
+    // The gymnast practises in between: arabesque, handstand and floor split.
+    const turns=gymnast?['scale','greet','handstand','dance','sit','idle']:['greet','dance','idle'];
+    const pastime=this.quiet>104&&this.quiet<232?turns[this.act%turns.length]:'';
     this.clock++;
-    this.ease('greet',pastime===0?1:0,.24,.9);
-    this.ease('dance',pastime===1?1:0,.24,.9);
-    this.ease('idle',pastime===2?1:0,.16);
+    this.ease('greet',pastime==='greet'?1:0,.24,.9);
+    this.ease('dance',pastime==='dance'?1:0,.24,.9);
+    this.ease('idle',pastime==='idle'?1:0,.16);
+    this.ease('scale',pastime==='scale'?1:0,.17,.95);
+    this.ease('sit',pastime==='sit'?1:0,.17,.95);
+    if(pastime==='handstand'&&this.quiet===105)
+      this.figure={kind:'stand',t:0,hold:96,angle:0,split:1,proud:true};
+    if(gymnast&&p.superMoveTimer>0&&!this.charged){
+      // On the spot a handstand, on the move a cartwheel or a walkover.
+      this.way=1;this.trick=0;
+      this.figure={kind:flight||travel>.8?'wheel':'stand',t:0,hold:20,angle:0,split:this.figures++%2?1:.62,proud:true};
+    }
+    if(p.superMoveTimer)s.kit=1;
+    this.charged=p.superMoveTimer;
+    this.perform(p,travel,!swim&&!hanging&&!p.isClimbing&&!p.isDucking&&!p.isSliding&&!p.isGroundPounding&&!p.isWallSliding&&hit.hurt<1.2);
+    // A trick that ends in the stand is presented to the audience.
+    if(this.pose<0&&p.onGround)this.pose=travel<.3?34:0;
+    const still=p.onGround&&travel<.3&&free;
+    if(this.pose>0)this.pose=still||p.superMoveTimer&&travel<.3?this.pose-1:0;
+    this.ease('finish',this.pose>0?1:0,.42,.78);
+    if(s.kit&&!p.superMoveTimer&&!this.figure&&!(this.pose>0))s.kit=0;
+    const turned=Math.abs(s.over-this.previous.over);
+    this.ease('swirl',s.kit&&turned<1?clamp(turned*8):0,.4);
     s.wave=Math.sin(this.clock*.29);
     s.beat+=.115;
     hit.delight=free&&p.score>this.score?1.15:hit.delight*(free?.92:.45);

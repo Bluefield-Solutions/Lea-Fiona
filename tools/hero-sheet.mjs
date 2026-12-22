@@ -61,6 +61,17 @@ add('action', 'Umdrehen 2', { yaw: .9, turn: .5 });
 add('action', 'Anprall', { recoil: 1, lean: -.23 });
 for (const p of [.15, .35, .5, .65, .85]) add('power', `Spezial ${p * 100}`, {}, { move: p });
 
+const PI = Math.PI;
+if (hero === 'lea') {
+  for (const [n, v] of [['Absprung', -9], ['öffnen', -6], ['Spagat', 0], ['schließen', 6], ['fallen', 10]]) add('gym', `Spagatsprung: ${n}`, { air: 1, leap: 1, vertical: v, hair: .2 });
+  for (const v of [-6, 0, 5]) add('gym', `Ringsprung ${v}`, { air: 1, leap: 1, fist: 1, vertical: v, hair: .2 });
+  for (const v of [-7, 0, 5]) add('gym', `Strecksprung ${v}`, { air: 1, high: 1, vertical: v });
+  for (let i = 1; i < 8; i++) add('gym', `Salto offen ${i}`, { air: 1, salto: 1, flip: i / 8 * PI * 2 });
+  for (let i = 0; i <= 10; i++) add('gym', `Rad ${i * 36}`, { gym: i % 10 ? 1 : .4, support: 1, open: .62, over: i / 10 * PI * 2 });
+  for (let i = 0; i <= 10; i++) add('gym', `Überschlag ${i * 36}`, { gym: i % 10 ? 1 : .4, support: 1, open: 1, over: i / 10 * PI * 2 });
+  for (const o of [0, .5, 1]) add('gym', `Handstand ${o}`, { gym: 1, support: 1, open: o, over: PI });
+  add('gym', 'Standwaage', { scale: 1 }); add('gym', 'Bodenspagat', { sit: 1 }); add('gym', 'Abgang', { finish: 1 }); add('gym', 'Abprall Grätsche', { air: 1, bounce: 1, vertical: -3 });
+}
 for (let i = 0; i <= 8; i++) add('turn', `Wende ${i + 1}`, { yaw: Math.PI * (1 - i / 8), turn: .5 * Math.sin(i / 8 * Math.PI) });
 for (let i = 0; i <= 8; i++) add('turn', `Laufwende ${i + 1}`, { yaw: Math.PI * (1 - i / 8), cycle: i / 24, gait: .8, pace: .7, lean: .15, hair: .2, cloth: .3, tress: .3 });
 for (let i = 1; i <= 9; i++) add('turn', `Kreis ${i * 36}`, { air: 1, twirl: 1, spin: i / 10 * Math.PI * 2 });

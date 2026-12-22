@@ -2013,7 +2013,11 @@ function decorSeaweed(ctx: CanvasRenderingContext2D, bx: number, by: number, pal
 // with the same border sampling, so a join never cuts a slope or a gap.
 const stripCols=8, stripWidth=stripCols*TILE_SIZE, seam=2;
 // Filled up front: a camera cut may use any slot first.
-const strips=Array.from({length:8},()=>({canvas:null as HTMLCanvasElement|null,index:-1,scale:0}));
+const strips=Array.from({length:8},()=>({canvas:null as HTMLCanvasElement|null,index:-1,scale:0,parts:0}));
+// The strip ahead is painted in quarters, one every few frames: in one piece it
+// took as long as a whole frame and could be felt at a sprint.
+const quarters=4;
+let terrainFrame=0;
 let terrainToken='';
 const TERRAIN_CACHE_THEMES = new Set(['jungle','beach','australia','bluefield','sky','ice','forest']);
 
@@ -2039,6 +2043,7 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
   // One texel per device pixel. A hair of overlap hides the joints.
   const scale=Math.min(2.6,Math.max(1,r.baseDeviceScale));
   let busy=false;
+  terrainFrame++;
   const from=Math.floor(left/stripWidth),to=Math.ceil(right/stripWidth),end=Math.ceil(level.width/stripCols);
   // First what is in view. Then, if nothing was missing, one strip of the way ahead or back.
   for(const i of [...Array.from({length:to-from},(_,n)=>from+n),to,from-1]){
@@ -2048,12 +2053,14 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
     const cached=strips[i%strips.length];
     const cv=cached.canvas??=document.createElement('canvas');
     if(cached.index!==i||cached.scale!==scale){
-      busy=true;
+      cached.index=i;cached.scale=scale;cached.parts=0;
       cv.width=Math.ceil((stripWidth+seam*2)*scale);cv.height=Math.ceil(height*scale);
+    }
+    if(cached.parts<quarters&&!(ahead&&terrainFrame%3)){
+      busy=true;
       const ctx=cv.getContext('2d');
       if(!ctx){renderTerrainHills(engine,startCol,endCol);return;}
-      ctx.setTransform(scale,0,0,scale,seam*scale,0);
-      const old=r.ctx;
+      const old=r.ctx, cols=stripCols/quarters;
       r.ctx=ctx;
       engine.camera={
         x,y:top,width:stripWidth,height,worldWidth:cam.worldWidth,worldHeight:cam.worldHeight,
@@ -2061,15 +2068,24 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
           out.x=wx-x;out.y=wy-top;return out;
         },
       } as typeof cam;
-      try{renderTerrainHills(engine,Math.max(0,i*stripCols-1),Math.min(level.width-1,(i+1)*stripCols));}
-      finally{r.ctx=old;engine.camera=cam;}
-      cached.index=i;cached.scale=scale;
+      try{
+        do{
+          // Cut on whole pixels, so the quarters join without a line.
+          const n=cached.parts++, edge=(q:number)=>q===0?0:q===quarters?cv.width:Math.round((q*cols*TILE_SIZE+seam)*scale);
+          ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.rect(edge(n),0,edge(n+1)-edge(n),cv.height);ctx.clip();
+          ctx.setTransform(scale,0,0,scale,seam*scale,0);
+          renderTerrainHills(engine,Math.max(0,i*stripCols+n*cols-1),Math.min(level.width-1,i*stripCols+(n+1)*cols));
+          ctx.restore();
+        }while(!ahead&&cached.parts<quarters);
+      }finally{r.ctx=old;engine.camera=cam;}
     }
     if(ahead)continue;
     const a=Math.max(x-(i?seam/2:0),left),w=Math.min(x+stripWidth+seam/2,right)-a;
-    const p=cam.worldToScreenInto(a,top,_s);
+    // Over flat ground most of a strip is empty air, which need not be copied.
+    const hill=(level.terrainHills??[]).reduce((m,q)=>q.startCol<=(i+1)*stripCols&&q.endCol>=i*stripCols-1?Math.max(m,q.peakTiles):m,0);
+    const air=Math.max(0,floor-(Math.ceil(hill)+2)*TILE_SIZE-top), p=cam.worldToScreenInto(a,top+air,_s);
     r.ctx.imageSmoothingEnabled=true;
-    r.ctx.drawImage(cv,(a-x+seam)*scale,0,w*scale,height*scale,p.x,p.y,w,height);
+    r.ctx.drawImage(cv,(a-x+seam)*scale,air*scale,w*scale,(height-air)*scale,p.x,p.y,w,height-air);
   }
 }
 
@@ -2154,8 +2170,12 @@ function renderTerrainHills(
   };
   // Zusammenhängende Boden-Segmente im erweiterten Sichtbereich (echte Grenzen
   // an Wasser/Abgründen). Eine durchgehende Kurve pro Segment, Hügel inklusive.
-  const scanA = Math.max(0, startCol - 40);
-  const scanB = Math.min(engine.level.width - 1, endCol + 40);
+  // A painted bank only draws what is asked for, but knows where it begins,
+  // so grass and texture run on from one strip to the next.
+  const whole = theme === 'jungle' || !!worldGround(theme);
+  const scanA = whole ? 0 : Math.max(0, startCol - 40);
+  const scanB = whole ? engine.level.width - 1 : Math.min(engine.level.width - 1, endCol + 40);
+  const viewA = (startCol - .5) * TILE_SIZE, viewB = (endCol + 1.5) * TILE_SIZE;
   const segments: { a: number; b: number }[] = [];
   {
     let s = -1;
@@ -2196,11 +2216,13 @@ function renderTerrainHills(
 
     const surface = (wx:number) => surfY(wx)-RENDER_DROP;
     const painted = theme === 'jungle'
-      ? paintJungleBank(ctx,engine.camera,x0,x1,bottomWorldY,surface)
-      : paintBank(ctx,engine.camera,theme,x0,x1,bottomWorldY,surface);
+      ? paintJungleBank(ctx,engine.camera,x0,x1,bottomWorldY,surface,viewA,viewB)
+      : paintBank(ctx,engine.camera,theme,x0,x1,bottomWorldY,surface,viewA,viewB);
     if (painted) {
-      edge(ctx,theme,x0-engine.camera.x,x1-engine.camera.x,
-        x=>surface(x+engine.camera.x)-engine.camera.y);
+      const at=engine.camera.worldToScreenInto(0,0,_s);
+      ctx.save();ctx.translate(at.x,at.y);
+      edge(ctx,theme,x0,x1,surface,viewA,viewB);
+      ctx.restore();
       continue;
     }
 

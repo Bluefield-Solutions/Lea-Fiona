@@ -9,9 +9,11 @@ const hash=(i:number)=>{const v=Math.sin(i*37.31+8.41)*417.19;return v-Math.floo
 /** Lay a painted band along the walking line. Flat runs are one piece, on hills
  *  the band is sheared in short pieces, so the slope is a line and not a stair. */
 export function ribbon(c:Ctx,cam:Camera,img:CanvasImageSource,sx:number,sy:number,sw:number,sh:number,
-  period:number,deep:number,soil:string,left:number,right:number,bottom:number,surface:(x:number)=>number){
+  period:number,deep:number,soil:string,left:number,right:number,bottom:number,surface:(x:number)=>number,
+  viewA=left,viewB=right){
   const unit=sw/period;
-  for(let x=left;x<right;){
+  right=Math.min(right,viewB);
+  for(let x=Math.max(left,Math.floor(viewA/4)*4);x<right;){
     const y=surface(x),u=x%period,mirror=Math.floor(x/period)%2===1;
     const limit=Math.min(right-x,period-u);
     let span=Math.min(4,limit);
@@ -19,7 +21,7 @@ export function ribbon(c:Ctx,cam:Camera,img:CanvasImageSource,sx:number,sy:numbe
     const slope=(surface(x+span)-y)/span,h=bottom-y,d=Math.min(deep,h);
     // A hair of overlap closes the joint between two pieces.
     const over=x+span<right?.6:0,wide=Math.min(span+over,mirror?u+span+over:period);
-    const from=mirror?Math.max(0,period-u-wide):u,cut=Math.min(wide,period-from);
+    const from=mirror?Math.max(0,period-u-wide):u,cut=Math.min(wide,mirror?period-u:period-from);
     c.save();
     c.transform(1,slope,0,1,x-cam.x,y-cam.y);
     c.fillStyle=soil;
@@ -47,9 +49,13 @@ export function sink(c:Ctx,cam:Camera,left:number,right:number,bottom:number,soi
 }
 
 /** The walking edge: bright on top, a dark contour below. Same in every world. */
-export function edge(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:number)=>number){
+export function edge(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:number)=>number,viewA=x0,viewB=x1){
   const look=LOOKS[theme],kind=palettes[theme].material;
   const grown=theme==='jungle'||theme==='forest'||theme==='bluefield'||theme==='vacation';
+  const a0=x0,b0=x1;
+  // The first place of an even row that lies in the view.
+  const from=(start:number,step:number)=>start+Math.max(0,Math.ceil((viewA-start)/step))*step;
+  x0=from(x0,2);x1=Math.min(x1,viewB);
   const line=(off:number,width:number,color:string,alpha:number)=>{
     c.globalAlpha=alpha;c.strokeStyle=color;c.lineWidth=width;c.beginPath();
     for(let x=x0;x<=x1;x+=2){if(x===x0)c.moveTo(x,yAt(x)+off);else c.lineTo(x,yAt(x)+off);}
@@ -59,7 +65,7 @@ export function edge(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:number)=>n
   if(grown){
     // Blades of grass catch the light along the edge.
     line(4,7,look.edge,.16);line(1.6,3,look.edge,.42);
-    for(const back of [true,false])for(let x=x0+2;x<x1-2;x+=back?2.6:3.7){
+    for(const back of [true,false])for(let x=from(a0+2,back?2.6:3.7);x<Math.min(b0-2,viewB);x+=back?2.6:3.7){
       const a=hash(x+(back?.5:0)),y=yAt(x),high=2+a*(back?4.6:3.4),lean=(hash(x+9)-.5)*4;
       c.globalAlpha=back?.9:.95;c.fillStyle=back?look.line:a>.45?look.edge:'#8ccc3a';
       c.beginPath();c.moveTo(x-1.3,y+2.4);c.quadraticCurveTo(x+lean*.2,y-high*.4,x+lean,y-high+(back?-.6:.8));
@@ -68,7 +74,7 @@ export function edge(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:number)=>n
     line(7.4,1.6,look.line,.34);
   }else{
     line(7,9,look.edge,.13);line(5.4,2.6,look.line,.5);line(1.3,2.6,look.edge,.96);
-    for(let x=x0+6;x<x1-6;x+=9){
+    for(let x=from(a0+6,9);x<Math.min(b0-6,viewB);x+=9){
       const a=hash(x),y=yAt(x);
       if(a<.52)continue;
       c.globalAlpha=.5+a*.4;c.fillStyle=look.edge;

@@ -132,16 +132,16 @@ export function bankTile(t:TileType) {
 // In world space, fill a contiguous run down from the physical surface.
 // Adjacent repeats meet at the same texel, including over curved hills.
 export function paintBank(c:CanvasRenderingContext2D,cam:Camera,theme:string,
-  left:number,right:number,bottom:number,surface:(x:number)=>number) {
+  left:number,right:number,bottom:number,surface:(x:number)=>number,viewA=left,viewB=right) {
   const index=themes.indexOf(theme);
   if (index<0 || !worldGround(theme)) return false;
   c.save();
   c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
   const lay=(id:number,from:number,to:number)=>{
     const img=atlas(surfaces[Math.floor(id/6)]);
-    if(!img||to<=from)return;
+    if(!img||to<=from||to<viewA||from>viewB)return;
     const row=img.height/6;
-    ribbon(c,cam,img,0,id%6*row+6,img.width,row-12,512,104,'#181529',from,to,bottom,surface);
+    ribbon(c,cam,img,0,id%6*row+6,img.width,row-12,512,104,'#181529',from,to,bottom,surface,Math.max(from,viewA),Math.min(to,viewB));
   };
   if(index!==17)lay(index,left,right);
   else{

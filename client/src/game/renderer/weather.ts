@@ -107,14 +107,14 @@ function swarm(c:Ctx,k:Kind,count:number,w:number,h:number,cx:number,cy:number,t
 
 // The slant is baked in, so the beams are plain copies while the game runs.
 const beamCache:({cv:Canvas;left:number;key:string}|undefined)[]=[];
-function slanted(i:number,slope:number,h:number,color:string){
-  const key=slope+'/'+h+color,old=beamCache[i];
+function slanted(i:number,slope:number,h:number,color:string,k:number){
+  const key=slope+'/'+h+color+k,old=beamCache[i];
   if(old?.key===key)return old;
   const wide=120+hash(i)*110,tall=h*.98,lean=slope*tall,left=Math.min(0,lean);
   const cv=document.createElement('canvas');
-  cv.width=Math.ceil((wide+Math.abs(lean))/2);cv.height=Math.ceil(tall/2);
+  cv.width=Math.ceil((wide+Math.abs(lean))*k);cv.height=Math.ceil(tall*k);
   const c=cv.getContext('2d')!;
-  c.setTransform(.5,0,slope*.5,.5,-left*.5,0);
+  c.setTransform(k,0,slope*k,k,-left*k,0);
   c.drawImage(stamp('shaft',color),0,0,wide,tall);
   return beamCache[i]={cv,left,key};
 }
@@ -129,10 +129,12 @@ export function airBehind(g:GameEngine){
   const dusk=theme==='forest'?Math.min(1,Math.max(0,((cam.x+w*.5)/cam.worldWidth-.36)/.14)):0;
   const beams=shafts[look.weather];
   if(beams&&r.quality!=='low'){
+    // Texel on pixel: a plain copy, on edges this soft no step can be seen.
+    const k=r.baseDeviceScale||1, grid=(v:number)=>Math.round(v*k)/k;
     for(let i=0;i<beams[0];i++){
-      const x=wrap(hash(i+20)*w*1.4-cam.x*.07,w+260)-130,{cv,left}=slanted(i,(.5-pal.source)*.7,h,pal.sun);
+      const x=wrap(hash(i+20)*w*1.4-cam.x*.07,w+260)-130,{cv,left}=slanted(i,(.5-pal.source)*.7,h,pal.sun,k);
       c.globalAlpha=beams[1]*(1-.6*dusk)*(.62+.38*Math.sin(t*.011+i*2.1));
-      c.drawImage(cv,x-70+left,-30,cv.width*2,cv.height*2);
+      c.drawImage(cv,grid(x-70+left),grid(-30),cv.width/k,cv.height/k);
     }
     c.globalAlpha=1;
   }
