@@ -70,6 +70,8 @@ export class Renderer {
   stillScenery = false;
   cachedGrade = true;
   heroLight=0;
+  /** Called once the scenery is painted, before the play surface. For measurements. */
+  afterBackdrop?: () => void;
   lowCeiling = false;
   jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur

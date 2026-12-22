@@ -1,4 +1,7 @@
 import { paintParts } from './creatureParts';
+import { vista } from './vista';
+import { LOOKS } from './look';
+import { ribbon, sink } from './ground';
 import { drawRig } from './heroRig';
 import { canPaint, drawPainted } from './heroPaint';
 import monkeyUrl from '@assets/plush-monkey.webp';
@@ -12,7 +15,7 @@ import chefUrl from '@assets/jungle-chef.webp';
 import groundUrl from '@assets/jungle-ground.webp';
 import type { Renderer } from '../renderer';
 import type { Camera } from '../camera';
-import { TILE_SIZE } from '../constants';
+import { TILE_SIZE, type ThemeName } from '../constants';
 import valleyUrl from '@assets/jungle-valley.webp';
 import plantsUrl from '@assets/jungle-green.webp';
 import heroesUrl from '@assets/jungle-heroes.webp';
@@ -47,38 +50,13 @@ function stamp(c: Ctx, img: HTMLImageElement, rect: Rect, x: number, y: number, 
   c.drawImage(img, u*scale, v*scale, a*scale, b*scale, x,y,w,h);
 }
 
-// Paint the mist into the panorama once. The cache uses a fixed resolution
-// independent of zoom, so camera motion only samples the visible rectangle.
-let mistyValley: HTMLCanvasElement | undefined;
-function prepareValley(img: HTMLImageElement) {
-  const cv=document.createElement('canvas');
-  cv.width=img.naturalWidth;
-  cv.height=img.naturalHeight;
-  const c=cv.getContext('2d',{alpha:false});
-  if (!c) return img;
-  c.drawImage(img,0,0);
-  const mist=c.createLinearGradient(0,cv.height*.22,0,cv.height);
-  mist.addColorStop(0,'rgba(7,74,85,.055)');
-  mist.addColorStop(.64,'rgba(63,154,139,.23)');
-  mist.addColorStop(1,'rgba(12,97,96,.37)');
-  c.fillStyle=mist;
-  c.fillRect(0,0,cv.width,cv.height);
-  mistyValley=cv;
-  return cv;
-}
-
 export function jungleBackdrop(r: Renderer, camera: Camera) {
   if (!valley?.naturalWidth) return false;
   const { ctx:c, viewportW:w, viewportH:h, time:t } = r;
   const progress = camera.x / Math.max(1,camera.worldWidth-w);
-  // One continuous panorama. Align both ends even after rotating the phone.
-  const bh = Math.max(h * 1.07, w / 3), bw = bh * 3;
-  const offset = Math.min(bh-h, Math.max(0, camera.y * .105));
   c.save();
   c.imageSmoothingEnabled = true;
-  const panorama = mistyValley ?? prepareValley(valley);
-  const scale=panorama.height/bh;
-  c.drawImage(panorama,(bw-w)*progress*scale,offset*scale,w*scale,h*scale,0,0,w,h);
+  vista(c,r,camera,21,valley,0,valley.naturalHeight,progress);
   if (plants?.naturalWidth) {
     // Separate depth planes. The occasional guardian is always behind the path.
     const bottom = r.currentGroundRow*TILE_SIZE - camera.y;
@@ -145,7 +123,7 @@ export function jungleObject(r: Renderer, art: Art, x: number,y: number,w: numbe
   if(puppet){
     const scale=objects.naturalWidth/1254;
     const [u,v,a,b]=props[art];
-    paintParts(c,120+art,objects,[u*scale,v*scale,a*scale,b*scale],w,h,m);
+    paintParts(c,120+art,objects,[u*scale,v*scale,a*scale,b*scale],w,h,m,r.quality==='low'?undefined:LOOKS[r.currentTheme as ThemeName]?.rim);
   }else{
     if(angle)c.rotate(angle);
     stamp(c,objects,props[art],-w/2,-h/2,w,h);
@@ -156,9 +134,8 @@ export function jungleObject(r: Renderer, art: Art, x: number,y: number,w: numbe
 
 export function junglePrize(r: Renderer, art: Art, x: number,y: number,w: number,h: number, t: number) {
   if (!objects?.naturalWidth) return false;
-  // Retain the distinct local currencies, collectibles and gadget variants.
-  if (r.currentTheme !== 'jungle' && (art===Art.Coin ||
-      r.currentTheme==='bluefield' || (art===Art.Gem && ['vacation','plush'].includes(r.currentTheme)))) return false;
+  // Every world mints its own coins.
+  if (r.currentTheme !== 'jungle' && art===Art.Coin) return false;
   const coin = art === Art.Coin, rare = art === Art.Gem;
   const phase = t*.065 + (coin ? r.jungleCoinPhase : 0);
   const size = coin ? w*1.08 : rare ? w*1.16 : w*1.12;
@@ -214,43 +191,11 @@ export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boole
 export function paintJungleBank(c: Ctx, cam: Camera, left:number, right:number,
   floor:number, surface:(x:number)=>number) {
   if (!jungleGround?.naturalWidth) return false;
-  const period = 416;
   c.save();
-  c.imageSmoothingEnabled = true;
-  c.fillStyle = '#281409';
-  for (let x=left; x<right;) {
-    const y = surface(x);
-    const u = x%period;
-    const mirrored = Math.floor(x/period)%2;
-    let span = 1;
-    while (span<period-u && x+span<right && surface(x+span)===y) span++;
-    const start = mirrored ? period-u-span : u;
-    const unit = jungleGround.naturalWidth/period;
-    const depth = Math.ceil(floor-y);
-    const top = Math.floor(y-cam.y);
-    c.save();
-    c.translate(x-cam.x+(mirrored ? span : 0),top);
-    if (mirrored) c.scale(-1,1);
-    if (depth>139) c.fillRect(0,138,span,depth-138);
-    const height = Math.min(139,depth);
-    c.drawImage(jungleGround,start*unit,0,span*unit,jungleGround.naturalHeight*height/139,0,0,span,height);
-    if (height>112) {
-      const fade=c.createLinearGradient(0,108,0,139);
-      fade.addColorStop(0,'#28140900');
-      fade.addColorStop(1,'#281409');
-      c.fillStyle=fade;
-      c.fillRect(0,108,span,height-108);
-    }
-    c.restore();
-    x+=span;
-  }
+  c.imageSmoothingEnabled = true;c.imageSmoothingQuality='high';
+  ribbon(c,cam,jungleGround,0,0,jungleGround.naturalWidth,jungleGround.naturalHeight,416,139,'#281409',left,right,floor,surface);
   // Fade into the deep soil below the cached strip without a horizontal seam.
-  const bottom = floor-cam.y;
-  const shade=c.createLinearGradient(0,bottom-40,0,bottom);
-  shade.addColorStop(0,'#29140c00');
-  shade.addColorStop(1,'#29140c');
-  c.fillStyle=shade;
-  c.fillRect(left-cam.x,bottom-40,right-left,40);
+  sink(c,cam,left,right,floor,'#29140c',40);
   c.restore();
   return true;
 }

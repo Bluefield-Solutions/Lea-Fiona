@@ -1,10 +1,10 @@
 import type { GameEngine } from '../engine';
 import { palettes, glint } from './scenery';
+import { note } from './objects';
 
 type Ctx=CanvasRenderingContext2D;
 const tau=Math.PI*2;
 const wrap=(n:number,d:number)=>n-Math.floor(n/d)*d;
-const note=new Path2D('M4 -11 Q6 -8 10 -7 Q14 -5 11 1 Q10 -4 5 -3 L5 5 C5 12 -7 14 -9 8 Q-10 2 2 2 L2 -10 Z');
 const crest=new Path2D('M-16 0 Q-4 -1 4 -5 Q9 -10 12 -5 L16 -3 L11 -2 Q8 5 -4 3 L-17 6 L-11 2 Z');
 const fish=new Path2D('M-14 0 L-21 -7 Q-18 0 -21 7 L-14 1 Q-2 10 12 1 Q15 -1 10 -3 Q-3 -10 -14 0 Z');
 const lantern=new Path2D('M-6 -11 Q-12 -7 -7 8 Q0 11 7 8 Q12 -7 6 -11 Z');
@@ -101,14 +101,7 @@ export function drawMelody(g:GameEngine){
     if(a.count===3 || a.notes[2].x<cam.x-30 || a.notes[0].x>cam.x+cam.width+30)continue;
     for(const n of a.notes){
       if(n.taken)continue;
-      c.save();c.translate(n.x-cam.x,n.y-cam.y-pulse*2);
-      c.scale(1+pulse*.09,1+pulse*.09);
-      oval(c,0,0,16,16,'#28205be6');c.lineWidth=2;c.strokeStyle='#75fff1';c.stroke();
-      oval(c,-2,-4,12,9,'#7463ef89');
-      stamp(c,note,'#ffea76','#361647',2);
-      glint(c,11,-11,3+pulse*3,'#fffce7');
-      for(let i=0;i<3;i++)oval(c,7*(i-1),20,2.7,2.7,i<a.count?'#ffde5c':'#342354');
-      c.restore();
+      note(r,n.x-cam.x,n.y-cam.y-pulse*2,pulse,a.count);
     }
   }
   if(!r.stillScenery)for(const f of m.impressions){

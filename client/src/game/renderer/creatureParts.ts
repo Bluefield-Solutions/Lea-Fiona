@@ -88,9 +88,35 @@ function assemble(source:HTMLImageElement,rect:Rect,plan:Cut[]):Rig{
   return {body:body.canvas,layers};
 }
 
-export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:number,h:number,m:EnemyPose){
+// The lamp of the world catches the outline: one flat silhouette in its
+// colour, a little wider than the figure and nudged towards the light.
+const rims=new WeakMap<object,Map<string,HTMLCanvasElement>>();
+function rimOf(key:object,name:string,color:string,w:number,paint:(c:Ctx)=>void){
+  // About one unit wide on small and on large figures.
+  const wide=Math.max(1.4,Math.min(rimPad-1,Math.round(size/w*2)/2));
+  name+=wide;
+  let set=rims.get(key);
+  if(!set)rims.set(key,set=new Map());
+  let cv=set.get(name+color);
+  if(cv)return cv;
+  if(set.size>40)set.clear();
+  const flat=document.createElement('canvas');flat.width=flat.height=size;
+  const f=flat.getContext('2d')!;f.save();f.scale(size/100,size/100);paint(f);f.restore();
+  f.globalCompositeOperation='source-in';f.fillStyle=color;f.fillRect(0,0,size,size);
+  cv=document.createElement('canvas');cv.width=cv.height=size+rimPad*2;
+  const c=cv.getContext('2d')!;
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;c.globalAlpha=.55-.27*Math.sin(a);c.drawImage(flat,rimPad+Math.cos(a)*wide,rimPad+Math.sin(a)*wide);}
+  set.set(name+color,cv);return cv;
+}
+const rimPad=8;
+const lay=(c:Ctx,cv:HTMLCanvasElement,x:number,y:number,w:number,h:number)=>{
+  const a=rimPad/size;
+  c.drawImage(cv,x-w*a,y-h*a-.5,w*(1+2*a),h*(1+2*a));
+};
+export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:number,h:number,m:EnemyPose,rim?:string){
   const plan=plans[id];
   if(!m.active || !plan){
+    if(rim)lay(c,rimOf(source,id+'/'+rect[0]+'/'+rect[1],rim,w,q=>q.drawImage(source,...rect,0,0,100,100)),-w/2,-h/2,w,h);
     c.drawImage(source,...rect,-w/2,-h/2,w,h);
     return;
   }
@@ -98,7 +124,11 @@ export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:n
   if(!rig){rig=assemble(source,rect,plan);rigs.set(id,rig);}
   c.save();
   c.translate(-w/2,-h/2);
-  c.drawImage(rig.body,0,0,w,h);
+  // First the light behind all parts, then the parts themselves.
+  for(let pass=rim?0:1;pass<2;pass++){
+  const part=(cv:HTMLCanvasElement,x:number,y:number)=>pass?c.drawImage(cv,x,y,w,h):
+    lay(c,rimOf(cv,'',rim!,w,q=>q.drawImage(cv,0,0,100,100)),x,y,w,h);
+  part(rig.body,0,0);
   for(const {cut,canvas} of rig.layers){
     const [kind,px,py,sign,amount]=cut;
     const x=px*w/100,y=py*h/100;
@@ -118,7 +148,8 @@ export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:n
       case 'coil':a=Math.sin(m.time*.12)+1.2*m.drive;break;
     }
     c.save();c.translate(x,y-raise);c.rotate(a*amount*sign);
-    c.drawImage(canvas,-x,-y,w,h);c.restore();
+    part(canvas,-x,-y);c.restore();
+  }
   }
   c.restore();
 }

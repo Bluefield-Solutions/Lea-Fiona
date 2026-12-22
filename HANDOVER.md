@@ -37,7 +37,16 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `tools/hero-sheet.mjs` | Bogen mit allen Zuständen einer Figur, auch zwei Builds untereinander (`npm run figur:bogen -- lea bogen.png vorher.html nachher.html`) |
 | `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, nur noch für die Plüschformen und als Ersatz, bis die Bilder geladen sind |
 | `client/src/game/renderer/creatures.ts` | Gegner aus Bildbögen |
-| `client/src/game/renderer/worldArt.ts` | gemalte Kulissen und Böden |
+| `client/src/game/renderer/look.ts` | **ein Eintrag je Welt**: Dunst, Ruhe des Hintergrunds, Kantenfarbe, Lichtkante, Wetter, Kulissenteile. Wer eine Welt anders aussehen lassen will, fängt hier an |
+| `client/src/game/renderer/vista.ts` | Himmel, Ferne und Nähe aus dem gemalten Bild, dazu Mittelgrund, Lampen und Vordergrund. Das fertige Bild liegt in Bildschirmauflösung bereit und wird nur neu gemalt, wenn sich die Ebenen gegeneinander verschoben haben |
+| `client/src/game/renderer/ground.ts`, `jungleRocks.ts` | Boden mit heller Oberkante, Plattformen, Wasser, Lava |
+| `client/src/game/renderer/objects.ts` | alle Gegenstände aus `world-objects.webp`: Blöcke, Fahnen, Federn, Stacheln, Röhren, Türen, Seile |
+| `client/src/game/renderer/weather.ts` | Lichtstrahlen, Pollen, Glut, Schnee, Blasen je Welt, nach Leistung gestuft |
+| `client/src/game/renderer/worldArt.ts` | Auswahl der Szenen und Überblendung, Münzen und Siegel |
+| `tools/art/scene_layers.py` | schneidet die Weltbilder in Ebenen und Kulissenteile (`world-depth`, `world-fill`, `world-props`, `propTable.ts`), etwa 20 Sekunden |
+| `tools/art/objects.py` | malt den Bogen der Gegenstände (`world-objects.webp`, `objectTable.ts`), etwa 20 Sekunden |
+| `tools/contrast-check.mjs` | Graustufentest aller Welten: Boden, Figur, Gegner und Fundstücke gegen den Hintergrund |
+| `tools/cold-start.mjs` | zeichnet jede Welt, bevor ihre Bilder geladen sind. Findet Endlosschleifen und Abstürze beim ersten Start |
 | `client/src/game/renderer/backgrounds.ts` | gezeichnete Kulissen, nur noch Überbrückung beim Laden |
 | `client/src/game/levels/` | Leveldaten |
 | `client/src/game/storage.ts` | Spielstände und Einstellungen |
@@ -45,6 +54,9 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `archiv/` | nicht mehr benutzte Bilder und Einmal-Skripte, nicht Teil des Spiels |
 
 ## Regeln, die Fehler vermeiden
+- Zeichenschleifen über Kacheln nie rückwärts zählen, wenn das Bild fehlen kann. Genau das hat in Welt 20 eine Endlosschleife erzeugt (behoben, `cold-start` wacht darüber).
+- Neue Hintergründe oder hellere Kulissen immer mit `npm run qa -- contrast` prüfen.
+- Kein `ctx.filter` je Bild und keine Verläufe je Kachel. Einmal auf eine Fläche malen, danach nur kopieren.
 - Kollisionsmaße und Bewegungswerte der Figuren nicht für die Optik ändern. `movement-tests` und `gait.spec.ts` wachen darüber.
 - Wer ein Level ändert, sucht die Wege neu, sonst schlägt `world-playthrough` fehl.
 - Tests greifen auf `data-testid` zu, nie auf Beschriftungen.

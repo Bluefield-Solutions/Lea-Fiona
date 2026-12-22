@@ -3,7 +3,17 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
-## 22.12.2026: Paket 1, vierte Runde, rundere Bewegung (freigegeben am 22.12.2026, noch nicht veröffentlicht)
+## 22.12.2026: Paket 2, Grafik, Licht, Lesbarkeit (umgesetzt und geprüft, nicht freigegeben)
+- Tiefe: Himmel, Ferne und Nähe sind aus den vorhandenen Weltbildern geschnitten und bewegen sich gegeneinander. Dazu kommen Mittelgrund und Vordergrund je Welt, etwa Korallen, Kristalle, Kronleuchter und Lavendel. In zwei Strandbildern bleibt das Weltbild ein Stück, weil Palmen und Takelage sonst einen Schleier zeigen.
+- Lesbarkeit: Die Hintergründe treten im Dunst zurück, Boden und Figuren stehen klar davor. Figuren und Gegner haben eine feine Lichtkante in der Farbe der Welt, jede Lauffläche eine helle Oberkante. Gefahr trägt Rot mit Warndreieck.
+- Der neue Graustufentest misst das in allen 20 Welten und gehört zu den Pflichtprüfungen.
+- Schärfe: Boden, Kacheln und Kulisse werden in der Auflösung des Geräts berechnet. Das Handy zeichnet je nach Leistung mit einfacher, 1,5-facher oder doppelter Auflösung und passt sich selbst an.
+- Gemalte Gegenstände statt Strichzeichnung: Münzen je Welt, Noten, Fragezeichen, Fahnen, Federn, Schalter, Türen, Stacheln, Röhren, Aufzüge, Seile, Ringe, Glocken, Schilder, Feuerkugeln, Verfolger. Gezeichnet bleiben die Tastatur und das Cockpit-Zubehör in Welt 20.
+- Wasser, Lava und Schleim mit eigener Oberfläche. Lichtstrahlen, Pollen, Schnee, Glut, Blasen und Nebel je Welt.
+- Rund 4.000 Zeilen ungenutzter alter Zeichencode entfernt.
+- Kollision, Level und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, vierte Runde, rundere Bewegung (freigegeben am 22.12.2026, auf dem Arbeitszweig, noch nicht live)
 - Ruckeln behoben: Boden und Gegenstände wurden auf ganze Spielpixel gerundet, die Figur nicht. Im Lauf zitterte der Boden deshalb unter den Füßen. Jetzt liegt die ganze Ansicht auf dem Pixelraster des Geräts, und ungenaue Zeitangaben des Browsers werden ausgeglichen. Das gilt für alle Welten und alle Objekte.
 - Laufen: längere Schritte in ruhigerem Takt, Füße setzen weich auf und stoßen weich ab, das Knie schnappt nicht mehr durch. Der Rücken fängt das Wippen ab, der Kopf gleitet mit.
 - Anlaufen und Anhalten: Der erste Schritt drückt vom hinteren Fuß ab. Beim Anhalten schwingt der Schritt aus, erst setzt der eine Fuß auf, dann zieht der andere nach. Arme und Hüfte pendeln nach.

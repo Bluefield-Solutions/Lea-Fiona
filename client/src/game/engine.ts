@@ -30,7 +30,6 @@ import {
 } from './entities';
 import { LEVELS, LevelData, groundRowOf } from './level';
 import { audio } from './audio';
-import { WORLD_GRADE } from './gfx/grade';
 import { beginGlowFrame } from './gfx/glow';
 import { getNoisePattern } from './gfx/noise';
 import {
@@ -2483,71 +2482,6 @@ export class GameEngine {
       cam.y = y;
       this.renderLag = 0;
     }
-    // On the two lower tiers, one cached layer replaces the full-screen
-    // multiply, overlay, lighting, vignette and film-grain passes.
-    if (this.state !== GameState.TITLE && this.renderer.cachedGrade) {
-      this.renderer.ctx.setTransform(this.renderScaleX, 0, 0, this.renderScaleY, 0, 0);
-      this.renderer.drawSceneGrade(this.level.theme, this.renderer.viewportW, this.renderer.viewportH);
-    } else if (this.state !== GameState.TITLE) {
-      const ctx = this.renderer.ctx;
-      const W = this.renderer.viewportW, H = this.renderer.viewportH;
-      ctx.setTransform(this.renderScaleX, 0, 0, this.renderScaleY, 0, 0);
-      // W1.6 · statische Lichtstimmung: gecachter gerichteter Verlauf (oben
-      // weich heller, unten dezentes Volumen) → Tiefe. Kein Per-Frame-Gradient.
-      const lkey = `${W}x${H}`;
-      if (!this.lightGrad || this.lightGradKey !== lkey) {
-        const lg = ctx.createLinearGradient(0, 0, 0, H);
-        lg.addColorStop(0, 'rgba(255,250,235,0.06)');
-        lg.addColorStop(0.5, 'rgba(255,255,255,0)');
-        lg.addColorStop(1, 'rgba(10,14,30,0.09)');
-        this.lightGrad = lg;
-        this.lightGradKey = lkey;
-      }
-      ctx.fillStyle = this.lightGrad;
-      ctx.fillRect(0, 0, W, H);
-      // (W2.3 globaler Dunst entfernt — das Spiel hat bereits drawAerialHaze,
-      // eine bessere theme-spezifische atmosphärische Perspektive pro Welt.)
-      // Grafik-Feinschliff: die zweite, neutrale Per-Frame-Vignette wurde
-      // entfernt — drawSceneGrade backt bereits eine theme-getönte Vignette pro
-      // Viewport. Zwei gestapelte Vignetten drückten die Ecken zu dunkel und
-      // kosteten eine Gradient-Allokation/Frame. Jetzt saubere Ecken + kein Alloc.
-      // W1.4 · Welten-Farb-Grading: dezenter Farbstich pro Welt (multiply mit
-      // hellem Tint → verschiebt die Farbtemperatur, verdunkelt kaum). Ein
-      // einfaches Overlay, KEIN Self-Draw (Safari-sicher).
-      const grade = WORLD_GRADE[this.renderer.currentTheme as keyof typeof WORLD_GRADE];
-      if (grade) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = `rgba(${grade.r},${grade.g},${grade.b},${grade.a})`;
-        ctx.fillRect(0, 0, W, H);
-        if (grade.ov) {
-          // Kontrast-/Sättigungs-Pass (overlay): verstärkt Mitteltöne & Tiefe.
-          ctx.globalCompositeOperation = 'overlay';
-          ctx.fillStyle = `rgba(${grade.ov.r},${grade.ov.g},${grade.ov.b},${grade.ov.a})`;
-          ctx.fillRect(0, 0, W, H);
-        }
-        ctx.restore();
-      }
-      // Film grain is reserved for high quality.
-      const pat = getNoisePattern(ctx);
-      if (pat) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.globalAlpha = 0.035;
-        ctx.fillStyle = pat;
-        // Grafik-Feinschliff: das Korn pro Frame um einen zufälligen Betrag
-        // (< Kachelgröße 128) verschieben. Statisches Korn dithert Banding in
-        // Bewegung NICHT (Muster bewegt sich nicht relativ zum Verlauf) und
-        // wirkt wie Schmutz auf der Scheibe; bewegtes Korn ist echtes Filmkorn
-        // und unterdrückt Himmel-/Vignetten-Banding sichtbar. Overfill per
-        // Versatz, damit keine Kante frei bleibt.
-        const jx = Math.floor(Math.random() * 128);
-        const jy = Math.floor(Math.random() * 128);
-        ctx.translate(-jx, -jy);
-        ctx.fillRect(jx, jy, W, H);
-        ctx.restore();
-      }
-    }
     // Spike / Gate G2: optionaler WebGL-Bloom-Post-Pass über das fertige
     // 2D-Bild. Nur aktiv, wenn eingeschaltet UND WebGL2 verfügbar.
     // P0: Post-Pass nur im laufenden Spiel — nicht auf Titel/Pause/Overlays
@@ -2584,12 +2518,10 @@ export class GameEngine {
   private lightGrad: CanvasGradient | null = null;
   private lightGradKey = '';
 
+  // Phones climb with their real speed: 1x, 1.5x, 2x. The pixel budget below
+  // holds large tablets back, tickAutoQuality steps down as soon as frames slip.
   private currentDpr(displayW = this.lastDisplayW, displayH = this.lastDisplayH): number {
     let dprCap = this.effectiveQuality === 'low' ? 1 : this.effectiveQuality === 'mid' ? 1.5 : 2;
-    // P0: Auf Touch-Geräten (iPad) DPR hart auf 1,5 deckeln — 2× bedeutet 4×
-    // Pixel (Füllrate killt die FPS), 1,5× reicht optisch auf Retina locker.
-    const touch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-    if (touch) dprCap = Math.min(dprCap, this.effectiveQuality === 'mid' ? 1.25 : 1.5);
     const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     let dpr = Math.min(rawDpr, dprCap);
     // Füllraten-Deckel: das Backing-Canvas nie über ein Pixel-Budget wachsen
@@ -2597,7 +2529,7 @@ export class GameEngine {
     // 3–5 Megapixel) killt die reine Füllrate die FPS — obwohl das iPhone mit
     // ~1,3 MP flüssig läuft. Der Deckel bindet die Kosten an ein festes Budget
     // je Grafikstufe (Canvas wird per CSS auf Displaygröße hochskaliert).
-    const budget = this.effectiveQuality === 'low' ? 1.05e6 : this.effectiveQuality === 'mid' ? 1.6e6 : 2.2e6;
+    const budget = this.effectiveQuality === 'low' ? 1.05e6 : this.effectiveQuality === 'mid' ? 1.6e6 : 2.4e6;
     if (displayW && displayH) {
       const maxDpr = Math.sqrt(budget / (displayW * displayH));
       if (maxDpr < dpr) dpr = maxDpr;

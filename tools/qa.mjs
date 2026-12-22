@@ -48,6 +48,8 @@ const checks = [
   ['movement-tests', node('movement-tests')],
   ['level-reachability', node('level-reachability')],
   ['pipeline-check', node('pipeline-check')],
+  ['contrast-check', node('contrast-check')],
+  ['cold-start', node('cold-start')],
 ].filter(([name, , long]) => (!fast || !long) && (!only.length || only.some(w => name.includes(w))));
 
 const start = Date.now();

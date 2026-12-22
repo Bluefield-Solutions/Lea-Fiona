@@ -1,4 +1,5 @@
 import { ledge } from './worldArt';
+import { button, gate, spring, thorns } from './objects';
 import { jungleTimber } from './jungleRocks';
 import { Art, jungleGround, jungleObject } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
@@ -81,40 +82,6 @@ function drawVacationLagoon(ctx: CanvasRenderingContext2D, top: boolean) {
   }
 }
 
-// Lagunen-Kanten (positions-/nachbarabhängig, daher NACH dem Kachel-Blit):
-//  • senkrechte Ufer (Wasser trifft Sandweg) → weich in nassen Sand + Brandung
-//    auslaufen lassen (echtes Ufer statt hartem Türkis-Block).
-//  • Unterkante (kein Wasser darunter) → abdunkeln, damit die Lagune satt im
-//    Boden sitzt und nicht als heller Kasten „schwebt".
-function drawVacationShore(
-  this: Renderer, screenX: number, screenY: number,
-  leftShore: boolean, rightShore: boolean, bottomEdge: boolean,
-) {
-  const S = TILE_SIZE;
-  const ctx = this.ctx;
-  const W = 13;
-  const drawSide = (x0: number, dir: 1 | -1) => {
-    const g = ctx.createLinearGradient(x0, 0, x0 + dir * W, 0);
-    g.addColorStop(0, 'rgba(226,204,150,0.95)');
-    g.addColorStop(0.45, 'rgba(214,190,140,0.55)');
-    g.addColorStop(1, 'rgba(214,190,140,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(dir === 1 ? x0 : x0 - W, screenY, W, S);
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    const wx = x0 + dir * (W - 2);
-    ctx.moveTo(wx, screenY + 1);
-    for (let y = 0; y <= S; y += 4) ctx.lineTo(wx + Math.sin(y * 0.5 + x0) * 1.4, screenY + y);
-    ctx.stroke();
-  };
-  if (leftShore) drawSide(screenX, 1);
-  if (rightShore) drawSide(screenX + S, -1);
-  if (bottomEdge) {
-    const d = ctx.createLinearGradient(0, screenY + S - 8, 0, screenY + S);
-    d.addColorStop(0, 'rgba(6,26,40,0)'); d.addColorStop(1, 'rgba(6,26,40,0.5)');
-    ctx.fillStyle = d; ctx.fillRect(screenX, screenY + S - 8, S, 8);
-  }
-}
 
 // Zeichnet EINE Urlaubs-Boden-Kachel je Abschnitt: 0 Alpen (Fels + Grasnarbe),
 // 1 Tropen (heller Sand), 2 Küste (Holzsteg-Planken). Abschnitt aus der Spalte.
@@ -552,7 +519,7 @@ function drawTile(this: Renderer, tileType: TileType, screenX: number, screenY: 
     cached = this.renderTileToCache(tileType);
     this.tileCache.set(tileType, cached);
   }
-  this.ctx.drawImage(cached, screenX, screenY);
+  this.ctx.drawImage(cached, screenX, screenY, TILE_SIZE, TILE_SIZE);
   // AP 1.5: positionsabhängige Variation gegen sichtbares Kacheln. Nur im
   // Spiel-Tile-Pass (col/row gesetzt), ab Qualitätsstufe 'mid', auf erdigen
   // Flächen. HUD-Deko ruft ohne col/row → keine Variation.
@@ -578,9 +545,10 @@ function drawTile(this: Renderer, tileType: TileType, screenX: number, screenY: 
 
 function renderTileToCache(this: Renderer, type: TileType): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = TILE_SIZE;
-  c.height = TILE_SIZE;
+  // Three texels per unit: blocks stay crisp on every screen.
+  c.width = c.height = TILE_SIZE * 3;
   const ctx = c.getContext('2d')!;
+  ctx.scale(3, 3);
 
   const theme = this.currentTheme;
   // Drachenhöhle nutzt das Höhlen-Tileset (dunkler Fels, Kristalle); die grüne
@@ -1757,45 +1725,8 @@ function drawWoodenRaft(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
   ctx.restore();
 }
 
-// Sprungfeder: rote Kopfplatte auf einer metallischen Spirale mit Grundplatte.
-// `compress` (0..1) staucht die Spirale und senkt die Kopfplatte (Auslöse-Feedback).
 function drawSpring(this: Renderer, x: number, y: number, w: number, h: number, compress = 0) {
-  const ctx = this.ctx;
-  const padH = 5, baseH = 3;
-  const coilArea = h - padH - baseH;
-  const coilH = Math.max(2, coilArea * (1 - 0.5 * compress));
-  const baseTop = y + h - baseH;
-  const padBottom = baseTop - coilH;
-  const padTop = padBottom - padH;
-  ctx.save();
-  // Schatten
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(x + 2, y + h, w - 4, 3);
-  // Grundplatte
-  ctx.fillStyle = '#5a5f6b';
-  ctx.fillRect(x + 1, baseTop, w - 2, baseH);
-  ctx.fillStyle = '#3c404a';
-  ctx.fillRect(x + 1, baseTop + baseH - 1, w - 2, 1);
-  // Spirale (Zick-Zack)
-  ctx.strokeStyle = '#c9ced6';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  const segs = 4;
-  const left = x + 5, right = x + w - 5;
-  for (let i = 0; i <= segs; i++) {
-    const yy = baseTop - (coilH * i) / segs;
-    const xx = i % 2 === 0 ? left : right;
-    if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
-  }
-  ctx.stroke();
-  // Kopfplatte (rot) mit Glanz
-  ctx.fillStyle = '#e0362f';
-  ctx.fillRect(x, padTop, w, padH);
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.fillRect(x, padTop, w, 1.5);
-  ctx.fillStyle = '#a8221d';
-  ctx.fillRect(x, padTop + padH - 1.5, w, 1.5);
-  ctx.restore();
+  spring(this.ctx, x, y, w, h, compress);
 }
 
 // Holzkiste: Korpus mit Rahmen, Diagonalstreben und Nieten — schiebbar/zerstörbar.
@@ -1836,106 +1767,16 @@ function drawCrate(this: Renderer, x: number, y: number, w: number, h: number) {
   ctx.restore();
 }
 
-// Schalter (P_SWITCH): Boden-Button. Rot = offen, grün + eingedrückt = aktiviert.
 function drawSwitch(this: Renderer, x: number, y: number, w: number, h: number, pressed: boolean) {
-  const ctx = this.ctx;
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(x + 2, y + h, w - 4, 3);
-  // Sockel
-  ctx.fillStyle = '#3a4358';
-  ctx.fillRect(x, y + h - 4, w, 4);
-  // Knopf
-  const top = pressed ? y + h - 6 : y;
-  const bh = pressed ? 6 : h - 2;
-  ctx.fillStyle = pressed ? '#28c76f' : '#e0362f';
-  ctx.fillRect(x + 3, top, w - 6, bh);
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  ctx.fillRect(x + 3, top, w - 6, 2);
-  // kleines „Match"-Symbol (zwei verbundene Punkte) auf dem Knopf
-  if (!pressed) {
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(x + 8, y + 4, 3, 3);
-    ctx.fillRect(x + w - 11, y + 4, 3, 3);
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x + 10, y + 5.5); ctx.lineTo(x + w - 9, y + 5.5); ctx.stroke();
-  }
-  ctx.restore();
+  button(this.ctx, x, y, w, h, pressed);
 }
 
-// Tür/Tor (DOOR): blaue Bluefield-Barriere mit Schloss; öffnet sich (sinkt).
 function drawDoor(this: Renderer, x: number, y: number, w: number, h: number, open: boolean, openTimer: number) {
-  const ctx = this.ctx;
-  ctx.save();
-  const alpha = open ? Math.max(0, 1 - openTimer / 24) : 1;
-  ctx.globalAlpha = alpha;
-  // Torkörper (Bluefield-Blau, metallisch)
-  ctx.fillStyle = '#2f6bd6';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#245bb8';
-  for (let ry = y + 4; ry < y + h - 2; ry += 8) ctx.fillRect(x + 2, ry, w - 4, 3); // Lamellen
-  ctx.strokeStyle = '#183f80'; ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.fillRect(x + 2, y + 2, w - 4, 2);
-  // Schloss/Match-Icon in der Mitte
-  const cy = y + h / 2;
-  ctx.fillStyle = open ? '#28c76f' : '#ffd23f';
-  ctx.beginPath(); ctx.arc(x + w / 2, cy, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#183f80';
-  ctx.fillRect(x + w / 2 - 1.5, cy - 1, 3, 5);
-  ctx.restore();
+  gate(this.ctx, x, y, w, h, open ? Math.max(0, 1 - openTimer / 24) : 1);
 }
 
-// Feuer-Barriere: eine brennbare Ranken-/Dornenwand. Telegrafiert klar „Feuer
-// hilft hier": warme Glut-Punkte + ausgetrocknetes Geflecht. Nur ein Feuerball
-// brennt sie weg (Logik in der Engine).
-function drawFireBarrier(this: Renderer, x: number, y: number, w: number, h: number, burn: number, time: number, sway: number) {
-  const ctx = this.ctx;
-  ctx.save();
-  const s = Math.sin(time * 0.05 + sway) * 1.2;
-  // Twisted roots with open space between them and an uneven leafy edge.
-  ctx.translate(x+w/2,y);
-  ctx.lineCap='round';
-  for(let i=-1;i<=1;i++){
-    const dx=i*w*.28;
-    ctx.beginPath();ctx.moveTo(dx,h);
-    ctx.bezierCurveTo(dx+14+s,h*.65,dx-16+s,h*.44,dx,1);
-    for(const [color,size] of [['#422326',9],['#905128',6],['#ce8543',2]] as const){
-      ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke();
-    }
-  }
-  for(let i=0;i<Math.floor(h/5);i++){
-    const side=i%2?1:-1, ly=5+i*4.8;
-    ctx.save();ctx.translate(side*(5+4*Math.sin(i*2))+s,ly);
-    ctx.rotate(.55*side+Math.sin(i)*.45);
-    const leaf=ctx.createLinearGradient(0,-5,0,6);
-    leaf.addColorStop(0,'#c8dc48');leaf.addColorStop(.42,'#68a136');leaf.addColorStop(1,'#0e502d');
-    ctx.fillStyle=leaf;ctx.beginPath();ctx.moveTo(0,0);
-    ctx.quadraticCurveTo(side*6,-10,side*13,1);ctx.quadraticCurveTo(side*6,10,0,0);ctx.fill();
-    ctx.restore();
-  }
-  ctx.translate(-x-w/2,-y);
-  // Glut-Telegraf: warme, pulsierende Funken am Fuß („hier hilft Feuer").
-  const pulse = 0.5 + 0.5 * Math.sin(time * 0.12 + sway);
-  for (let i = 0; i < 4; i++) {
-    const ex = x + 5 + (i * (w - 10)) / 3;
-    const ey = y + h - 4 - (i % 2) * 3;
-    ctx.fillStyle = `rgba(255,${150 + Math.floor(pulse * 80)},60,${0.5 + pulse * 0.4})`;
-    ctx.beginPath(); ctx.arc(ex, ey, 1.8 + pulse, 0, Math.PI * 2); ctx.fill();
-  }
-  // Verbrenn-Flammen (falls die Engine burn>0 setzt).
-  if (burn > 0) {
-    const p = Math.min(1, burn / 18);
-    ctx.globalAlpha = 1 - p;
-    for (let i = 0; i < 6; i++) {
-      const fx = x + 4 + Math.random() * (w - 8);
-      const fy = y + h - Math.random() * h * (0.3 + p);
-      ctx.fillStyle = i % 2 ? 'rgba(255,140,40,0.9)' : 'rgba(255,220,90,0.9)';
-      ctx.beginPath(); ctx.arc(fx, fy, 2 + Math.random() * 3, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  ctx.restore();
+function drawFireBarrier(this: Renderer, x: number, y: number, w: number, h: number, burn: number, _time: number, sway: number) {
+  thorns(this, x, y, w, h, burn, sway);
 }
 
 // Stadt: Beton-/Dach-Kachel (Hausdach). `top` = Dachkante mit heller Leiste.
@@ -2004,5 +1845,4 @@ export const tilesMethods = {
   drawUnderwaterBrickTile,
   drawUnderwaterStoneTile,
   drawSpikeTile,
-  drawVacationShore,
 };

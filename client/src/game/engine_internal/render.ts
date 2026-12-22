@@ -1,22 +1,22 @@
-import { middleDistance, lightScene, footLight } from '../renderer/depth';
+import { middleGround, closeUp, footLight } from '../renderer/vista';
+import { airBehind, airInFront } from '../renderer/weather';
 import { race, wave } from '../renderer/race';
 import { bridge } from '../journey';
 import { festival, drawMelody } from '../renderer/festival';
-import { drawJourney } from '../journeyEffects';
-import { atmosphere, aura, finishBank, foreground, wind } from '../renderer/scenery';
+import { drawFields, drawJourney } from '../journeyEffects';
+import { edge } from '../renderer/ground';
+import { column, gate as paintGate, lift, objectTile, put, skinAt, swingRope, turn, warnSign } from '../renderer/objects';
+import { aura, bubble, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
 import { drawCreature } from '../renderer/creatures';
-import { cockpit, keyboard, questionKey, saucer, alienPilot } from '../renderer/cockpit';
+import { cockpit, keyboard, shieldLight, saucer, alienPilot } from '../renderer/cockpit';
 import { lavaPool, ledge, worldBackdrop, worldGround, paintBank, bankTile, worldEnemy } from '../renderer/worldArt';
 import { bonusGrotto, pool, jungleStar, jungleBrick, poolSurface, jungleLandmarks, jungleTimber, isCliff } from '../renderer/jungleRocks';
 import { Art, jungleObject, jungleGround, paintJungleBank, jungleBackdrop, jungleForeground } from '../renderer/jungleArt';
 // All canvas drawing for the active frame. Pulled out of engine.render()
 // so the long per-entity-type switch + theme-ambient dispatch lives in
 // its own file. Reads engine state but does NOT mutate gameplay state.
-import {
-  TILE_SIZE, GameState, TileType, EntityType, CANVAS_WIDTH, CANVAS_HEIGHT, SWING_AMP, SWING_DRIVE,
-  SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE,
-} from '../constants';
+import { TILE_SIZE, GameState, TileType, EntityType, SWING_AMP, SWING_DRIVE, SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE } from '../constants';
 import {
   Coin, SpinningCoin, SpecialCoin, Goomba, Koopa, Boss, Bat, PowerUp, SpikeBall, Hornet, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
   BombOmb, BombExplosion, PlayerFireball, Spider, Crab, Jellyfish,
@@ -27,7 +27,6 @@ import {
   Coconut, Snowball, UFOLaser,
 } from '../entities';
 import type { GameEngine } from '../engine';
-import { USE_VACATION_PHOTO } from '../renderer/backgrounds';
 import { isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
 import { smoothGroundY, isInHill } from '../terrain';
 import { getSettings } from '../storage';
@@ -103,7 +102,7 @@ function renderSurface(engine: GameEngine): void {
   // (mit der jubelnden Tribüne) gezeichnet wird.
   engine.renderer.crowdExcite = engine.crowdExcite;
   const alien=engine.level.theme==='alien';
-  if (alien) cockpit(engine);
+  if (alien) { cockpit(engine); worldGround('space'); }
   else if (engine.level.theme === 'jungle') {
     if (!jungleBackdrop(engine.renderer, engine.camera)) engine.renderer.drawBackground(engine.camera, engine.level.width);
   } else if (!worldBackdrop(engine.renderer,engine.camera)) {
@@ -113,10 +112,11 @@ function renderSurface(engine: GameEngine): void {
     engine.renderer.drawAerialHaze(engine.renderer.viewportW, engine.renderer.viewportH);
   }
 
-  middleDistance(engine);
-  lightScene(engine);
-  atmosphere(engine.renderer,engine.camera,engine.level.theme);
+  middleGround(engine);
+  airBehind(engine);
   festival(engine);
+  drawFields(engine);
+  engine.renderer.afterBackdrop?.();
   const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
   const endCol = Math.min(engine.level.width - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
   const startRow = Math.max(0, Math.floor(engine.camera.y / TILE_SIZE) - 1);
@@ -128,18 +128,6 @@ function renderSurface(engine: GameEngine): void {
   const jungle = engine.level.theme === 'jungle';
   const textured = !!worldGround(engine.level.theme);
   const grassBand = engine.level.theme === 'jungle' || engine.level.theme === 'beach' || engine.level.theme === 'australia' || engine.level.theme === 'bluefield' || engine.level.theme === 'forest';
-
-  // Waldbach-Schimmer: Tageslicht-Anteil aus dem Level-Fortschritt (wie im
-  // Wald-Hintergrund), damit die Reflexe tags hell und nachts kühl-silbrig sind.
-  const isForest = engine.level.theme === 'forest';
-  const isVacation = engine.level.theme === 'vacation';
-  let forestDayF = 0;
-  if (isForest) {
-    const span = Math.max(1, (engine.camera.worldWidth || engine.camera.width) - engine.camera.width);
-    const fp = Math.max(0, Math.min(1, engine.camera.x / span));
-    const k = Math.max(0, Math.min(1, (fp - 0.30) / (0.56 - 0.30)));
-    forestDayF = 1 - k * k * (3 - 2 * k);
-  }
 
   // Nahe Vegetation (Büsche) hinter dem Spielfeld, an die Bodenlinie gekoppelt.
   if (!alien && engine.level.theme !== 'jungle' && engine.renderer.quality !== 'low') {
@@ -174,10 +162,7 @@ function renderSurface(engine: GameEngine): void {
       if(q.enabled && row===q.row && col>=q.left && col<q.left+bridge.width+4 && tile===TileType.WOOD_PLATFORM)continue;
       if(alien) {
         if(row>=groundBaseRow)continue;
-        if(tile===TileType.QUESTION_BLOCK || tile===TileType.QUESTION_BLOCK_USED) {
-          questionKey(engine.renderer.ctx,col*TILE_SIZE-engine.camera.x,row*TILE_SIZE-engine.camera.y,col,tile);
-          continue;
-        }
+        shieldLight(engine.renderer.ctx,col*TILE_SIZE-engine.camera.x,row*TILE_SIZE-engine.camera.y,col,tile);
       }
       // Only hide solid ground owned by the terrain strip. Leave tunnels,
       // hazards and interactable blocks untouched.
@@ -185,50 +170,61 @@ function renderSurface(engine: GameEngine): void {
       if (gate && col===gate.col && row>=gate.rowTop && row<=gate.rowBottom && tile===TileType.GROUND) {
         if (row===Math.max(startRow,gate.rowTop)) {
           const p=engine.camera.worldToScreenInto(col*TILE_SIZE,gate.rowTop*TILE_SIZE,_s);
-          const c=engine.renderer.ctx, height=(gate.rowBottom+1-gate.rowTop)*TILE_SIZE;
-          c.save();c.translate(p.x,p.y);
-          const glow=engine.level.theme==='dragon'?'#ff963b':'#39eaff';
-          const g=c.createLinearGradient(0,0,TILE_SIZE,0);
-          g.addColorStop(0,glow);g.addColorStop(.14,'#291438e8');g.addColorStop(.5,'#664167db');
-          g.addColorStop(.86,'#291438e8');g.addColorStop(1,glow);
-          c.fillStyle=g;c.fillRect(0,0,TILE_SIZE,height);
-          c.strokeStyle=glow;c.lineWidth=2;
-          for(let y=height-12;y>0;y-=32) {
-            c.beginPath();c.moveTo(5,y-6);c.lineTo(16,y);c.lineTo(27,y-6);c.stroke();
-          }
-          c.restore();
+          paintGate(engine.renderer.ctx,p.x,p.y,TILE_SIZE,(gate.rowBottom+1-gate.rowTop)*TILE_SIZE);
         }
         continue;
       }
       if (textured && row>=groundBaseRow && row<groundBaseRow+3 &&
           bankTile(engine.level.tiles[groundBaseRow][col]) && bankTile(tile)) continue;
-      if (textured && row===groundBaseRow+3 && bankTile(tile) && bankTile(engine.level.tiles[row-1][col])
-          && bankTile(engine.level.tiles[groundBaseRow][col])) {
-        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+      // Below the bank the earth is one calm dark mass; pits get one surface.
+      if (textured && row>=groundBaseRow+3 && bankTile(tile) && bankTile(engine.level.tiles[row-1][col])) {
+        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s),first=col;
+        while(col<endCol && bankTile(engine.level.tiles[row][col+1]) && bankTile(engine.level.tiles[row-1][col+1]))col++;
         engine.renderer.ctx.fillStyle='#181529';
-        engine.renderer.ctx.fillRect(p.x,p.y-1,TILE_SIZE,33);
+        engine.renderer.ctx.fillRect(p.x-.6,p.y-1.4,(col-first+1)*TILE_SIZE+1.2,TILE_SIZE+2);
         continue;
       }
-      if (textured && (tile===TileType.BRICK || tile===TileType.STONE ||
-          (tile===TileType.WOOD_PLATFORM && !isVacation))) {
-        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
-        let last=col;
-        if (tile===TileType.WOOD_PLATFORM) {
-          while (engine.level.tiles[row][last+1]===tile) last++;
-          while (engine.level.tiles[row][col-1]===tile) col--;
-          engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,p);
+      if (textured && isPool(tile)) {
+        if (row!==groundBaseRow && tile===TileType.LAVA_TOP) {
+          let first=col,last=col;
+          while(engine.level.tiles[row][first-1]===tile)first--;
+          while(engine.level.tiles[row][last+1]===tile)last++;
+          const p=engine.camera.worldToScreenInto(first*TILE_SIZE,row*TILE_SIZE,_s);
+          lavaPool(engine.renderer.ctx,p.x,p.y,(last-first+1)*TILE_SIZE,engine.renderer.time,
+            engine.level.theme==='city' ? 'slime' : 'lava');
+          col=last;
+        } else if (row>groundBaseRow+2 && tile===TileType.WATER) {
+          const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+          engine.renderer.ctx.fillStyle='#152c40';
+          engine.renderer.ctx.fillRect(p.x-.6,p.y-1.4,TILE_SIZE+1.2,TILE_SIZE+2);
         }
-        if (ledge(engine.renderer.ctx,engine.level.theme,p.x,p.y,(last-col+1)*TILE_SIZE,
-            tile===TileType.WOOD_PLATFORM ? 16 : TILE_SIZE,col,tile===TileType.BRICK && row===groundBaseRow)) {
+        continue;
+      }
+      // The floor of a room below ground gets the same painted edge.
+      const sill=textured && row>groundBaseRow && bankTile(tile) && !bankTile(engine.level.tiles[row-1][col]);
+      if (sill || textured && (tile===TileType.BRICK || tile===TileType.STONE ||
+          tile===TileType.WOOD_PLATFORM || tile===TileType.PLATFORM) ||
+          alien && tile!==TileType.QUESTION_BLOCK && tile!==TileType.QUESTION_BLOCK_USED &&
+            (isSolidForCollision(tile) || tile===TileType.WOOD_PLATFORM)) {
+        const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
+        let first=col, last=col;
+        if (tile===TileType.WOOD_PLATFORM || sill) {
+          const joins=(c:number)=>engine.level.tiles[row][c]===tile && (!sill || !bankTile(engine.level.tiles[row-1][c]));
+          while (joins(last+1)) last++;
+          while (joins(first-1)) first--;
+          engine.camera.worldToScreenInto(first*TILE_SIZE,row*TILE_SIZE,p);
+        }
+        if (ledge(engine.renderer.ctx,skinAt(engine,first),p.x,p.y,(last-first+1)*TILE_SIZE,
+            tile===TileType.WOOD_PLATFORM ? 16 : TILE_SIZE,first,tile===TileType.BRICK && row===groundBaseRow)) {
           col=last;
           continue;
         }
       }
       if (jungle) {
         if (isCliff(col,row,groundBaseRow)) continue;
-        if (tile===TileType.BRICK) {
+        if (tile===TileType.BRICK || tile===TileType.STONE) {
           const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
-          if (jungleBrick(engine.renderer.ctx,p.x,p.y,row===groundBaseRow)) continue;
+          if (jungleBrick(engine.renderer.ctx,p.x,p.y,tile===TileType.BRICK && row===groundBaseRow)) continue;
         }
         if (tile === TileType.WOOD_PLATFORM && row <= groundBaseRow) {
           let first = col, last = col;
@@ -250,6 +246,9 @@ function renderSurface(engine: GameEngine): void {
       if (tile === TileType.SIGN && !SHOW_TUTORIAL_SIGNS) continue;
       if (tile !== TileType.EMPTY) {
         const screen = engine.camera.worldToScreenInto(col * TILE_SIZE, row * TILE_SIZE, _s);
+        const dip = tile === TileType.NOTE_BLOCK
+          ? Math.sin((engine.noteBounceTimers.get(`${col},${row}`) ?? 0) / 10 * Math.PI) * 6 : 0;
+        if (objectTile(engine, tile, screen.x, screen.y + dip, col, row)) continue;
         // Contact shadow under platform/overhang undersides (solid tile with
         // empty space below) so platforms lift off the background.
         const below = engine.level.tiles[row + 1]?.[col] ?? TileType.EMPTY;
@@ -270,22 +269,6 @@ function renderSurface(engine: GameEngine): void {
           drawTileType = TileType.GROUND;
         }
         engine.renderer.drawTile(drawTileType, screen.x, screen.y + tileDip, col, row);
-        // Waldbach: lebendige Lichtreflexe auf der Wasseroberfläche (live, mit time).
-        if (isForest && tile === TileType.WATER_TOP) {
-          engine.renderer.drawForestWaterShimmer(engine.renderer.ctx, screen.x, screen.y + tileDip, engine.renderer.time, col, forestDayF, engine.renderer.viewportW);
-        }
-        // Welt 19 „Urlaub": Lagunen-Kanten — Ufer (links/rechts) weich in Sand,
-        // Unterkante abdunkeln. Nachbarn bestimmen die freiliegenden Seiten.
-        if (isVacation && (tile === TileType.WATER_TOP || tile === TileType.WATER)) {
-          const lT = engine.level.tiles[row]?.[col - 1] ?? TileType.EMPTY;
-          const rT = engine.level.tiles[row]?.[col + 1] ?? TileType.EMPTY;
-          const bT = engine.level.tiles[row + 1]?.[col] ?? TileType.EMPTY;
-          const isW = (t: TileType) => t === TileType.WATER_TOP || t === TileType.WATER;
-          const leftShore = !isW(lT), rightShore = !isW(rT), bottomEdge = !isW(bT);
-          if (leftShore || rightShore || bottomEdge) {
-            engine.renderer.drawVacationShore(screen.x, screen.y + tileDip, leftShore, rightShore, bottomEdge);
-          }
-        }
         // Element-Tint (Audit P1): geteilte Bau-Elemente (Ziegel, Holz-/Plattform,
         // Röhre) nehmen den Welt-Farbton an — kein braunes/grünes Fremdkörper mehr
         // in kühlen/dunklen Welten. No-op in Welten ohne Theme-Tint.
@@ -350,7 +333,7 @@ function renderSurface(engine: GameEngine): void {
         while(base[first-1]===base[start]) first--;
         while(base[col+1]===base[start]) col++;
         lavaPool(c,p.x-(start-first)*TILE_SIZE,p.y,(col-first+1)*TILE_SIZE,engine.renderer.time);
-      } else if (base[col]===TileType.WATER_TOP && !isVacation) {
+      } else if (base[col]===TileType.WATER_TOP) {
         const start=col;
         let first=col;
         while(base[first-1]===TileType.WATER_TOP) first--;
@@ -372,7 +355,6 @@ function renderSurface(engine: GameEngine): void {
       }
     }
   }
-  tintBluefieldGround(engine);
   for(const {from} of engine.level.warpPipes??[]){
     if(from.row>=groundBaseRow||from.col<startCol-2||from.col>endCol)continue;
     const pos=engine.camera.worldToScreen((from.col+1)*TILE_SIZE,from.row*TILE_SIZE);
@@ -383,7 +365,7 @@ function renderSurface(engine: GameEngine): void {
   // oben aufgerufen). Boden-Deko (Blumen etc.) bleibt für alle Welten.
   // Welt 19: KEINE Boden-Deko-Steine — die grauen Felsen (ROCKPALS.cave, da vacation
   // keinen Palette-Eintrag hat) liegen sonst als Fremdkörper auf dem Foto-Sandweg.
-  if (engine.renderer.quality !== 'low' && !alien && !isVacation && engine.level.theme !== 'jungle') {
+  if (engine.renderer.quality !== 'low' && !textured && !alien && engine.level.theme !== 'jungle') {
     renderGroundDecor(engine, startCol, endCol, startRow, endRow);
   }
 
@@ -391,6 +373,12 @@ function renderSurface(engine: GameEngine): void {
   if (SHOW_WATER_HAZARD_WARN && engine.physics?.waterHazard) {
     drawWaterHazardWarnings(engine, startCol, endCol);
   }
+
+  // Things to swing on hang in several worlds, behind the figures.
+  const {viewportW,viewportH}=engine.renderer;
+  if(engine.level.theme==='gym')drawGymHoops(engine,viewportW,viewportH);
+  drawGymSwingRings(engine,viewportW,viewportH);
+  drawGymSwingRopes(engine,viewportW,viewportH);
 
   // Tutorial signs — drawn after the tile pass so the wooden text-board
   // floats above any tiles around the post. Purely visual, no collision.
@@ -428,11 +416,9 @@ function renderSurface(engine: GameEngine): void {
     }
   }
 
-  // Kuscheltierwelt: kleine Mauselöcher als Zuhause an den Maus-Spawns (hinter
-  // den Mäusen gezeichnet, damit sie davor herlaufen).
-  if (engine.level.theme === 'plush') drawPlushMouseHoles(engine);
-  if (engine.level.theme === 'city') { drawCityDeco(engine); drawCityGarbageFx(engine); }
 }
+
+const isPool = (t: TileType) => t===TileType.WATER_TOP || t===TileType.WATER || t===TileType.LAVA_TOP || t===TileType.LAVA;
 
 // Project the contact shadow onto the first supporting surface, never into a pit.
 function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
@@ -522,21 +508,17 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.jungleCoinPhase = entity.x * .019 + entity.y * .006;
       engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.poseTime);
     } else if (entity instanceof MovingPlatform) {
-      engine.renderer.drawMovingPlatform(screen.x, screen.y, entity.width, entity.height);
-      engine.renderer.tintThemeRect(screen.x, screen.y, entity.width, entity.height);
+      lift(engine, screen.x, screen.y, entity.width, entity.height, Math.floor(entity.x / TILE_SIZE));
     } else if (entity instanceof Spring) {
       engine.renderer.drawSpring(screen.x, screen.y, entity.width, entity.height, entity.compress);
-      engine.renderer.tintThemeRect(screen.x, screen.y, entity.width, entity.height);
     } else if (entity instanceof Crate) {
       engine.renderer.drawCrate(screen.x, screen.y, entity.width, entity.height);
-      engine.renderer.tintThemeRect(screen.x, screen.y, entity.width, entity.height);
     } else if (entity instanceof Switch) {
       engine.renderer.drawSwitch(screen.x, screen.y, entity.width, entity.height, entity.pressed);
     } else if (entity instanceof Door) {
       engine.renderer.drawDoor(screen.x, screen.y, entity.width, entity.height, entity.open, entity.openTimer);
     } else if (entity instanceof FireBarrier) {
       engine.renderer.drawFireBarrier(screen.x, screen.y, entity.width, entity.height, entity.burn, engine.renderer.time, entity.swayPhase);
-      engine.renderer.tintThemeRect(screen.x, screen.y, entity.width, entity.height);
     } else if (entity instanceof SpinningCoin) {
       engine.renderer.drawSpinningCoin(screen.x, screen.y, entity.width, engine.renderer.time);
     } else if (entity instanceof SpecialCoin) {
@@ -624,7 +606,7 @@ function renderWorldLayer(engine: GameEngine): void {
     } else if (entity instanceof Snake) {
       engine.renderer.drawSnake(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
     } else if (entity instanceof Fireball) {
-      engine.renderer.drawFireball(screen.x, screen.y, entity.width, entity.height, entity.variant, engine.renderer.time);
+      engine.renderer.drawFireball(screen.x, screen.y, entity.width, entity.height, entity.variant, engine.renderer.time, Math.atan2(entity.velY, entity.velX));
     } else if (entity instanceof Ghost) {
       engine.renderer.drawGhost(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.variant, engine.renderer.time);
     } else if (entity instanceof Fish) {
@@ -852,54 +834,6 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.player.character === 'vio',
       engine.player.hasCape, engine.player.isGliding,
     );
-    // Stadt: kurze Pfützen-Spiegelung der Figur, wenn sie über einer Pfütze steht
-    // (vertikal gespiegelt an der Fußlinie, auf die Pfützen-Ellipse geclippt).
-    if (engine.level.theme === 'city' && engine.player.onGround && !engine.player.isDead
-        && engine.level.groundRow !== undefined) {
-      const gr = engine.level.groundRow;
-      const pcol = Math.floor((engine.player.x + engine.player.width / 2) / TILE_SIZE);
-      let puddleC = -1;
-      for (let c = pcol - 1; c <= pcol + 1; c++) {
-        if (engine.level.tiles[gr]?.[c] === TileType.GROUND_TOP
-            && engine.level.tiles[gr - 1]?.[c] === TileType.EMPTY
-            && cityHash(c * 5.3) < 0.14) { puddleC = c; break; }
-      }
-      if (puddleC >= 0) {
-        const ps = engine.camera.worldToScreenInto(puddleC * TILE_SIZE + TILE_SIZE / 2, gr * TILE_SIZE, _s2);
-        const ctx = engine.renderer.ctx;
-        const tt = engine.renderer.time;
-        const pw = 12 + cityHash(puddleC * 7.7) * 8;
-        // Stilisierte, wabernde Spiegelung: gespiegelte Farbbänder der Figur
-        // (Schuhe → Shorts → Shirt → Haut), auf die Pfützen-Ellipse geclippt.
-        ctx.save();
-        ctx.beginPath(); ctx.ellipse(ps.x, ps.y - 1, pw, 3.4, 0, 0, Math.PI * 2); ctx.clip();
-        ctx.globalAlpha = 0.32;
-        const cx = ps.x + Math.sin(tt * 0.2) * 1.2;
-        const bw = pw * 0.7;
-        const bands: [string, number][] = [['#3b6fd6', 2], ['#e87ba0', 3], ['#2b2b33', 4], ['#e8b48a', 3]];
-        let yy = ps.y - 3;
-        for (const [col, hh] of bands) { ctx.fillStyle = col; ctx.fillRect(cx - bw / 2, yy, bw, hh); yy += hh; }
-        ctx.restore();
-      }
-    }
-    // Stadt (P3): kühles Mondlicht-Rim an der Oberkante der Figur — dünner,
-    // additiver Licht-Saum von der Mond-/Himmel-Seite, damit die Spielerin
-    // (wie die jetzt rim-beleuchteten Gegner) in die Nacht eingebettet wirkt
-    // statt „taghell". Bewusst schmal an Kopf/Schulter, kein Voll-Halo.
-    if (engine.level.theme === 'city' && !engine.player.isDead) {
-      const ctx = engine.renderer.ctx;
-      const pw = engine.player.width, ph = engine.player.height;
-      const cx = playerScreen.x + pw / 2;
-      const topY = playerScreen.y + ph * 0.10;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(cx + 2, topY - 1, 1, cx + 2, topY - 1, pw * 0.46);
-      g.addColorStop(0, 'rgba(162,194,246,0.22)');
-      g.addColorStop(1, 'rgba(162,194,246,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(cx + 2, topY, pw * 0.4, ph * 0.15, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
     if (!hero.isDead) aura(engine.renderer,playerScreen.x,playerScreen.y,hero.width,hero.height,
       hero.starTimer>0,hero.hasFire,hero.isPCharged);
     drawPlayerSprite();
@@ -907,9 +841,7 @@ function renderWorldLayer(engine: GameEngine): void {
       const p=engine.player;
       if(alien)saucer(engine.renderer.ctx,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.height*.61,engine.renderer.time);
       else {
-        const c=engine.renderer.ctx;
-        c.save();c.beginPath();c.ellipse(playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.width*.96,p.height*.60,0,0,Math.PI*2);
-        c.strokeStyle='#7bfaff';c.lineWidth=2;c.stroke();c.fillStyle='#3fedff20';c.fill();c.restore();
+        bubble(engine.renderer,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.width*1.02,p.height*.64);
       }
     }
     if (engine.player.inPool) {
@@ -1058,11 +990,6 @@ function renderWorldLayer(engine: GameEngine): void {
 
   if (room) return; // weather, sun rays and foreground plants stay outside
   const theme = engine.level.theme;
-  // Always pass logical viewport dims (CANVAS_WIDTH/HEIGHT) — never the
-  // raw canvas backing store size, which is now DPR-scaled and would
-  // make ambient effects spill beyond the visible viewport.
-  const VW = engine.renderer.viewportW;
-  const VH = engine.renderer.viewportH;
   if (theme !== 'jungle') for (const fx of engine.launched) {
     const t=fx.age, r=engine.renderer;
     const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
@@ -1074,10 +1001,6 @@ function renderWorldLayer(engine: GameEngine): void {
     r.ctx.restore();
   }
   if (theme === 'jungle') {
-    engine.renderer.drawFallingLeaves(engine.camera.x, VW, VH);
-    // Grüne Glühwürmchen auf Wunsch entfernt (beide Leucht-Punkt-Effekte):
-    // engine.renderer.drawJungleFireflies(engine.camera.x, VW, VH);
-    // engine.renderer.drawAmbientEffects(engine.camera.x, engine.camera.y, VW, VH);
     for (const fx of engine.launched) {
       const t=fx.age, r=engine.renderer;
       const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
@@ -1087,121 +1010,11 @@ function renderWorldLayer(engine: GameEngine): void {
       r.ctx.restore();
     }
     jungleForeground(engine.renderer, engine.camera);
-  } else if (theme === 'cave') {
-    engine.renderer.drawCaveAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 150, 180, 230, 0.85);
-  } else if (theme === 'dragon') {
-    // Drachenhöhle: kühl-grüne Höhlen-Ambient + warmes Lava-Auflicht/Fackeln
-    // im Vordergrund → „Drachen-Lava-Lair".
-    engine.renderer.drawCaveAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    // Dynamische Fackel-Dunkelheit ZUERST: die Figur trägt ihr eigenes Licht,
-    // die Fackeln erhellen die Wände, der Boss bleibt sichtbar — der Rest der
-    // Höhle versinkt im warmen Dunkel. Lava/Fackeln leuchten danach obendrauf.
-    // Immer an (unabhängig von der globalen Dynamik-Licht-Einstellung).
-    if (engine.renderer.quality !== 'low') {
-      const p = engine.player;
-      const ps = engine.camera.worldToScreenInto(p.x + p.width / 2, p.y + p.height / 2, { x: 0, y: 0 });
-      const lights: Array<{ x: number; y: number; r: number }> = [{ x: ps.x, y: ps.y, r: 180 }];
-      // Fackeln als Lichtquellen (gleiches 520er-Raster wie drawDragonLairForeground).
-      const torchGap = 520;
-      const camX = engine.camera.x;
-      const first = Math.floor((camX - 140) / torchGap) * torchGap;
-      for (let wx = first; wx < camX + VW + 140; wx += torchGap) {
-        const idx = Math.round(wx / torchGap);
-        const sx = wx - camX;
-        if (sx < -30 || sx > VW + 30) continue;
-        const ty = VH * (0.30 + (idx % 2) * 0.07);
-        lights.push({ x: sx, y: ty, r: 130 });
-      }
-      // Boss sichtbar halten: eigene Lichtquelle, solange er lebt und im Bild ist.
-      for (const e of engine.entities) {
-        if (e.alive && (e instanceof DragonEgg || e instanceof BabyDragon || e instanceof Bat)) {
-          const spot=engine.camera.worldToScreen(e.x+e.width/2,e.y+e.height/2);
-          if(spot.x>-70&&spot.x<VW+70)lights.push({...spot,r:76});
-        }
-        if (e instanceof Boss && !e.isDead) {
-          const bs = engine.camera.worldToScreenInto(e.x + e.width / 2, e.y + e.height / 2, { x: 0, y: 0 });
-          if (bs.x > -120 && bs.x < VW + 120) lights.push({ x: bs.x, y: bs.y, r: 210 });
-        }
-      }
-      engine.renderer.drawDynamicLighting(lights, 0.39, '5,12,8');
-    }
-    engine.renderer.drawDragonLairForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 150, 70, 1.0);
-  } else if (theme === 'sky') {
-    engine.renderer.drawCloudShadows(engine.camera.x, VW, VH);
-    engine.renderer.drawSkyAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 235, 245, 255, 0.7);
-  } else if (theme === 'beach') {
-    engine.renderer.drawCloudShadows(engine.camera.x, VW, VH);
-    engine.renderer.drawBeachAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawBeachForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 244, 200);
-  } else if (theme === 'australia') {
-    engine.renderer.drawCloudShadows(engine.camera.x, VW, VH);
-    engine.renderer.drawAustraliaAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 225, 165);
-  } else if (theme === 'volcano') {
-    engine.renderer.drawVolcanoAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 140, 70, 1.1);
-  } else if (theme === 'ice') {
-    engine.renderer.drawIceAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 200, 225, 255, 0.85);
-  } else if (theme === 'castle') {
-    engine.renderer.drawCastleAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 175, 110, 0.9);
-  } else if (theme === 'underwater') {
-    engine.renderer.drawUnderwaterAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedRays(engine.camera.x, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 150, 215, 230, 0.95);
-  } else if (theme === 'space') {
-    engine.renderer.drawSpaceAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawThemedForeground(engine.camera.x, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 205, 210, 255, 0.8);
-  } else if (theme === 'school') {
-    engine.renderer.drawSchoolAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 244, 210, 0.8);
-    engine.renderer.drawSchoolForeground(engine.camera.x, VW, VH);
-  } else if (theme === 'gym') {
-    // Turnhalle: warmes Tageslicht durch die Hallenfenster (helle Lichtpools).
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 246, 214, 0.85);
-    // Turn-Reifen im Vordergrund (Figur springt sichtbar hindurch → Bonus).
-    drawGymHoops(engine, VW, VH);
-    // Schwing-Ringe an ihrer aktuellen Pendelposition (über der Figur).
-    drawGymSwingRings(engine, VW, VH);
-    // Tarzan-Schwingseile: lange Seile, die als Pendel von der Decke schwingen.
-    drawGymSwingRopes(engine, VW, VH);
-  } else if (theme === 'plush') {
-    // Plüsch-Traumland: sanftes warmes Nachtlicht + verträumte Ambient-Schicht
-    // (schwebende Herzchen & Funkeln).
-    if (engine.renderer.quality !== 'low') engine.renderer.drawLightPools(engine.camera.x, VW, VH, 255, 232, 244, 0.7);
-    drawPlushDreamAmbient(engine, VW, VH);
-  } else if (theme === 'trampoline') {
-    engine.renderer.drawTrampolineAmbient(engine.camera.x, engine.camera.y, VW, VH);
-    engine.renderer.drawTrampolineForeground(engine.camera.x, VW, VH);
-  } else if (theme === 'bluefield') {
-    engine.renderer.drawBluefieldAmbient(engine.camera.x, engine.camera.y, VW, VH);
-  } else if (theme === 'forest') {
-    // Keep the landing edge readable, even when the foreground scrolls past.
-    jungleForeground(engine.renderer,engine.camera);
-    engine.renderer.drawFallingLeaves(engine.camera.x,VW,VH);
   }
-
-  foreground(engine.renderer,engine.camera,theme,groundBaseRow*TILE_SIZE);
+  // Nothing full-screen lies over the play surface: figures, ground and finds
+  // keep their own colours. Only a few near particles and low plants pass by.
+  closeUp(engine);
+  airInFront(engine);
 
   // Phase 3: dynamisches Licht/Dunkelheit in dunklen Welten (experimentell,
   // abschaltbar, ab 'mid'). Die Spielerin trägt eine wandernde Lichtquelle;
@@ -1216,377 +1029,11 @@ function renderWorldLayer(engine: GameEngine): void {
 
 }
 
-// Verbotszonen für Wald-Vordergrundbäume: Welt-x-Intervalle (px), in denen KEIN
-// Baum stehen darf — Wassergräben/Sprünge, Checkpoint, Zielfahne. Pro Level
-// einmal berechnet (gecacht), da statisch.
-// Kuscheltierwelt: Mauseloch-Positionen (Weltkoordinaten) je Level, aus den
-// Maus-Spawns abgeleitet und gecacht.
-const _mouseHoleCache = new WeakMap<object, number[]>();
-function plushMouseHoleXs(level: GameEngine['level']): number[] {
-  const cached = _mouseHoleCache.get(level);
-  if (cached) return cached;
-  const xs: number[] = [];
-  for (const e of level.entities) if (e.type === EntityType.MOUSE) xs.push(e.x + 15);
-  _mouseHoleCache.set(level, xs);
-  return xs;
-}
-function drawPlushMouseHoles(engine: GameEngine): void {
-  const xs = plushMouseHoleXs(engine.level);
-  if (!xs.length || engine.level.groundRow === undefined) return;
-  const ctx = engine.renderer.ctx;
-  const groundY = engine.level.groundRow * TILE_SIZE;
-  const t = engine.renderer.time;
-  let i = -1;
-  for (const wx of xs) {
-    i++;
-    if (!engine.camera.isVisible(wx - 20, groundY - 22, 40, 26)) continue;
-    const s = engine.camera.worldToScreenInto(wx, groundY, _s);
-    ctx.save();
-    // weiches Erd-/Stoff-Hügelchen um das Loch
-    ctx.fillStyle = '#6b4a3a';
-    ctx.beginPath(); ctx.ellipse(s.x, s.y, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
-    // dunkles Loch (Halbkreis-Bogen nach oben)
-    ctx.fillStyle = '#241a17';
-    ctx.beginPath(); ctx.arc(s.x, s.y, 10, Math.PI, 0, false); ctx.closePath(); ctx.fill();
-    // weicher Highlight-Rand
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(s.x, s.y - 1, 10, Math.PI, 0, false); ctx.stroke();
-    // kleine Grasbüschel seitlich als Nische-Deko
-    ctx.strokeStyle = '#8fbf6a'; ctx.lineWidth = 1.4;
-    for (const gx of [s.x - 22, s.x + 22]) {
-      ctx.beginPath(); ctx.moveTo(gx, s.y); ctx.lineTo(gx - 1, s.y - 6); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(gx + 2, s.y); ctx.lineTo(gx + 3, s.y - 5); ctx.stroke();
-    }
-    // Kuschel-Charme: kleines Wollknäuel links vom Loch …
-    const wx0 = s.x - 17, wy0 = s.y - 4;
-    ctx.fillStyle = '#e59ab8';
-    ctx.beginPath(); ctx.arc(wx0, wy0, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.8;
-    ctx.beginPath(); ctx.arc(wx0, wy0, 4.5, 0.4, 3.4); ctx.stroke();
-    ctx.beginPath(); ctx.arc(wx0, wy0, 2.6, -0.6, 2.4); ctx.stroke();
-    ctx.strokeStyle = '#e59ab8'; ctx.lineWidth = 0.9;   // loser Wollfaden
-    ctx.beginPath(); ctx.moveTo(wx0 - 4, wy0 + 2); ctx.quadraticCurveTo(wx0 - 9, wy0 + 5, wx0 - 6, s.y); ctx.stroke();
-    // … und ein Käse-Eckchen rechts vom Loch, mit Krümel-Häufchen.
-    const cx0 = s.x + 15, cy0 = s.y;
-    ctx.fillStyle = '#f6c944';
-    ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(cx0 + 10, cy0); ctx.lineTo(cx0 + 10, cy0 - 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#d9a520';
-    ctx.beginPath(); ctx.arc(cx0 + 4, cy0 - 1.5, 1.1, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx0 + 7.5, cy0 - 3, 0.9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e8bf5a';   // Krümel vor dem Käse
-    for (const [dx, dy, r] of [[-2, 0, 0.9], [1.5, 0.5, 0.7], [3.5, -0.3, 0.8]] as const) {
-      ctx.beginPath(); ctx.arc(cx0 + dx, cy0 + dy, r, 0, Math.PI * 2); ctx.fill();
-    }
-    // Ab und zu lugen Äuglein aus dem Loch — ziehen sich bei Spielernähe zurück.
-    const phase = (t + i * 71) % 230;
-    const playerNear = Math.abs(engine.player.x - wx) < 66;
-    if (phase < 58 && !playerNear) {
-      const blink = (phase % 26) < 3;          // gelegentliches Blinzeln
-      const eyeH = blink ? 0.4 : 2.1;
-      for (const ex of [s.x - 3.2, s.x + 3.2]) {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.ellipse(ex, s.y - 5, 1.7, eyeH, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#22282e';
-        ctx.beginPath(); ctx.ellipse(ex, s.y - 5, 0.95, Math.min(eyeH, 1.3), 0, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-}
 
 // Stadt: Dachdeko (Antennen, Klimaanlagen, Wassertanks, Wäscheleinen, Neon)
 // an den Dachkanten — welt-fest, stabil per Hash platziert, hinter den Figuren.
 function cityHash(n: number): number { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }
-function drawCityDeco(engine: GameEngine): void {
-  if (engine.level.groundRow === undefined) return;
-  const ctx = engine.renderer.ctx;
-  const gr = engine.level.groundRow;
-  const tiles = engine.level.tiles;
-  const t = engine.renderer.time;
-  const rain = cityRainIntensity(engine);           // P5: Nässe skaliert mit Regen
-  const fx = getSettings().stadtEffekte;            // Effekt-Regler (0..1)
-  const low = engine.renderer.quality === 'low';    // Low-End-Gating
-  // Tageszeit (wie die Foto-Kulisse): Nässe/Pfützen-Farbe koppelt an Tag→Dämmerung
-  // →Nacht, damit Boden & Foto als Einheit wirken. Warme Spiegelung in der
-  // Dämmerung, kühl-blau bei Nacht, neutral-hell am Tag.
-  const _span = Math.max(1, (engine.camera.worldWidth || engine.camera.width) - engine.camera.width);
-  const cProg = Math.max(0, Math.min(1, engine.camera.x / _span));
-  const _ss = (a: number, b: number, v: number) => { const c = Math.max(0, Math.min(1, (v - a) / (b - a))); return c * c * (3 - 2 * c); };
-  const dawnW = _ss(0.26, 0.50, cProg);             // → Dämmerung
-  const nightW = _ss(0.60, 0.86, cProg);            // → Nacht
-  const _lp = (a: number, b: number, f: number) => a + (b - a) * f;
-  // Wet-Sheen-Grundton je Tageszeit
-  const wetDay = [172, 196, 226], wetDusk = [240, 172, 120], wetNight = [120, 150, 208];
-  let wetR = _lp(wetDay[0], wetDusk[0], dawnW), wetG = _lp(wetDay[1], wetDusk[1], dawnW), wetB = _lp(wetDay[2], wetDusk[2], dawnW);
-  wetR = _lp(wetR, wetNight[0], nightW); wetG = _lp(wetG, wetNight[1], nightW); wetB = _lp(wetB, wetNight[2], nightW);
-  const wetRGB = `${wetR | 0},${wetG | 0},${wetB | 0}`;
-  const startCol = Math.max(1, Math.floor(engine.camera.x / TILE_SIZE) - 1);
-  const endCol = Math.min(engine.level.width - 2, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
-  for (let c = startCol; c <= endCol; c++) {
-    // Nur auf offener Dachkante (Boden unten, frei darüber) und gedrosselt.
-    if (tiles[gr]?.[c] !== TileType.GROUND_TOP) continue;
-    if (tiles[gr - 1]?.[c] !== TileType.EMPTY || tiles[gr - 2]?.[c] !== TileType.EMPTY) continue;
-    const s = engine.camera.worldToScreenInto(c * TILE_SIZE + TILE_SIZE / 2, gr * TILE_SIZE, _s);
-    const bx = s.x, by = s.y;                        // Fuß auf der Dachfläche
-    // P5 · Nässe: kontinuierlicher Wet-Sheen auf der Dachkante (skaliert mit
-    // Regen) + bei Blitz kurzer greller Glanz.
-    const flash = engine.renderer.cityFlash;
-    if (rain > 0.05) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.16, rain * 0.16);
-      ctx.fillStyle = `rgba(${wetRGB},0.9)`;            // Nässe-Ton je Tageszeit
-      ctx.fillRect(bx - TILE_SIZE / 2, by - 1, TILE_SIZE, 1.4);
-      ctx.restore();
-    }
-    // #2 · Nacht-Neon-Reflex: der nasse Dachboden spiegelt die hellen Foto-Lichter
-    // als weiche vertikale Farbstreifen (unten am hellsten). Nur nachts, additiv,
-    // mit Regen/Effekt-Regler skaliert, auf 'low' aus.
-    if (nightW > 0.12 && !low && fx > 0.05 && rain > 0.05 && cityHash(c * 4.2) < 0.5) {
-      const hue = cityHash(c * 8.9);
-      const neon = hue < 0.33 ? '255,90,158' : hue < 0.66 ? '90,208,255' : '255,210,90';
-      const rx = bx + (cityHash(c * 2.6) - 0.5) * TILE_SIZE * 0.6 + Math.sin(t * 0.08 + c) * 1.2;
-      const rh = 10 + cityHash(c * 6.1) * 9;
-      const a = (0.11 + 0.06 * Math.sin(t * 0.12 + c)) * nightW * Math.min(1, rain * 1.4) * fx;
-      if (a > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createLinearGradient(0, by - rh, 0, by);
-        g.addColorStop(0, `rgba(${neon},0)`);
-        g.addColorStop(1, `rgba(${neon},${a.toFixed(3)})`);
-        ctx.fillStyle = g;
-        ctx.fillRect(rx - 1.3, by - rh, 2.6, rh);
-        ctx.restore();
-      }
-    }
-    if (flash > 0.08) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.6, flash * 0.6);
-      ctx.fillStyle = 'rgba(205,222,255,0.9)';
-      ctx.fillRect(bx - TILE_SIZE / 2, by - 2, TILE_SIZE, 2);
-      ctx.restore();
-    }
-    // P5 · Pfütze mit Mond-/Neon-Spiegelung und Tropfen-Ringen im Regentakt.
-    if (cityHash(c * 5.3) < 0.14) {
-      const pw = 10 + cityHash(c * 7.7) * 8;
-      ctx.save();
-      // Becken (dunkel, leicht spiegelnd)
-      ctx.fillStyle = 'rgba(28,38,58,0.62)';
-      ctx.beginPath(); ctx.ellipse(bx, by - 1, pw, 3, 0, 0, Math.PI * 2); ctx.fill();
-      // Auf die Pfützen-Ellipse clippen → Reflexionen bleiben im Becken.
-      ctx.beginPath(); ctx.ellipse(bx, by - 1, pw, 3, 0, 0, Math.PI * 2); ctx.clip();
-      // Himmel-/Mond-Spiegelung: blasser vertikaler Schimmer, wabernd — Ton je
-      // Tageszeit (warm in der Dämmerung, kühl bei Nacht).
-      const mgx = bx + Math.sin(t * 0.05 + c) * 1.6;
-      const mg = ctx.createLinearGradient(mgx - 3, 0, mgx + 3, 0);
-      mg.addColorStop(0, `rgba(${wetRGB},0)`);
-      mg.addColorStop(0.5, `rgba(${wetRGB},0.34)`);
-      mg.addColorStop(1, `rgba(${wetRGB},0)`);
-      ctx.fillStyle = mg; ctx.fillRect(bx - pw, by - 4, pw * 2, 7);
-      // Neon-Spiegelung (Farbschimmer) — Deko, skaliert mit Effekt-Regler.
-      const hue = cityHash(c * 8.9);
-      const neon = hue < 0.33 ? '#ff5a9e' : hue < 0.66 ? '#5ad0ff' : '#ffd24a';
-      ctx.globalAlpha = (0.30 + Math.sin(t * 0.1 + c) * 0.12) * fx;
-      ctx.fillStyle = neon;
-      ctx.beginPath(); ctx.ellipse(bx, by - 1, pw * 0.32, 2.0, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      // Tropfen-Ringe: expandierende Ringe im Regentakt, Auftreffpunkt wechselt.
-      // Deko → auf 'low' aus und mit Effekt-Regler skaliert.
-      if (rain > 0.15 && !low && fx > 0.05) {
-        const period = 46;
-        for (let k = 0; k < 2; k++) {
-          const raw = t + c * 13 + k * 23;
-          const ph = (raw % period) / period;                 // 0..1
-          const a = (1 - ph) * 0.5 * Math.min(1, rain * 1.6) * fx;
-          if (a <= 0.03) continue;
-          const cyc = Math.floor(raw / period);
-          const rx = bx - pw * 0.45 + cityHash(c * 3.1 + k + cyc * 1.7) * pw * 0.9;
-          const rr = ph * pw * 0.9;
-          ctx.strokeStyle = `rgba(212,226,246,${a.toFixed(3)})`;
-          ctx.lineWidth = 0.8;
-          ctx.beginPath(); ctx.ellipse(rx, by - 1, rr * 0.6, rr * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
-    const r = cityHash(c);
-    if (r > 0.34) continue;                         // ~1/3 der Kanten bekommen Deko-Objekte
-    const kind = Math.floor(cityHash(c * 3.7) * 9); // 0..8 (P7: mehr Sorten)
-    // P4 · Kontaktschatten: weicher, kühler Schatten unter dem Deko-Objekt,
-    // damit es am Dach „haftet" statt aufgesetzt zu wirken.
-    ctx.save();
-    ctx.fillStyle = 'rgba(8,12,24,0.30)';
-    ctx.beginPath(); ctx.ellipse(bx, by + 0.5, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(bx, by + 0.5, 6.5, 2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    if (kind === 0) {
-      // Antenne mit Blinklicht
-      ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 26); ctx.stroke();
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(bx - 6, by - 20); ctx.lineTo(bx + 6, by - 20); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx - 4, by - 14); ctx.lineTo(bx + 4, by - 14); ctx.stroke();
-      const blink = (Math.floor(t * 0.06) % 2) === 0;
-      ctx.fillStyle = blink ? '#ff5a5a' : 'rgba(255,90,90,0.35)';
-      ctx.beginPath(); ctx.arc(bx, by - 27, 2, 0, Math.PI * 2); ctx.fill();
-    } else if (kind === 1) {
-      // Klimaanlage (Kasten mit Lüftungsgitter)
-      ctx.fillStyle = '#8a9099'; ctx.fillRect(bx - 9, by - 12, 18, 12);
-      ctx.fillStyle = '#6a7079'; ctx.fillRect(bx - 9, by - 12, 18, 3);
-      ctx.strokeStyle = '#4a5058'; ctx.lineWidth = 1;
-      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(bx - 7, by - 8 + i * 3); ctx.lineTo(bx + 7, by - 8 + i * 3); ctx.stroke(); }
-    } else if (kind === 2) {
-      // Wassertank auf Beinen
-      ctx.strokeStyle = '#5a4a3a'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bx - 7, by); ctx.lineTo(bx - 5, by - 12); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx + 7, by); ctx.lineTo(bx + 5, by - 12); ctx.stroke();
-      ctx.fillStyle = '#7a6250'; ctx.beginPath(); ctx.ellipse(bx, by - 18, 9, 8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#5c4536'; ctx.beginPath(); ctx.ellipse(bx, by - 25, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (kind === 3) {
-      // Wäscheleine mit bunten Stücken
-      ctx.strokeStyle = 'rgba(230,230,240,0.6)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(bx - 14, by - 20); ctx.quadraticCurveTo(bx, by - 14, bx + 14, by - 20); ctx.stroke();
-      const cols = ['#e57ba0', '#7bb0e5', '#e5d27b', '#8fd08a'];
-      for (let i = 0; i < 4; i++) {
-        const px = bx - 10 + i * 7, py = by - 18 + Math.abs(Math.sin((i + 0.5))) * 2;
-        ctx.fillStyle = cols[i]; ctx.fillRect(px - 2, py, 4, 6);
-      }
-    } else if (kind === 4) {
-      // Neon-Schild (leuchtender Kasten auf Mast)
-      ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 16); ctx.stroke();
-      const hue = cityHash(c * 9.1);
-      const neon = hue < 0.33 ? '#ff5a9e' : hue < 0.66 ? '#5ad0ff' : '#ffd24a';
-      const pulse = 0.55 + Math.sin(t * 0.12 + c) * 0.35;
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = neon;
-      rrPathR(ctx, bx - 10, by - 28, 20, 12, 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
-      rrPathR(ctx, bx - 10, by - 28, 20, 12, 2); ctx.stroke();
-    } else if (kind === 5) {
-      // Aufgespannter Regenschirm (bunte Kuppel auf dünnem Stiel, Griff)
-      const hue = cityHash(c * 6.1);
-      const dome = hue < 0.33 ? '#e0556a' : hue < 0.66 ? '#5a86e0' : '#4aa860';
-      ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 15); ctx.stroke();
-      ctx.beginPath(); ctx.arc(bx - 2, by - 1, 2, 0, Math.PI, true); ctx.stroke();   // Griff
-      ctx.fillStyle = dome;
-      ctx.beginPath(); ctx.moveTo(bx - 12, by - 15); ctx.quadraticCurveTo(bx, by - 27, bx + 12, by - 15); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.moveTo(bx - 4, by - 15); ctx.lineTo(bx - 3, by - 23); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx + 4, by - 15); ctx.lineTo(bx + 3, by - 23); ctx.stroke();
-      ctx.fillStyle = dome; ctx.beginPath(); ctx.arc(bx, by - 26, 1.4, 0, Math.PI * 2); ctx.fill();
-    } else if (kind === 6) {
-      // Dachrinne mit tropfendem Wasser (animiert)
-      ctx.fillStyle = '#6a7079';
-      ctx.fillRect(bx - 10, by - 6, 20, 3);                 // Rinne
-      ctx.fillRect(bx + 7, by - 6, 3, 6);                   // Fallrohr-Ansatz
-      ctx.fillStyle = 'rgba(150,190,220,0.75)';
-      for (let i = 0; i < 2; i++) {
-        const dphase = (t * 3 + i * 40 + c * 7) % 60;       // Tropfen fällt
-        const dy = by - 3 + dphase * 0.28;
-        if (dy < by + 8) { ctx.beginPath(); ctx.ellipse(bx - 6 + i * 12, dy, 1.1, 1.8, 0, 0, Math.PI * 2); ctx.fill(); }
-      }
-    } else if (kind === 7) {
-      // P7 · Satellitenschüssel auf kleinem Mast
-      ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 10); ctx.stroke();
-      ctx.save();
-      ctx.translate(bx, by - 12); ctx.rotate(-0.5);
-      ctx.fillStyle = '#aab0b8';
-      ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#7a828b';
-      ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#5a6068'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(4, -3); ctx.stroke();
-      ctx.fillStyle = '#3a3f47'; ctx.beginPath(); ctx.arc(4, -3, 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    } else {
-      // P7 · Tauben-Trio auf der Dachkante (leichtes Wippen)
-      for (let i = 0; i < 3; i++) {
-        const px = bx - 8 + i * 8;
-        const py = by - 4 + Math.sin(t * 0.08 + c + i * 1.3) * 0.6;
-        ctx.fillStyle = '#7a7e88';
-        ctx.beginPath(); ctx.ellipse(px, py, 3, 2.2, 0, 0, Math.PI * 2); ctx.fill();       // Körper
-        ctx.beginPath(); ctx.arc(px - 2.2, py - 1.6, 1.4, 0, Math.PI * 2); ctx.fill();       // Kopf
-        ctx.fillStyle = '#c85a4a'; ctx.fillRect(px - 3.6, py - 1.9, 1.3, 0.9);               // Schnabel
-      }
-    }
-    ctx.restore();
-  }
-}
 
-// P9 · Müllgruben-Effekte (Live-Overlay über die statischen LAVA_TOP-Tiles):
-// pulsierender Giftgrün-Warnsaum, blubbernde Blasen, aufsteigender Gestank/Dampf
-// und kreisende Fliegen. Ziel: Kinder erkennen die Todeszone sofort (Fairness).
-function drawCityGarbageFx(engine: GameEngine): void {
-  const ctx = engine.renderer.ctx;
-  const tiles = engine.level.tiles;
-  const H = engine.level.height;
-  const t = engine.renderer.time;
-  const efx = getSettings().stadtEffekte;           // Effekt-Regler (0..1)
-  const low = engine.renderer.quality === 'low';    // Low-End-Gating
-  const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
-  const endCol = Math.min(engine.level.width - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
-  ctx.save();
-  for (let c = startCol; c <= endCol; c++) {
-    // Oberflächenzeile der Grube finden (erstes LAVA_TOP in der Spalte).
-    let sr = -1;
-    for (let r = 0; r < H; r++) { if (tiles[r]?.[c] === TileType.LAVA_TOP) { sr = r; break; } }
-    if (sr < 0) continue;
-    const s = engine.camera.worldToScreenInto(c * TILE_SIZE + TILE_SIZE / 2, sr * TILE_SIZE, _s);
-    const cx = s.x, sy = s.y;                          // Mitte / Oberkante der Grube
-    // Warnsaum: pulsierender giftgrüner Streifen an der Oberkante (Kontrast!).
-    const pulse = 0.5 + 0.5 * Math.sin(t * 0.09 + c * 0.6);
-    ctx.fillStyle = `rgba(150,210,60,${(0.28 + pulse * 0.30).toFixed(3)})`;
-    ctx.fillRect(cx - TILE_SIZE / 2, sy - 1, TILE_SIZE, 2);
-    ctx.fillStyle = `rgba(190,230,110,${(0.20 + pulse * 0.20).toFixed(3)})`;
-    ctx.fillRect(cx - TILE_SIZE / 2, sy - 2.5, TILE_SIZE, 1);
-    // Blubber-Blasen: steigen, wachsen, platzen (auf 'low' nur eine, mit
-    // Effekt-Regler in der Deckkraft skaliert).
-    for (let k = 0; k < (low ? 1 : 2); k++) {
-      const raw = t + c * 17 + k * 35;
-      const period = 70;
-      const ph = (raw % period) / period;                  // 0..1
-      const bxx = cx - 7 + cityHash(c * 2.1 + k) * 14;
-      const byy = sy + 6 - ph * 5;
-      if (ph < 0.82) {
-        const rad = 1 + ph * 2.4;
-        ctx.fillStyle = `rgba(120,150,55,${(0.55 * efx).toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(bxx, byy, rad, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = `rgba(200,225,130,${(0.55 * efx).toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(bxx - rad * 0.3, byy - rad * 0.3, Math.max(0.5, rad * 0.35), 0, Math.PI * 2); ctx.fill();
-      } else {
-        const pr = ((ph - 0.82) / 0.18) * 4.5;
-        ctx.strokeStyle = `rgba(170,200,80,${((1 - (ph - 0.82) / 0.18) * 0.5 * efx).toFixed(3)})`;
-        ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.ellipse(bxx, byy, pr, pr * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-    // Gestank/Dampf: grünliche Schwaden (Deko → auf 'low' aus).
-    if (!low) for (let i = 0; i < 2; i++) {
-      const wph = ((t * 0.6 + c * 13 + i * 45) % 90) / 90;
-      const wy = sy - wph * 22;
-      const wx = cx - 4 + Math.sin(t * 0.05 + c + i) * 4 + i * 5;
-      const a = (1 - wph) * 0.13 * efx;
-      if (a <= 0.01) continue;
-      ctx.fillStyle = `rgba(150,178,110,${a.toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(wx, wy, 2 + wph * 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-    // Fliegen: ein paar winzige dunkle Punkte kreisen über der Grube (auf 'low' aus).
-    if (!low && cityHash(c * 4.7) < 0.5) {
-      for (let j = 0; j < 2; j++) {
-        const fa = t * 0.14 + c + j * 3.1;
-        const fx = cx + Math.cos(fa) * (6 + j * 3);
-        const fy = sy - 11 - Math.sin(fa * 1.3) * 5 - j * 2;
-        ctx.fillStyle = 'rgba(18,18,14,0.8)';
-        ctx.fillRect(fx, fy, 1.6, 1.6);
-      }
-    }
-  }
-  ctx.restore();
-}
 
 // Stadt: Regen-Intensität aus Fortschritts-Kurve × Benutzer-Regler (0..1).
 // Zentrale Quelle, damit Regen-Overlay UND Regenschirm-Figur dieselbe Stärke
@@ -1724,40 +1171,6 @@ function drawCityBossArena(engine: GameEngine, VW: number, VH: number): void {
   ctx.restore();
 }
 
-// P11 · Vordergrund-Occluder: dunkle, schnell scrollende Hänge-Kabel am oberen
-// Bildrand (Parallax > 1) für räumliche Tiefe, ohne das Spielfeld zu verdecken.
-function drawCityForeground(engine: GameEngine, VW: number, _VH: number): void {
-  // Reine Deko/Tiefe → auf 'low' aus, mit Effekt-Regler skaliert.
-  if (engine.renderer.quality === 'low') return;
-  const fx = getSettings().stadtEffekte;
-  if (fx < 0.05) return;
-  const ctx = engine.renderer.ctx;
-  const cam = engine.camera.x;
-  ctx.save();
-  ctx.strokeStyle = `rgba(6,7,12,${(0.85 * fx).toFixed(3)})`;
-  ctx.lineCap = 'round';
-  for (let k = 0; k < 3; k++) {
-    const period = 250 + k * 44;
-    const shift = ((cam * 1.3 + k * 90) % period + period) % period;
-    const y0 = 3 + k * 8;
-    const sag = 15 + k * 7;
-    ctx.lineWidth = 2 + k * 0.6;
-    for (let x = -shift; x < VW + period; x += period) {
-      ctx.beginPath();
-      ctx.moveTo(x, y0);
-      ctx.quadraticCurveTo(x + period * 0.5, y0 + sag, x + period, y0);
-      ctx.stroke();
-    }
-    // vereinzelt ein kleiner „Vogel"/Klemmpunkt auf dem obersten Kabel
-    if (k === 0) {
-      for (let x = -shift; x < VW + period; x += period) {
-        ctx.fillStyle = `rgba(6,7,12,${(0.85 * fx).toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(x, y0, 2, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-  }
-  ctx.restore();
-}
 // Stadt: kleiner Regenschirm über dem Kopf der Figur (rein visuell). `open`
 // (0..1) skaliert Höhe/Breite, damit der Schirm weich aufgeht. `cx` = Kopf-
 // Mitte (Screen), `topY` = obere Sprite-Kante, `dir` = Blickrichtung.
@@ -1814,41 +1227,7 @@ function drawUmbrella(engine: GameEngine, cx: number, topY: number, open: number
   ctx.restore();
 }
 
-function rrPathR(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
 
-const _fgForbiddenCache = new WeakMap<object, number[][]>();
-function forestFgForbidden(level: GameEngine['level']): number[][] {
-  const cached = _fgForbiddenCache.get(level);
-  if (cached) return cached;
-  const TS = TILE_SIZE;
-  const zones: number[][] = [];
-  const W = level.width, H = level.height;
-  for (let c = 0; c < W; c++) {
-    let hazard = false;
-    for (let r = 0; r < H; r++) {
-      const t = level.tiles[r][c];
-      if (t === TileType.WATER_TOP || t === TileType.WATER || t === TileType.DEEP_WATER) { hazard = true; break; }
-    }
-    if (hazard) zones.push([(c - 4) * TS, (c + 5) * TS]);   // Graben + Kronen-Rand
-  }
-  for(const cp of level.journey?.checkpoints??[])zones.push([(cp.col-3)*TS,(cp.col+4)*TS]);
-  if (level.flagPosition) { const fc = level.flagPosition.x / TS; zones.push([(fc - 3) * TS, (fc + 4) * TS]); }
-  // Boss-Arena (Reh-Boss) freihalten: der Kampf soll nicht von Vordergrundbäumen
-  // verdeckt werden.
-  for (const e of level.entities) {
-    if (e.type === EntityType.DEER_BOSS) { const bc = e.x / TS; zones.push([(bc - 6) * TS, (bc + 7) * TS]); }
-  }
-  _fgForbiddenCache.set(level, zones);
-  return zones;
-}
 
 // ---------------------------------------------------------------------------
 // Gefahren-Marker vor tödlichem Wasser (Gameplay-Audit „G-Wasser").
@@ -2233,83 +1612,10 @@ export function drawCosmeticAccessory(
 
 // Ein kompaktes Warndreieck (gelb, dunkler Rand, „!") — zentriert auf (cx, cy),
 // `s` = Höhe in px. Bewusst simpel & flach, damit es zum Tile-Look passt.
-function drawCautionTriangle(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
-  const half = s * 0.62;
-  ctx.save();
-  // weicher Schlagschatten für Ablösung vom Hintergrund
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - s * 0.5 + 1.5);
-  ctx.lineTo(cx + half + 1.2, cy + s * 0.5 + 1.5);
-  ctx.lineTo(cx - half + 1.2, cy + s * 0.5 + 1.5);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fill();
-  // gelbes Dreieck
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - s * 0.5);
-  ctx.lineTo(cx + half, cy + s * 0.5);
-  ctx.lineTo(cx - half, cy + s * 0.5);
-  ctx.closePath();
-  ctx.fillStyle = '#FFD23F';
-  ctx.fill();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#8A5A00';
-  ctx.stroke();
-  // Ausrufezeichen
-  ctx.fillStyle = '#5A3A00';
-  const bx = cx, top = cy - s * 0.14;
-  ctx.fillRect(bx - 1.1, top, 2.2, s * 0.34);
-  ctx.beginPath();
-  ctx.arc(bx, top + s * 0.46, 1.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+function drawCautionTriangle(ctx: CanvasRenderingContext2D, cx: number, cy: number, _s: number): void {
+  warnSign(ctx, cx, cy);
 }
 
-// ===========================================================================
-// POST-Layer (AP 0.2): finaler Color-Grade (per-Welt-Tint + Vignette +
-// Tilt-Shift), damit Parallax, Tiles und Sprites unter einer kohärenten
-// Atmosphäre sitzen. Phase 2 hängt hier GPU-Post-FX (Bloom, Displacement) an,
-// ohne die Layer-Struktur zu verändern.
-// ===========================================================================
-// Welt 19: ein Palmwedel (gebogener Mittelrippen-Bogen + Fiederblätter).
-// Feinschliff (#2): weiche Halo-Unterlage (gefälschte Unschärfe — Safari-sicher,
-// KEIN Blur-Filter), Farb-/Breiten-Parameter und per-Fieder-Längen/Winkel-
-// Variation über `seed`, damit kein Wedel wie der andere aussieht.
-function drawVacationPalmFrond(
-  ctx: CanvasRenderingContext2D, ox: number, oy: number, baseAng: number, len: number, curve: number,
-  core = 'rgba(16,44,22,0.92)', leaf = 'rgba(22,58,30,0.85)', midW = 2.6, leaflets = 9, seed = 0,
-) {
-  const ex = ox + Math.cos(baseAng) * len, ey = oy + Math.sin(baseAng) * len;
-  const cxp = ox + Math.cos(baseAng - curve) * len * 0.6, cyp = oy + Math.sin(baseAng - curve) * len * 0.6;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  // weiche Halo-Unterlage der Mittelrippe (breiter, transluzent → weiche Kante)
-  ctx.strokeStyle = 'rgba(18,50,26,0.20)'; ctx.lineWidth = midW * 2.7;
-  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.quadraticCurveTo(cxp, cyp, ex, ey); ctx.stroke();
-  // scharfe Mittelrippe
-  ctx.strokeStyle = core; ctx.lineWidth = midW;
-  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.quadraticCurveTo(cxp, cyp, ex, ey); ctx.stroke();
-  const N = leaflets;
-  for (let i = 1; i <= N; i++) {
-    const t = i / N;
-    const mx = (1 - t) * (1 - t) * ox + 2 * (1 - t) * t * cxp + t * t * ex;
-    const my = (1 - t) * (1 - t) * oy + 2 * (1 - t) * t * cyp + t * t * ey;
-    const tang = baseAng - curve * (1 - t);
-    const jit = 0.82 + 0.34 * (0.5 + 0.5 * Math.sin(seed * 3.7 + i * 1.9));   // Längen-Variation
-    const ll = len * 0.26 * (1 - t * 0.5) * jit;
-    const spread = 1.04 + 0.16 * Math.sin(seed + i * 0.8);                     // Winkel-Variation
-    const lx1 = mx + Math.cos(tang + spread) * ll, ly1 = my + Math.sin(tang + spread) * ll;
-    const lx2 = mx + Math.cos(tang - spread) * ll, ly2 = my + Math.sin(tang - spread) * ll;
-    // weiche Unterlage der Fiederblätter
-    ctx.strokeStyle = 'rgba(18,50,26,0.16)'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(lx1, ly1); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(lx2, ly2); ctx.stroke();
-    // scharfe Fiederblätter
-    ctx.strokeStyle = leaf; ctx.lineWidth = 1.25;
-    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(lx1, ly1); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(lx2, ly2); ctx.stroke();
-  }
-}
 
 // Welt 19: Palmwedel-Cluster in den oberen Ecken als Vordergrund-Occluder
 // (Tiefe). Nur ab dem Tropen-Abschnitt, leichtes Wiegen, auf 'low'/Regler-0 aus.
@@ -2366,216 +1672,9 @@ function drawVacationStageBanner(engine: GameEngine, VW: number): void {
   ctx.restore();
 }
 
-function drawVacationForeground(engine: GameEngine, VW: number, _VH: number): void {
-  if (USE_VACATION_PHOTO) return;   // Foto-Kulisse hat eigene Palmen → keine Occluder
-  if (engine.renderer.quality === 'low') return;
-  const fx = getSettings().stadtEffekte;
-  if (fx < 0.05) return;
-  const colC = (engine.camera.x + engine.camera.width * 0.5) / TILE_SIZE;
-  if (colC < 84) return;                              // erst ab Tropen/Lagune
-  const t = engine.renderer.time;
-  const sway = Math.sin(t * 0.04) * 0.06;             // sanftes Wiegen (rad)
-  const sway2 = Math.sin(t * 0.055 + 1.3) * 0.05;     // zweite, versetzte Phase
-  const ctx = engine.renderer.ctx;
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, fx);
-  // oben links — Cluster mit gemischten Tiefen
-  drawVacationPalmFrond(ctx, -8, -8, 0.30 + sway,  168, 0.52, _PALM_DEEP, _PALM_DEEPL, 2.8, 11, 1.1);
-  drawVacationPalmFrond(ctx, -8, -8, 0.64 + sway2, 140, 0.60, _PALM_LITE, _PALM_LITEL, 2.2, 9, 2.4);
-  drawVacationPalmFrond(ctx, -8, -8, 1.00 + sway,  120, 0.72, _PALM_DEEP, _PALM_DEEPL, 2.4, 8, 3.7);
-  drawVacationPalmFrond(ctx, -8, -8, 1.34 + sway2,  96, 0.80, _PALM_LITE, _PALM_LITEL, 1.9, 7, 4.9);
-  // oben rechts (gespiegelt)
-  drawVacationPalmFrond(ctx, VW + 8, -8, Math.PI - 0.30 - sway,  168, -0.52, _PALM_DEEP, _PALM_DEEPL, 2.8, 11, 6.1);
-  drawVacationPalmFrond(ctx, VW + 8, -8, Math.PI - 0.64 - sway2, 140, -0.60, _PALM_LITE, _PALM_LITEL, 2.2, 9, 7.3);
-  drawVacationPalmFrond(ctx, VW + 8, -8, Math.PI - 1.00 - sway,  120, -0.72, _PALM_DEEP, _PALM_DEEPL, 2.4, 8, 8.5);
-  drawVacationPalmFrond(ctx, VW + 8, -8, Math.PI - 1.34 - sway2,  96, -0.80, _PALM_LITE, _PALM_LITEL, 1.9, 7, 9.7);
-  ctx.restore();
-}
 
-// Welt 19 (#3): Glitzern auf der Lagunen-Wasseroberfläche. Zuckende, warme
-// Funken je sichtbarer Wasser-Spalte (WATER_TOP), additiv über die Wasser-Tiles
-// gelegt. Deterministisch (Math.sin-Pseudorandom), auf 'low'/Regler-0 aus.
-function drawVacationWaterGlitter(engine: GameEngine, VW: number): void {
-  if (engine.renderer.quality === 'low') return;
-  const fx = getSettings().stadtEffekte;
-  if (fx < 0.05) return;
-  const tiles = engine.level.tiles;
-  const W = engine.level.width, H = engine.level.height;
-  const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
-  const endCol = Math.min(W - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
-  const ctx = engine.renderer.ctx;
-  const t = engine.renderer.time;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let col = startCol; col <= endCol; col++) {
-    let wr = -1;
-    for (let r = 2; r < H; r++) { if (tiles[r]?.[col] === TileType.WATER_TOP) { wr = r; break; } }
-    if (wr < 0) continue;
-    const s = engine.camera.worldToScreenInto(col * TILE_SIZE, wr * TILE_SIZE, _s);
-    if (s.x < -TILE_SIZE || s.x > VW + TILE_SIZE) continue;
-    for (let k = 0; k < 2; k++) {
-      const ph = col * 1.618 + k * 3.11;
-      const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 0.16 + ph), 4);   // scharfes Zucken
-      if (tw < 0.14) continue;
-      const jx = ((Math.sin(ph * 12.9898) * 43758.5453) % 1 + 1) % 1;  // 0..1 pseudo
-      const sx = s.x + jx * TILE_SIZE;
-      const sy = s.y + 3 + ((k * 3 + (col % 3)) % 4);
-      const a = 0.62 * tw * fx;
-      const sz = 1.3 + tw * 1.7;
-      ctx.fillStyle = `rgba(255,252,232,${a.toFixed(3)})`;
-      ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
-      // horizontaler Glanz-Strich
-      ctx.fillStyle = `rgba(255,246,206,${(a * 0.45).toFixed(3)})`;
-      ctx.fillRect(sx - sz * 1.9, sy - 0.4, sz * 3.8, 0.8);
-    }
-  }
-  ctx.restore();
-}
 
-// Welt 19 (#3/#2): kleine Vordergrund-Deko am Sandweg — Grasbüschel (leicht
-// wiegend) + Muscheln/Kiesel. An den Lagunen-Ufern dichter (voller Cluster), sonst
-// sparsam über den ganzen Weg verteilt → durchgehende Tiefe. Deterministisch.
-function drawVacationShoreDeco(engine: GameEngine, VW: number): void {
-  if (engine.renderer.quality === 'low') return;
-  const fx = getSettings().stadtEffekte;
-  if (fx < 0.05) return;
-  const tiles = engine.level.tiles;
-  const W = engine.level.width, gr = engine.level.groundRow ?? (engine.level.height - 2);
-  const isW = (c: number) => { const t = tiles[gr]?.[c]; return t === TileType.WATER_TOP || t === TileType.WATER; };
-  const isGround = (c: number) => { const t = tiles[gr]?.[c]; return !!t && !isW(c); };
-  const hash = (c: number) => { const v = Math.sin(c * 12.9898) * 43758.5453; return v - Math.floor(v); };
-  const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
-  const endCol = Math.min(W - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
-  const ctx = engine.renderer.ctx;
-  const t = engine.renderer.time;
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, fx);
 
-  const tuft = (bx: number, by: number, blades: number, scale: number, col: number) => {
-    const sway = Math.sin(t * 0.05 + col) * 0.12;
-    for (let i = 0; i < blades; i++) {
-      const off = (i - (blades - 1) / 2) * 2.4 * scale;
-      const bend = sway + (i % 2 ? 0.06 : -0.05);
-      const hgt = (8 + (i % 2) * 3) * scale;
-      ctx.strokeStyle = i % 2 ? '#86a94e' : '#6f9440';
-      ctx.lineWidth = 1.4 * scale; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(bx + off, by);
-      ctx.quadraticCurveTo(bx + off + bend * hgt, by - hgt * 0.6, bx + off + bend * hgt * 2.2, by - hgt);
-      ctx.stroke();
-    }
-  };
-  const shell = (sx: number, sy: number) => {
-    ctx.fillStyle = '#f2e2c8';
-    ctx.beginPath(); ctx.ellipse(sx, sy, 3.2, 2.4, 0, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = 'rgba(196,150,110,0.7)'; ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    for (const rr of [-1.6, 0, 1.6]) { ctx.moveTo(sx, sy); ctx.lineTo(sx + rr, sy - 2.4); }
-    ctx.stroke();
-  };
-  const pebble = (px: number, py: number, r: number) => {
-    ctx.fillStyle = 'rgba(120,120,128,0.55)';
-    ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
-  };
-
-  for (let col = startCol; col <= endCol; col++) {
-    if (!isGround(col)) continue;
-    const s = engine.camera.worldToScreenInto(col * TILE_SIZE, gr * TILE_SIZE, _s);
-    if (s.x < -TILE_SIZE || s.x > VW + TILE_SIZE) continue;
-    const baseY = s.y + 3;
-    const shoreRight = isW(col + 1), shoreLeft = isW(col - 1);
-    if (shoreRight || shoreLeft) {
-      // Voller Ufer-Cluster direkt an der Wasserkante.
-      const bx = shoreRight ? s.x + TILE_SIZE - 5 : s.x + 5;
-      tuft(bx, baseY, 4, 1, col);
-      const shX = shoreRight ? s.x + TILE_SIZE - 13 : s.x + 9;
-      shell(shX, baseY + 2);
-      pebble(shX + (shoreRight ? -6 : 6), baseY + 3, 1.8);
-    } else {
-      // Sparsam über den restlichen Weg: ~jede 6.–8. Kachel ein kleines Detail.
-      const hv = hash(col);
-      if (hv > 0.82) tuft(s.x + 6 + hash(col + 7) * 20, baseY, 3, 0.8, col);
-      else if (hv > 0.72) shell(s.x + 6 + hash(col + 3) * 20, baseY + 2);
-      else if (hv > 0.66) pebble(s.x + 6 + hash(col + 5) * 20, baseY + 3, 1.6);
-    }
-  }
-  ctx.restore();
-}
-
-// Welt 19 (#2/#3): größere Akzente für Tiefe & Stimmung.
-//  • Ferne, winzige Möwen-Silhouetten HOCH am Himmel (reine Deko, KEIN Gegner) —
-//    langsam driftend, sehr blass. `VAC_DECO_BIRDS=false` schaltet sie ganz ab.
-//  • Vordergrund-Palmwedel an 1–2 Welt-Ankern (scrollen mit) + gebleichtes
-//    Treibholz am Lagunen-Ufer.
-const VAC_DECO_BIRDS = true;
-function drawVacationDecoAccents(engine: GameEngine, VW: number, VH: number): void {
-  if (engine.renderer.quality === 'low') return;
-  const fx = getSettings().stadtEffekte;
-  if (fx < 0.05) return;
-  const ctx = engine.renderer.ctx;
-  const t = engine.renderer.time;
-  const gr = engine.level.groundRow ?? (engine.level.height - 2);
-
-  // ── ferne Deko-Möwen (Himmel) ──
-  if (VAC_DECO_BIRDS) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(72,84,100,0.34)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
-      const bx = ((t * (0.18 + i * 0.015) + i * 173) % (VW + 60)) - 30;
-      const by = 46 + i * 15 + Math.sin(t * 0.02 + i * 1.7) * 5;
-      const flap = 2.2 + Math.sin(t * 0.18 + i) * 1.1;   // Flügelschlag
-      const wsp = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(bx - wsp, by); ctx.quadraticCurveTo(bx - wsp * 0.4, by - flap, bx, by);
-      ctx.quadraticCurveTo(bx + wsp * 0.4, by - flap, bx + wsp, by);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // ── gebleichtes Treibholz als größere Deko-Akzente (Welt-Anker; scrollen mit) ──
-  const logAt = (worldCol: number, scale = 1) => {
-    const s = engine.camera.worldToScreenInto(worldCol * TILE_SIZE, gr * TILE_SIZE, _s);
-    if (s.x < -80 || s.x > VW + 80) return;
-    const lx = s.x, ly = s.y + 8, lw = 40 * scale, lh = 8 * scale;
-    ctx.save();
-    ctx.fillStyle = 'rgba(20,40,44,0.18)'; ctx.beginPath(); ctx.ellipse(lx + lw / 2, ly + lh, lw * 0.55, 3, 0, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createLinearGradient(0, ly, 0, ly + lh);
-    g.addColorStop(0, '#cbb89a'); g.addColorStop(1, '#9c8869');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.moveTo(lx + 3, ly); ctx.lineTo(lx + lw - 3, ly);
-    ctx.arcTo(lx + lw, ly, lx + lw, ly + lh, 3); ctx.lineTo(lx + lw, ly + lh - 1);
-    ctx.arcTo(lx + lw, ly + lh, lx + lw - 3, ly + lh, 3); ctx.lineTo(lx + 3, ly + lh);
-    ctx.arcTo(lx, ly + lh, lx, ly, 3); ctx.arcTo(lx, ly, lx + 3, ly, 3); ctx.closePath(); ctx.fill();
-    // Maserung + Endring
-    ctx.strokeStyle = 'rgba(90,70,48,0.5)'; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.moveTo(lx + 4, ly + lh * 0.5); ctx.lineTo(lx + lw - 4, ly + lh * 0.5); ctx.stroke();
-    ctx.strokeStyle = 'rgba(70,54,36,0.6)';
-    ctx.beginPath(); ctx.ellipse(lx + 3.5, ly + lh / 2, 1.6, lh * 0.32, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,248,228,0.4)'; ctx.fillRect(lx + 3, ly + 1, lw - 6, 1);
-    // Angespülte Gruppe: kleines Dünengras-Büschel hinter dem Holz + eine Muschel
-    // davor → wirkt wie ein natürlicher Strandfund statt ein einsames Scheit.
-    const gsw = Math.sin(t * 0.05 + worldCol) * 0.12;
-    for (let i = 0; i < 4; i++) {
-      const bx = lx + 4 + i * 3.2;
-      const hgt = 9 + (i % 2) * 3;
-      ctx.strokeStyle = i % 2 ? '#86a94e' : '#6f9440'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(bx, ly + 1);
-      ctx.quadraticCurveTo(bx + gsw * hgt, ly + 1 - hgt * 0.6, bx + gsw * hgt * 2.1, ly + 1 - hgt); ctx.stroke();
-    }
-    const mx = lx + lw - 6;
-    ctx.fillStyle = '#f2e2c8'; ctx.beginPath(); ctx.ellipse(mx, ly + lh - 1, 3, 2.2, 0, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = 'rgba(196,150,110,0.7)'; ctx.lineWidth = 0.7; ctx.beginPath();
-    for (const rr of [-1.4, 0, 1.4]) { ctx.moveTo(mx, ly + lh - 1); ctx.lineTo(mx + rr, ly + lh - 3.2); }
-    ctx.stroke();
-    ctx.restore();
-  };
-  logAt(142, 1);      // rechtes Lagunen-Ufer
-  logAt(36, 1.2);     // Alpen-Abschnitt, größeres Stück
-  logAt(246, 1.1);    // Küste
-
-  ctx.globalAlpha = 1;
-}
 
 function renderPostLayer(engine: GameEngine): void {
   if (!engine.bonusRoom) renderSurfaceEffects(engine);
@@ -2587,43 +1686,8 @@ function renderSurfaceEffects(engine: GameEngine): void {
   const theme = engine.level.theme;
   const VW = engine.renderer.viewportW;
   const VH = engine.renderer.viewportH;
-  // Final colour grade (per-world tint + vignette + tilt-shift) so the
-  // parallax, tiles and sprites all sit under one cohesive atmosphere.
-  if (theme !== 'jungle' && !engine.renderer.cachedGrade) engine.renderer.drawSceneGrade(theme, VW, VH);
 
-  // Welt 19: erst Wasser-Glitzern über die Lagune (unter den Palmen), dann die
-  // Vordergrund-Occluder — dunkle Palmwedel in den oberen Ecken (Tropen/Küste),
-  // die leicht wiegen → „durch die Palmen schauen".
-  if (theme === 'vacation') {
-    drawVacationWaterGlitter(engine, VW);
-    drawVacationShoreDeco(engine, VW);
-    drawVacationDecoAccents(engine, VW, VH);
-    drawVacationForeground(engine, VW, VH);
-    drawVacationStageBanner(engine, VW);
-  }
-
-  // #2 · Boden-Angleichung ans Foto: der graue Dachboden bekommt einen sanften
-  // Tageszeit-Ton (warm in der Dämmerung, kühl-blau bei Nacht, nichts am Tag),
-  // damit der Übergang Foto → Spielboden nahtlos wirkt. Nur die Boden-Region
-  // (unter der Bodenlinie) → die Figuren stehen darüber und bleiben unberührt.
-  // 'soft-light' erhält die Ziegel-Textur und verschiebt nur den Farbton.
-  if (theme === 'city') {
-    const r = engine.renderer; const ctx = r.ctx;
-    const span = Math.max(1, (engine.camera.worldWidth || engine.camera.width) - engine.camera.width);
-    const prog = Math.max(0, Math.min(1, engine.camera.x / span));
-    const ss = (a: number, b: number, v: number) => { const c = Math.max(0, Math.min(1, (v - a) / (b - a))); return c * c * (3 - 2 * c); };
-    const dawnW = ss(0.26, 0.50, prog), nightW = ss(0.60, 0.86, prog);
-    const duskW = dawnW * (1 - nightW);
-    if (duskW > 0.02 || nightW > 0.02) {
-      const gy = engine.camera.worldToScreenInto(engine.camera.x, r.currentGroundRow * TILE_SIZE, _s).y;
-      const y0 = Math.max(0, gy - 2);
-      ctx.save();
-      ctx.globalCompositeOperation = 'soft-light';
-      if (duskW > 0.02) { ctx.globalAlpha = Math.min(0.5, 0.36 * duskW); ctx.fillStyle = '#ff9a4c'; ctx.fillRect(0, y0, VW, VH - y0); }
-      if (nightW > 0.02) { ctx.globalAlpha = Math.min(0.55, 0.42 * nightW); ctx.fillStyle = '#3a5aa0'; ctx.fillRect(0, y0, VW, VH - y0); }
-      ctx.restore();
-    }
-  }
+  if (theme === 'vacation') drawVacationStageBanner(engine, VW);
 
   // P12 · Boss-Arena: sobald die Monsterratte gesichtet ist, legt sich eine
   // dramatische Bühne über die Szene (roter Vignette-Rand + schwenkende
@@ -2643,12 +1707,6 @@ function renderSurfaceEffects(engine: GameEngine): void {
   }
   // Stadt: Nieselregen als Screen-Space-Overlay (über allem, unter HUD).
   if (theme === 'city') drawCityRain(engine, VW, VH);
-
-  // P11 · Vordergrund-Occluder: dunkle, schnell scrollende Kabel am oberen Rand
-  // → räumliche Tiefe („durch die Kabel hindurchschauen"), ohne das Spielfeld zu
-  // verdecken.
-  if (theme === 'city') drawCityForeground(engine, VW, VH);
-
 }
 
 function drawWarpFlash(engine: GameEngine, VW:number, VH:number) {
@@ -2679,106 +1737,6 @@ function grassHash(a: number, b: number): number {
   return n - Math.floor(n);
 }
 
-function renderJungleGrass(
-  engine: GameEngine,
-  startCol: number, endCol: number, startRow: number, endRow: number,
-): void {
-  const ctx = engine.renderer.ctx;
-  const t = engine.renderer.time;
-  const pScreen = engine.camera.projectActor(engine.player, engine.renderLag, _s2);
-  const pCx = pScreen.x + engine.player.width / 2;
-  const pFy = pScreen.y + engine.player.height;
-
-  // Üppige, satte Gras-Paletten je Gras-Welt.
-  const PALS: Record<string, { deep: string; base: string; mid: string; hi: string }> = {
-    jungle:    { deep: '#2c6a22', base: '#3d8a30', mid: '#54b441', hi: '#83db66' },
-    beach:     { deep: '#357a28', base: '#4aa238', mid: '#63c84d', hi: '#92e070' },
-    australia: { deep: '#5a7a26', base: '#7a9a34', mid: '#9aba48', hi: '#c6dc72' },
-    bluefield: { deep: '#1e3a8a', base: '#2d52c4', mid: '#3f6fe0', hi: '#6b9bf5' },
-  };
-  const P = PALS[engine.level.theme] || PALS.jungle;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let row = startRow; row <= endRow; row++) {
-    for (let col = startCol; col <= endCol; col++) {
-      const tile = engine.level.tiles[row][col];
-      if (tile === TileType.EMPTY || !isSolidForCollision(tile)) continue;
-      const above = engine.level.tiles[row - 1]?.[col] ?? TileType.EMPTY;
-      if (above !== TileType.EMPTY) continue;          // nur freie Oberkanten
-      if (isInHill(engine.level.terrainHills, col * TILE_SIZE + TILE_SIZE / 2)) continue; // Hügel haben eigenes Gras
-
-      const screen = engine.camera.worldToScreenInto(col * TILE_SIZE, row * TILE_SIZE, _s);
-      const x0 = screen.x;
-      const baseY = screen.y;
-
-      // 1) Durchgehender, überhängender Gras-Wulst: gefüllte organische Form
-      //    mit welliger Oberkante (Büschel) und leichter Überlippe nach unten.
-      const segs = 8;
-      const tops: { x: number; y: number }[] = [];
-      for (let s = 0; s <= segs; s++) {
-        const sx = x0 + (s / segs) * TILE_SIZE;
-        const lump = 5 + grassHash(col * 5 + s, row * 3) * 7; // Büschelhöhe 5–12
-        tops.push({ x: sx, y: baseY - lump });
-      }
-      // dunkle Basis (Tiefe)
-      ctx.fillStyle = P.deep;
-      ctx.beginPath();
-      ctx.moveTo(x0, baseY + 5);
-      for (const pt of tops) ctx.lineTo(pt.x, pt.y + 1.5);
-      ctx.lineTo(x0 + TILE_SIZE, baseY + 5);
-      ctx.closePath();
-      ctx.fill();
-      // Hauptfarbe
-      ctx.fillStyle = P.base;
-      ctx.beginPath();
-      ctx.moveTo(x0, baseY + 4);
-      for (const pt of tops) ctx.lineTo(pt.x, pt.y);
-      ctx.lineTo(x0 + TILE_SIZE, baseY + 4);
-      ctx.closePath();
-      ctx.fill();
-      // helle Spitzen-Tupfer (Sonnenlicht auf den Büscheln)
-      for (let s = 1; s < tops.length; s += 2) {
-        const pt = tops[s];
-        ctx.fillStyle = P.hi;
-        ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y + 1.5, 2.2, 3.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // 2) Einzelne überstehende Halme mit Wind + Spieler-Interaktion.
-      const blades = 4 + Math.floor(grassHash(col + 7, row) * 3); // 4–6 Halme
-      for (let b = 0; b < blades; b++) {
-        const bh = grassHash(col * 3 + b, row * 5 + b);
-        const bx = x0 + 3 + bh * (TILE_SIZE - 6);
-        const len = 9 + bh * 8;
-        let bend = Math.sin(t * 0.05 + bx * 0.05) * 2.4;
-        const dx = bx - pCx;
-        if (Math.abs(baseY - pFy) < 18 && Math.abs(dx) < 42) {
-          const dist = Math.max(6, Math.abs(dx));
-          bend += Math.sign(dx) * (42 - dist) * 0.5;
-        }
-        const tipX = bx + bend;
-        const tipY = baseY - len;
-        ctx.strokeStyle = bh > 0.55 ? P.mid : P.base;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(bx, baseY + 1);
-        ctx.quadraticCurveTo((bx + tipX) / 2, baseY - len * 0.6, tipX, tipY);
-        ctx.stroke();
-        // heller Halm-Glanz
-        ctx.strokeStyle = P.hi;
-        ctx.lineWidth = 0.7;
-        ctx.beginPath();
-        ctx.moveTo(bx, baseY - 1);
-        ctx.quadraticCurveTo((bx + tipX) / 2, baseY - len * 0.6, tipX, tipY);
-        ctx.stroke();
-      }
-    }
-  }
-  ctx.restore();
-}
 
 // Boden-Deko: streut an ~20% der freien Boden-Oberkanten ein größeres,
 // abwechslungsreiches Objekt (Farn, Busch oder Blume) — deterministisch per
@@ -2789,30 +1747,17 @@ function renderJungleGrass(
 function drawGymHoops(engine: GameEngine, VW: number, _VH: number): void {
   const ctx = engine.renderer.ctx;
   const t = engine.renderer.time;
-  const HOOPS: [number, number, string][] = [[82, 10, '#e0563c'], [112, 10, '#3c86e0']];
-  for (const [original, row, ringCol] of HOOPS) {
+  const HOOPS: [number, number, boolean][] = [[82, 10, false], [112, 10, true]];
+  for (const [original, row, blue] of HOOPS) {
     const j=engine.level.journey;
     const col=j && original>=j.start ? original+j.length : original;
     const p = engine.camera.worldToScreenInto(col * TILE_SIZE + TILE_SIZE / 2, row * TILE_SIZE + TILE_SIZE / 2, _s);
     if (!Number.isFinite(p.x) || p.x < -70 || p.x > VW + 70) continue;
     const R = 27;
-    const pulse = 0.85 + Math.sin(t * 0.08 + col) * 0.15;
     const foot = engine.camera.worldToScreenInto(col * TILE_SIZE + TILE_SIZE / 2, 13 * TILE_SIZE, _s2);
-    ctx.save();
-    // Ständer vom Boden zum Reifen.
-    ctx.strokeStyle = 'rgba(150,124,84,0.75)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y + R); ctx.lineTo(foot.x, foot.y); ctx.stroke();
-    ctx.fillStyle = 'rgba(120,98,64,0.8)'; ctx.fillRect(foot.x - 6, foot.y - 3, 12, 3);
-    // Reifen-Band + plastische Kanten.
-    ctx.globalAlpha = pulse;
-    ctx.lineWidth = 5; ctx.strokeStyle = ringCol;
-    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.arc(p.x, p.y, R - 2.6, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(p.x, p.y, R + 2.6, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
+    column(ctx, 'pole', p.x - 6, p.y + R, foot.y - p.y - R - 4);
+    put(ctx, 'foot', p.x - 18, foot.y - 14.6);
+    turn(ctx, blue ? 'hoopBlue' : 'hoop', p.x, p.y, 0, 1 + Math.sin(t * .08 + col) * .02);
   }
 }
 
@@ -2833,17 +1778,8 @@ function drawGymSwingRings(engine: GameEngine, VW: number, _VH: number): void {
     const piv = engine.camera.worldToScreenInto(pivotWX, pivotWY, _s);
     const rp = engine.camera.worldToScreenInto(rwx, rwy, _s2);
     if (!Number.isFinite(rp.x) || rp.x < -60 || rp.x > VW + 60) continue;
-    ctx.save();
-    // Riemen von der Decke zum Ring.
-    ctx.strokeStyle = 'rgba(90,70,44,0.9)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(piv.x, piv.y); ctx.lineTo(rp.x, rp.y); ctx.stroke();
-    ctx.fillStyle = 'rgba(60,66,74,0.9)'; ctx.beginPath(); ctx.arc(piv.x, piv.y, 3, 0, Math.PI * 2); ctx.fill();
-    // Ring (Holz/Metall) mit plastischer Kante.
-    ctx.lineWidth = 5.5; ctx.strokeStyle = '#5a3f22';
-    ctx.beginPath(); ctx.arc(rp.x, rp.y + 9, 9, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,236,190,0.55)';
-    ctx.beginPath(); ctx.arc(rp.x, rp.y + 9, 6.6, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
+    swingRope(ctx, piv.x, piv.y, rp.x, rp.y, 0);
+    turn(ctx, 'ring', rp.x, rp.y + 8, -ang);
   }
 }
 
@@ -2871,79 +1807,11 @@ function drawGymSwingRopes(engine: GameEngine, VW: number, _VH: number): void {
     const piv = engine.camera.worldToScreenInto(pivotWX, pivotWY, _s);
     const end = engine.camera.worldToScreenInto(endWX, endWY, _s2);
     if (!Number.isFinite(end.x) || (end.x < -60 && piv.x < -60) || (end.x > VW + 60 && piv.x > VW + 60)) continue;
-    ctx.save();
-    // Deckenhalterung (kleiner Balken + Öse).
-    ctx.fillStyle = 'rgba(70,60,44,0.95)';
-    ctx.fillRect(piv.x - 9, piv.y - 4, 18, 5);
-    ctx.strokeStyle = 'rgba(40,44,52,0.9)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(piv.x, piv.y + 2, 3, 0, Math.PI * 2); ctx.stroke();
-    // Seil als leicht gebogene Kurve (Bauch in Schwungrichtung) zeichnen.
-    const midX = (piv.x + end.x) / 2 + Math.sin(ang) * 10;
-    const midY = (piv.y + end.y) / 2;
-    // dunkler Kern.
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#6b4a26'; ctx.lineWidth = 5.5;
-    ctx.beginPath(); ctx.moveTo(piv.x, piv.y + 1); ctx.quadraticCurveTo(midX, midY, end.x, end.y); ctx.stroke();
-    // hellere Flecht-Highlights (Zopfmuster).
-    ctx.strokeStyle = 'rgba(210,168,104,0.75)'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(piv.x, piv.y + 1); ctx.quadraticCurveTo(midX, midY, end.x, end.y); ctx.stroke();
-    // Griff-Knoten am Seilende (dort hängt sich die Figur ein).
-    ctx.fillStyle = '#7a5530';
-    ctx.beginPath(); ctx.arc(end.x, end.y, 5.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,236,190,0.5)'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(end.x, end.y, 5.5, 0, Math.PI * 2); ctx.stroke();
-    // kleiner Quast unter dem Knoten.
-    ctx.strokeStyle = '#6b4a26'; ctx.lineWidth = 1.6;
-    for (let k = -2; k <= 2; k++) {
-      ctx.beginPath(); ctx.moveTo(end.x, end.y + 4); ctx.lineTo(end.x + k * 2, end.y + 11); ctx.stroke();
-    }
-    ctx.restore();
+    swingRope(ctx, piv.x, piv.y, end.x, end.y, Math.sin(ang) * 10, engine.level.theme === 'jungle' ? 'vine' : 'rope');
+    turn(ctx, 'knot', end.x, end.y + 5, -ang);
   }
 }
 
-// Plüsch-Traumland: verträumte Ambient-Schicht — sanft aufsteigende Herzchen und
-// funkelnde Sternchen (Screen-Koordinaten, langsam driftend). Rein visuell.
-function drawPlushDreamAmbient(engine: GameEngine, VW: number, VH: number): void {
-  if (engine.renderer.quality === 'low') return;
-  const ctx = engine.renderer.ctx;
-  const t = engine.renderer.time;
-  ctx.save();
-  // Schwebende Herzchen (steigen langsam, driften seitlich, blenden aus).
-  for (let i = 0; i < 14; i++) {
-    const seed = i * 47.3;
-    const span = VH + 60;
-    const rise = ((t * (0.5 + (i % 3) * 0.22) + seed * 9) % span);
-    const y = VH + 20 - rise;
-    const x = ((i * 137.5) % VW) + Math.sin(t * 0.03 + seed) * 18;
-    const life = rise / span;                 // 0 unten → 1 oben
-    const al = Math.sin(life * Math.PI) * 0.5; // in der Mitte am hellsten
-    if (al <= 0.02) continue;
-    const s = 4 + (i % 3);
-    const cols = ['rgba(244,150,190,', 'rgba(255,190,150,', 'rgba(200,170,240,'];
-    ctx.fillStyle = cols[i % 3] + al.toFixed(3) + ')';
-    ctx.beginPath();
-    ctx.moveTo(x, y + s * 0.4);
-    ctx.bezierCurveTo(x - s, y - s * 0.5, x - s * 1.4, y + s * 0.5, x, y + s * 1.3);
-    ctx.bezierCurveTo(x + s * 1.4, y + s * 0.5, x + s, y - s * 0.5, x, y + s * 0.4);
-    ctx.fill();
-  }
-  // Funkelnde Sternchen (blinken an Ort und Stelle).
-  for (let i = 0; i < 18; i++) {
-    const seed = i * 91.7;
-    const x = (i * 211.3) % VW;
-    const y = ((i * 83.1) % (VH * 0.7)) + 20;
-    const tw = Math.abs(Math.sin(t * 0.06 + seed));
-    if (tw < 0.6) continue;
-    const al = (tw - 0.6) / 0.4 * 0.65;
-    const r = 1.2 + tw * 1.4;
-    ctx.fillStyle = `rgba(255,248,214,${al.toFixed(3)})`;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    // kleines Kreuz-Glitzern.
-    ctx.strokeStyle = `rgba(255,252,230,${(al * 0.8).toFixed(3)})`; ctx.lineWidth = 0.8;
-    ctx.beginPath(); ctx.moveTo(x - r * 2, y); ctx.lineTo(x + r * 2, y); ctx.moveTo(x, y - r * 2); ctx.lineTo(x, y + r * 2); ctx.stroke();
-  }
-  ctx.restore();
-}
 
 function renderGroundDecor(
   engine: GameEngine,
@@ -3139,55 +2007,13 @@ function decorSeaweed(ctx: CanvasRenderingContext2D, bx: number, by: number, pal
   }
 }
 
-// Zeichnet glatte begehbare Hügel als gekrümmte Erd-Kurve mit Gras-Oberkante,
-// über die flachen Boden-Tiles gelegt. Theme-Farben für die Gras-Welten.
-// Bluefield-Reise: Boden-Belag pro Sektion (folgt der Hügelkurve). Willkommen
-// bleibt blaue Wiese; U1 = heller Office-Boden, MatchSuite = Blueprint-Navy,
-// GKV = nebliger Grau-Boden. Die Bodentextur bleibt sichtbar.
-function tintBluefieldGround(engine: GameEngine): void {
-  if (engine.level.theme !== 'bluefield') return;
-  const ctx = engine.renderer.ctx;
-  const hills = engine.level.terrainHills ?? [];
-  const cam = engine.camera;
-  const T = TILE_SIZE;
-  const VW = engine.renderer.viewportW, VH = engine.renderer.viewportH;
-  const baseRow = groundRowOf(engine.level);
-  const tiles = engine.level.tiles;
-  const isGroundCol = (c: number): boolean => {
-    if (c < 0 || c >= engine.level.width) return false;
-    const t = tiles[baseRow][c];
-    return t === TileType.GROUND || t === TileType.GROUND_TOP;
-  };
-  const belag = (col: number): string | null => {
-    if (col < 71) return null;          // Willkommen: blaue Wiese bleibt
-    if (col < 142) return '#e9f1fb';    // U1: heller Office-Boden
-    if (col < 213) return '#15306e';    // MatchSuite: Blueprint-Navy
-    return '#99a6b9';                   // GKV: nebliger Grau-Boden
-  };
-  const step = 4;
-  for (let sxp = 0; sxp <= VW; sxp += step) {
-    const worldX = sxp + cam.x;
-    const col = Math.floor(worldX / T);
-    if (!isGroundCol(col)) continue;
-    const fill = belag(col);
-    if (!fill) continue;
-    const surfY = (smoothGroundY(hills, worldX) ?? baseRow * T) + 2.5;
-    const screenY = surfY - cam.y;
-    if (screenY >= VH) continue;
-    ctx.save();
-    ctx.globalAlpha*=.23;
-    ctx.fillStyle = fill;
-    ctx.fillRect(sxp,screenY,step,Math.max(0,(baseRow+3)*T-cam.y-screenY));
-    ctx.restore();
-  }
-}
 
-// A full route now exceeds the texture width on many phones. Reuse just
-// three viewport-adjacent strips. Each one is painted in world coordinates
+// A full route now exceeds the texture width on many phones. Reuse a few
+// viewport-adjacent strips; the next one is painted before it is needed. Each one is painted in world coordinates
 // with the same border sampling, so a join never cuts a slope or a gap.
-const stripWidth=64*TILE_SIZE;
-// Filled up front: a camera cut may use slot 2 before slot 1 ever existed.
-const strips=Array.from({length:3},()=>({canvas:null as HTMLCanvasElement|null,index:-1}));
+const stripCols=8, stripWidth=stripCols*TILE_SIZE, seam=2;
+// Filled up front: a camera cut may use any slot first.
+const strips=Array.from({length:8},()=>({canvas:null as HTMLCanvasElement|null,index:-1,scale:0}));
 let terrainToken='';
 const TERRAIN_CACHE_THEMES = new Set(['jungle','beach','australia','bluefield','sky','ice','forest']);
 
@@ -3204,19 +2030,29 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
     for(const slot of strips)slot.index=-1;
   }
   const floor=groundRowOf(level)*TILE_SIZE;
-  const top=Math.max(0,floor-8*TILE_SIZE);
+  // No taller than the highest hill of the level, plus room for grass and flowers.
+  const peak=(level.terrainHills??[]).reduce((m,q)=>Math.max(m,q.peakTiles),0);
+  const top=Math.max(0,floor-Math.min(8,Math.ceil(peak)+2)*TILE_SIZE);
   const height=floor+3*TILE_SIZE+6-top;
   const origin=cam.worldToScreenInto(0,top,_s);
   const left=Math.max(0,-origin.x), right=Math.min(level.width*TILE_SIZE,left+r.viewportW+2);
-  for(let i=Math.floor(left/stripWidth);i*stripWidth<right;i++){
+  // One texel per device pixel. A hair of overlap hides the joints.
+  const scale=Math.min(2.6,Math.max(1,r.baseDeviceScale));
+  let busy=false;
+  const from=Math.floor(left/stripWidth),to=Math.ceil(right/stripWidth),end=Math.ceil(level.width/stripCols);
+  // First what is in view. Then, if nothing was missing, one strip of the way ahead or back.
+  for(const i of [...Array.from({length:to-from},(_,n)=>from+n),to,from-1]){
+    const ahead=i>=to||i<from;
+    if(i<0||i>=end||ahead&&(busy||to-from+2>strips.length))continue;
     const x=i*stripWidth;
-    const slot=i%3;
-    const cached=strips[slot];
+    const cached=strips[i%strips.length];
     const cv=cached.canvas??=document.createElement('canvas');
-    if(cached.index!==i){
-      cv.width=stripWidth;cv.height=height;
+    if(cached.index!==i||cached.scale!==scale){
+      busy=true;
+      cv.width=Math.ceil((stripWidth+seam*2)*scale);cv.height=Math.ceil(height*scale);
       const ctx=cv.getContext('2d');
       if(!ctx){renderTerrainHills(engine,startCol,endCol);return;}
+      ctx.setTransform(scale,0,0,scale,seam*scale,0);
       const old=r.ctx;
       r.ctx=ctx;
       engine.camera={
@@ -3225,13 +2061,15 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
           out.x=wx-x;out.y=wy-top;return out;
         },
       } as typeof cam;
-      try{renderTerrainHills(engine,i*64,Math.min(level.width-1,i*64+63));}
+      try{renderTerrainHills(engine,Math.max(0,i*stripCols-1),Math.min(level.width-1,(i+1)*stripCols));}
       finally{r.ctx=old;engine.camera=cam;}
-      cached.index=i;
+      cached.index=i;cached.scale=scale;
     }
-    const a=Math.max(x,left),w=Math.min(x+stripWidth,right)-a;
+    if(ahead)continue;
+    const a=Math.max(x-(i?seam/2:0),left),w=Math.min(x+stripWidth+seam/2,right)-a;
     const p=cam.worldToScreenInto(a,top,_s);
-    r.ctx.drawImage(cv,a-x,0,w,height,p.x,p.y,w,height);
+    r.ctx.imageSmoothingEnabled=true;
+    r.ctx.drawImage(cv,(a-x+seam)*scale,0,w*scale,height*scale,p.x,p.y,w,height);
   }
 }
 
@@ -3361,7 +2199,7 @@ function renderTerrainHills(
       ? paintJungleBank(ctx,engine.camera,x0,x1,bottomWorldY,surface)
       : paintBank(ctx,engine.camera,theme,x0,x1,bottomWorldY,surface);
     if (painted) {
-      finishBank(ctx,theme,x0-engine.camera.x,x1-engine.camera.x,
+      edge(ctx,theme,x0-engine.camera.x,x1-engine.camera.x,
         x=>surface(x+engine.camera.x)-engine.camera.y);
       continue;
     }

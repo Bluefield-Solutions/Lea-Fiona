@@ -97,7 +97,19 @@ export function pool(c:Ctx,x:number,y:number,w:number,t:number) {
   if (!water?.naturalWidth) { c.restore(); return; }
   // Bank to bank, the water line runs from 21 to 85 percent down the art.
   const height=d/.64;
-  c.drawImage(water,-w*.16,-height*.215,w*1.32,height);
+  // A long lake keeps its painted banks and repeats the open middle, folded.
+  const span=Math.min(w,176), iw=water.naturalWidth, ih=water.naturalHeight;
+  if(w<=span)c.drawImage(water,-w*.16,-height*.215,w*1.32,height);
+  else {
+    const full=span*1.32,half=full*.4;
+    c.drawImage(water,0,0,iw*.4,ih,-span*.16,-height*.215,half,height);
+    c.drawImage(water,iw*.6,0,iw*.4,ih,w+span*.16-half,-height*.215,half,height);
+    const from=half-span*.16,to=w+span*.16-half,unit=full*.2,n=Math.max(1,Math.round((to-from)/unit)|1),u=(to-from)/n;
+    for(let i=0;i<n;i++){
+      c.save();c.translate(from+i*u,0);if(i%2){c.translate(u,0);c.scale(-1,1);}
+      c.drawImage(water,iw*.4,0,iw*.2,ih,-.3,-height*.215,u+.6,height);c.restore();
+    }
+  }
   for (let i=0;i<10;i++) {
     const z=(i*17+t*.24)%55;
     c.strokeStyle='#adffef99';

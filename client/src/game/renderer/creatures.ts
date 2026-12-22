@@ -1,4 +1,7 @@
 import { paintParts } from './creatureParts';
+import { LOOKS } from './look';
+import type { ThemeName } from '../constants';
+import { EnemyPose } from '../enemyMotion';
 import steps from '@assets/crew-steps10.webp';
 import {KANGAROO_JUMP_INTERVAL} from '../constants';
 import shells from '@assets/crew-shells8.webp';
@@ -69,6 +72,7 @@ function skin(theme:string,e:Actor,phase:number) {
   }
 }
 
+const still=new EnemyPose();
 export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
   const m=r.enemyPose;
   const posed=m.active && !launch;
@@ -102,11 +106,6 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
     c.strokeStyle='#fffb';c.lineWidth=1.3;c.beginPath();c.moveTo(cx,y-e.webLength);c.lineTo(cx,y+6);c.stroke();
   }
   if(sink){c.beginPath();c.rect(x-w,y-12,3*w,h+12);c.clip()}
-  if(!dead&&!launch&&!posed&&r.quality==='high'){
-    const dark=['dragon','cave','castle','volcano','space'].includes(r.currentTheme);
-    c.shadowColor=dark?'#ffe9a988':'#1c102699';
-    c.shadowBlur=dark?4:2.5;c.shadowOffsetY=dark?0:1;
-  }
   c.globalAlpha*=e.hidden ? .36 : e.teleportAlpha??1;
   if(e.hitStun&&t%8<4)c.globalAlpha*=.55;
   if(e.isAngry||e.charging||e.isLit||e.blockFlash||e.isShell){
@@ -120,8 +119,8 @@ export function drawCreature(r:Renderer,e:Actor,x:number,y:number,launch=0) {
   c.rotate(launch || (roll?tumble:e.animState===2?-.22*e.direction:step*.024));
   if(e.direction>0)c.scale(-1,1);
   const u=(id%4)*256+4,v=((id>>2)%4)*256+4;
-  if(posed && !roll)paintParts(c,id,img,[u,v,248,248],dw,dh,m);
-  else c.drawImage(img,u,v,248,248,-dw/2,-dh/2,dw,dh);
+  const rim=dead||launch||r.quality==='low'?undefined:LOOKS[r.currentTheme as ThemeName]?.rim;
+  paintParts(c,id,img,[u,v,248,248],dw,dh,posed&&!roll?m:still,rim);
   c.restore();
   c.shadowBlur=0;c.shadowOffsetY=0;c.filter='none';
   if(!dead&&!launch){

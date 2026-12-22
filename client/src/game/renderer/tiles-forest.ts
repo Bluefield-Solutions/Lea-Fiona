@@ -93,73 +93,7 @@ function drawForestProp(this: Renderer, ctx: CanvasRenderingContext2D, x: number
   ctx.restore();
 }
 
-/**
- * Waldbach-Lichtreflexe: animierter Schimmer auf der Wasseroberfläche (nur
- * WATER_TOP im Wald). Läuft LIVE im World-Pass (nicht über den Tile-Cache),
- * daher mit `time`. Tags hell-cyan glitzernd, nachts kühl-silbrig (Mondlicht).
- * `dayF` (0..1) steuert Helligkeit; `col` variiert die Phase je Kachel.
- */
-function drawForestWaterShimmer(this: Renderer, ctx: CanvasRenderingContext2D, x: number, y: number, time: number, col: number, dayF: number, vw: number) {
-  const S = TILE_SIZE;
-  const day = Math.max(0, Math.min(1, dayF));
-  const night = 1 - day;
-  const wob = Math.sin(time * 0.08 + col * 0.9) * 1.6;   // wackelnde Spiegelung
-  ctx.save();
-
-  // ── Gestauchte Spiegelung UNTER der Oberfläche ──
-  // Tag: grünliche Baumkronen-Spiegelung (weicher Verlauf nach unten).
-  if (day > 0.05) {
-    ctx.globalCompositeOperation = 'source-over';
-    const g = ctx.createLinearGradient(0, y, 0, y + S);
-    g.addColorStop(0, `rgba(74,122,64,${(0.20 * day).toFixed(3)})`);
-    g.addColorStop(0.5, `rgba(60,100,58,${(0.10 * day).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(60,100,58,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x + wob * 0.5, y + 2, S, S - 2);
-  }
-  // Nacht: Mond-Glitzersäule — nur bei Kacheln nahe der Mond-Screen-x (vw*0.70).
-  if (night > 0.05) {
-    const moonX = vw * 0.70;
-    const prox = 1 - Math.min(1, Math.abs((x + S / 2) - moonX) / (vw * 0.30));
-    if (prox > 0.02) {
-      ctx.globalCompositeOperation = 'lighter';
-      for (let r = 0; r < 4; r++) {
-        const ry = y + 3 + r * 6;
-        const rw = 5 + Math.abs(Math.sin(time * 0.1 + r + col)) * 4;
-        ctx.globalAlpha = night * prox * 0.18 * (1 - r * 0.2);
-        ctx.fillStyle = 'rgba(222,234,255,1)';
-        ctx.beginPath(); ctx.ellipse(x + S / 2 + wob, ry, rw, 1.1, 0, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-  }
-
-  // ── Oberflächen-Glanz (über der Spiegelung) ──
-  ctx.globalCompositeOperation = 'lighter';
-  // Gleitende Glanzstreifen (wandern seitlich hin und her, blinken sanft).
-  for (let k = 0; k < 3; k++) {
-    const ph = time * 0.05 + col * 0.7 + k * 2.1;
-    const gx = x + (0.5 + 0.42 * Math.sin(ph)) * S;
-    const gy = y + 3 + k * 3.2;
-    const blink = 0.4 + 0.6 * Math.abs(Math.sin(time * 0.06 + col + k));
-    ctx.globalAlpha = (0.09 + 0.15 * day) * blink;
-    ctx.fillStyle = day > 0.4 ? 'rgba(228,246,255,1)' : 'rgba(198,214,255,1)';
-    ctx.beginPath(); ctx.ellipse(gx, gy, 4.6, 1.0, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  // Vereinzelte, funkelnde Lichtpunkte.
-  for (let k = 0; k < 2; k++) {
-    const sp = time * 0.09 + col * 1.3 + k * 3.7;
-    const sx = x + (Math.sin(sp) * 0.5 + 0.5) * S;
-    const sy = y + 2 + k * 5;
-    const tw = Math.sin(time * 0.11 + col * 2 + k * 2);
-    if (tw < 0.4) continue;
-    ctx.globalAlpha = (0.18 + 0.4 * day) * tw;
-    ctx.fillStyle = 'rgba(255,255,255,1)';
-    ctx.beginPath(); ctx.arc(sx, sy, 0.9, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
 
 export const tilesForestMethods = {
   drawForestProp,
-  drawForestWaterShimmer,
 };

@@ -1,3 +1,5 @@
+import { LOOKS } from './look';
+import type { ThemeName } from '../constants';
 import { clamp, mix, styles } from '../heroMotion';
 import { hinge, polar, signature, tau, tween, type Point, type Signature } from './heroKinematics';
 import { bones, skeleton, type Arm, type Chain, type HandShape } from './heroPosture';
@@ -349,6 +351,20 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
     c.fillStyle=light;c.fillRect(-46,-98,92,102);
     c.restore();
     screen.save();screen.setTransform(1,0,0,1,0,0);screen.globalAlpha*=view.alpha;
+    const tone=LOOKS[r.currentTheme as ThemeName]?.rim;
+    if(tone&&r.quality!=='low'){
+      // The lamp of this world draws a fine line of light around the figure.
+      const [edge,e]=scratch('edge',broad,tall), wide=.95*Math.hypot(T.a,T.b), a=screen.globalAlpha;
+      e.drawImage(sheet,0,0,broad,tall,0,0,broad,tall);
+      e.globalCompositeOperation='source-in';e.fillStyle=tone;e.fillRect(0,0,broad,tall);
+      for(let i=0;i<6;i++){
+        // It falls from above: bright on head and shoulders, faint at the shoes.
+        const u=Math.cos(i*tau/6+.5),v=Math.sin(i*tau/6+.5);
+        screen.globalAlpha=a*(.55-.27*v);
+        screen.drawImage(edge,0,0,broad,tall,left+u*wide,upper+v*wide-.25*wide,broad,tall);
+      }
+      screen.globalAlpha=a;
+    }
     screen.drawImage(sheet,0,0,broad,tall,left,upper,broad,tall);
     screen.restore();
   }

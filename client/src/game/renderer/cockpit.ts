@@ -1,3 +1,4 @@
+import {glow} from './vista';
 import pilotPhoto from '@assets/lea-alien.png';
 import cabin from '@assets/crew-ship8.webp';
 import {deck, redKey, fingers, fingerHeight, shieldKey, arena} from '../levels/alien';
@@ -47,12 +48,10 @@ function key(c:C,x:number,y:number,w:number,symbol:string,face:string,edge:strin
   c.fillStyle='#112144';c.font='900 16px system-ui';c.textAlign='center';
   c.fillText(symbol,x+w/2,y+(pressed?25:22));
 }
-export function questionKey(c:C,x:number,y:number,col:number,tile:TileType) {
-  const used=tile===TileType.QUESTION_BLOCK_USED, shield=col===shieldKey&&!used;
-  c.save();c.translate(x,y);c.scale(1,T/42);
-  if(shield){c.shadowColor='#36fafd';c.shadowBlur=15}
-  key(c,0,0,T,used?'·':'?',used?'#757eaa':shield?'#57fdff':'#ffce46',used?'#465581':shield?'#00aacb':'#f56c16');
-  c.restore();
+/** The block with the shield stands in a cyan light. */
+export function shieldLight(c:C,x:number,y:number,col:number,tile:TileType) {
+  if(tile!==TileType.QUESTION_BLOCK||col!==shieldKey)return;
+  c.drawImage(glow('#36fafd'),x-T*.8,y-T*.8,T*2.6,T*2.6);
 }
 
 function label(c:C,x:number,y:number,text:string,color:string) {
