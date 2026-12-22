@@ -10,7 +10,7 @@
 // (Wasser/Lava/Stacheln) sind KEINE Landeflächen. Findet echte Sackgassen wie „Weg
 // zu breit", „Flagge auf isoliertem Pfeiler", „unsichtbare Grube" (Welt-19-Bug).
 //
-// Nutzung:  npm run build:standalone && cp dist-standalone/index.html /tmp/real.html
+// Nutzung:  npm run build:standalone
 //           node tools/level-reachability.mjs
 // Exit 0 = alle Level bis zur Flagge erreichbar. Exit ≠0 = mindestens ein Level
 // nicht erreichbar (Details je Level ausgegeben) → vor Release prüfen.
@@ -27,9 +27,9 @@ const standTop = (t) => t !== undefined && (!NONSOLID.has(t) || t === ONEWAY) &&
 const isStand = (t) => (t !== undefined && !NONSOLID.has(t)) || t === ONEWAY;
 const isPassable = (t) => t === undefined || NONSOLID.has(t) || t === ONEWAY; // Figur kann die Zelle betreten
 
-const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE , args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const pg = await b.newPage({ viewport: { width: 554, height: 369 } });
-await pg.goto(process.env.MOVEMENT_HTML || 'file:///tmp/real.html'); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
+await pg.goto(process.env.MOVEMENT_HTML || new URL('../dist-standalone/index.html', import.meta.url).href); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
 
 // ── 1) Sprung-Envelope EINMAL empirisch messen (Standsprung-Höhe + Laufsprung-Weite)
 const env = await pg.evaluate(() => {

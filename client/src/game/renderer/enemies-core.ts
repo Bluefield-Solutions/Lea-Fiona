@@ -179,69 +179,6 @@ function getCachedGoomba(this: Renderer, w: number, h: number, isDead: boolean):
   return c;
 }
 
-/**
- * Blittet den orangen Lauf-Dino (aus User-Bild) fuess-zentriert. Über hue-rotate
- * werden aus dem EINEN Bild mehrere Plüsch-Dino-Arten abgeleitet (orange Läufer,
- * grüner Hüpfer, blauer Panzer). Sprite ist nach LINKS gebacken -> bei
- * direction===1 (nach rechts) spiegeln. Gibt false zurück, wenn Sprites noch
- * nicht geladen sind (Aufrufer zeichnet dann einen Platzhalter).
- */
-// P1-3: Aus dem einen orangen Dino werden grüne/blaue Arten per hue-rotate
-// abgeleitet. `ctx.filter` ist auf Safari/iOS pro Draw überproportional teuer
-// (Filter-Pipeline je Zeichnung). Wir backen jede (hue,sat)-Variante EINMAL in
-// Offscreen-Frames und blitten sie ungefiltert — pixelgleich, aber ohne
-// Per-Frame-Filter. Orange (hue=0) nutzt weiterhin das Original ungefiltert.
-const _dinoTintCache = new Map<string, (HTMLCanvasElement | null)[]>();
-function getTintedDinoFrames(
-  frames: (HTMLImageElement | HTMLCanvasElement | null)[], hue: number, sat: number,
-): (HTMLCanvasElement | null)[] {
-  const key = `${hue}_${sat}`;
-  let baked = _dinoTintCache.get(key);
-  if (baked) return baked;
-  baked = frames.map((f) => {
-    if (!f || !f.width || !f.height) return null;
-    const c = document.createElement('canvas');
-    c.width = f.width; c.height = f.height;
-    const g = c.getContext('2d');
-    if (!g) return null;
-    g.filter = `hue-rotate(${hue}deg) saturate(${sat})`;
-    g.drawImage(f, 0, 0);
-    return c;
-  });
-  _dinoTintCache.set(key, baked);
-  return baked;
-}
-
-export function drawDinoSprite(
-  r: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, direction: number,
-  opts: { scale?: number; hue?: number; sat?: number; isDead?: boolean; stretch?: number } = {},
-): boolean {
-  const frames = r.dinoWalkFrames;
-  const ref = frames && frames[0];
-  if (!ref) return false;
-  const ctx = r.ctx;
-  const { scale = 1.4, hue = 0, sat = 1, isDead = false, stretch = 0 } = opts;
-  ctx.save();
-  const cx = x + w / 2;
-  let drawH = h * scale * (isDead ? 0.72 : 1);
-  let drawW = drawH * (ref.width / ref.height);
-  if (stretch) { drawH *= 1 + stretch; drawW *= 1 - stretch * 0.5; }
-  const idx = isDead ? 0 : Math.floor(frame * 0.28) % 6;
-  // Gebackene Tint-Variante statt Live-Filter (Safari-Hotpath).
-  let f: HTMLImageElement | HTMLCanvasElement = frames[idx] || ref;
-  if (hue) {
-    const tinted = getTintedDinoFrames(frames, hue, sat);
-    f = tinted[idx] || tinted[0] || f;
-  }
-  ctx.translate(cx, y + h);
-  if (direction === 1) ctx.scale(-1, 1);
-  if (isDead) { ctx.translate(0, -drawH); ctx.scale(1, -1); }
-  ctx.drawImage(f, -drawW / 2, -drawH, drawW, drawH);
-  ctx.restore();
-  return true;
-}
-
 function drawGoomba(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction: number = -1) {
   if (worldEnemy(this,x,y,w,h,direction,frame,isDead)) return;
   if (this.currentTheme === 'jungle') {
@@ -251,9 +188,6 @@ function drawGoomba(this: Renderer, x: number, y: number, w: number, h: number, 
   }
   const ctx = this.ctx;
   if (this.currentTheme === 'plush') {
-    // Oranger Lauf-Dino (aus User-Bild), jetzt deutlich grösser.
-    if (drawDinoSprite(this, x, y, w, h, frame, direction, { scale: 1.62, isDead })) return;
-    // Fallback (Sprites noch nicht geladen): schlichter Platzhalter.
     ctx.save();
     ctx.fillStyle = '#e8863a';
     ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.6, w * 0.36, h * 0.36, 0, 0, Math.PI * 2); ctx.fill();
@@ -614,8 +548,6 @@ function drawKoopa(this: Renderer, x: number, y: number, w: number, h: number, d
       ctx.restore();
       return;
     }
-    // Laufender Panzer-Dino: gross, blau-violett (hue-rotate aus Orange).
-    if (drawDinoSprite(this, x, y, w, h, frame, direction, { scale: 1.78, hue: 205, sat: 1.12 })) return;
     ctx.save(); ctx.fillStyle = '#8b6fd0';
     ctx.beginPath(); ctx.ellipse(cx, y + h * 0.6, w * 0.36, h * 0.36, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     return;
@@ -792,11 +724,8 @@ function drawBat(this: Renderer, x: number, y: number, w: number, h: number, fra
       ctx.restore();
     }
     ctx.restore();
-    // Körper: rosa umgefärbter Dino-Sprite (fuss-zentriert im Flug-Kasten)
-    if (!drawDinoSprite(this, x, y, w, h, frame, direction, { scale: 1.16, hue: 300, sat: 1.2 })) {
-      ctx.save(); ctx.fillStyle = '#f4a4cf';
-      ctx.beginPath(); ctx.ellipse(cx, cy, w * 0.32, h * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    }
+    ctx.save(); ctx.fillStyle = '#f4a4cf';
+    ctx.beginPath(); ctx.ellipse(cx, cy, w * 0.32, h * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     return;
   }
   const wingAngle = Math.sin(frame * 0.15) * 0.6;
@@ -1063,235 +992,6 @@ function drawBoss(this: Renderer, x: number, y: number, w: number, h: number, di
   ctx.restore();
 }
 
-// Eisreh (Wald-Gegner): blittet einen der 7 base64-Frames, an den Füßen
-// verankert, gespiegelt je Blickrichtung (Sprite blickt LINKS). Gibt false
-// zurück, solange die Bilder noch nicht geladen sind → Aufrufer malt Platzhalter.
-/** Gemeinsamer Reh-Blitter (Eisreh & braunes Reh & Boss). Zeichnet den Frame
- *  aus dem übergebenen Frame-Array, Füße unten-mittig, Spiegelung bei Richtung
- *  rechts, im Todesfall gekippt. */
-function blitReh(
-  r: Renderer, frames: (HTMLImageElement | null)[] | null,
-  x: number, y: number, w: number, h: number,
-  frameIdx: number, direction: number, isDead: boolean, scale: number,
-): boolean {
-  const ref = frames && frames[0];
-  if (!ref) return false;
-  const ctx = r.ctx;
-  ctx.save();
-  const cx = x + w / 2;
-  const drawH = h * scale * (isDead ? 0.72 : 1);
-  const drawW = drawH * (ref.width / ref.height);
-  const f = frames[frameIdx] || ref;
-  ctx.translate(cx, y + h);
-  if (direction === 1) ctx.scale(-1, 1);   // Sprite blickt links → bei Richtung rechts spiegeln
-  if (isDead) { ctx.translate(0, -drawH); ctx.scale(1, -1); }
-  ctx.drawImage(f, -drawW / 2, -drawH, drawW, drawH);
-  ctx.restore();
-  return true;
-}
-
-export function drawRehSprite(
-  r: Renderer, x: number, y: number, w: number, h: number,
-  frameIdx: number, direction: number, isDead: boolean, scale = 1.55,
-): boolean {
-  return blitReh(r, r.rehFrames, x, y, w, h, frameIdx, direction, isDead, scale);
-}
-
-/** Posenwahl aus dem Bewegungszustand (für alle Reh-Varianten identisch). */
-function rehPose(frame: number, isDead: boolean, onGround: boolean, velY: number): number {
-  if (isDead) return 6;                                 // Recovery-Pose als „getroffen"
-  if (!onGround) return velY < 0 ? 4 : 5;               // LEAP_A (steigend) / LEAP_B (fallend)
-  return 1 + (Math.floor(frame * 0.18) % 2);            // WALK_A / WALK_B im Trab
-}
-
-function drawDeer(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-) {
-  const idx = rehPose(frame, isDead, onGround, velY);
-  if (blitReh(this, this.rehFrames, x, y, w, h, idx, direction, isDead, 1.55)) return;
-  // Fallback (Sprites noch nicht geladen): hellblauer Platzhalter.
-  const ctx = this.ctx;
-  ctx.save();
-  ctx.fillStyle = '#bfe3ff';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.55, w * 0.4, h * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-function drawBrownDeer(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-) {
-  const idx = rehPose(frame, isDead, onGround, velY);
-  if (blitReh(this, this.rehBrownFrames, x, y, w, h, idx, direction, isDead, 1.55)) return;
-  // Fallback: brauner Platzhalter.
-  const ctx = this.ctx;
-  ctx.save();
-  ctx.fillStyle = '#a9743f';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.55, w * 0.4, h * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-function drawDeerBoss(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-  hp = 3, maxHp = 3,
-) {
-  const idx = rehPose(frame, isDead, onGround, velY);
-  const ctx = this.ctx;
-  // Kalter Boss-Schein hinter dem großen Eisreh (nur solange es lebt).
-  if (!isDead) {
-    ctx.save();
-    const cx = x + w / 2, cy = y + h * 0.5;
-    const g = ctx.createRadialGradient(cx, cy, w * 0.2, cx, cy, w * 0.95);
-    g.addColorStop(0, 'rgba(150,224,255,0.30)');
-    g.addColorStop(1, 'rgba(150,224,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, w * 0.95, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  // Boss = großes Eisreh (etwas größerer Scale für Präsenz).
-  if (!blitReh(this, this.rehFrames, x, y, w, h, idx, direction, isDead, 1.7)) {
-    ctx.save();
-    ctx.fillStyle = '#9fd8ff';
-    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.55, w * 0.45, h * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  // HP-Anzeige (3 Herzen/Pips) über dem Boss, solange er lebt.
-  if (!isDead) {
-    ctx.save();
-    const pipR = 3.4, gap = 4, drawH = h * 1.7;
-    const totalW = maxHp * (pipR * 2) + (maxHp - 1) * gap;
-    const startX = x + w / 2 - totalW / 2 + pipR;
-    const py = y + h - drawH - 8;
-    for (let i = 0; i < maxHp; i++) {
-      const px = startX + i * (pipR * 2 + gap);
-      ctx.beginPath(); ctx.arc(px, py, pipR, 0, Math.PI * 2);
-      ctx.fillStyle = i < hp ? '#ff5a7a' : 'rgba(255,255,255,0.25)';
-      ctx.fill();
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
-    }
-    ctx.restore();
-  }
-}
-
-// --- Schaf (Wolkenwelt) · 10 Frames: 0 idle · 1-4 walk · 5 run · 6-8 jump · 9 land ---
-function drawSheep(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-) {
-  let idx: number;
-  if (isDead) idx = 9;                                  // Landing-Recovery als „getroffen"
-  else if (!onGround) idx = velY < 0 ? 6 : 8;           // Takeoff (steigend) / Flight-B (fallend)
-  else idx = 1 + (Math.floor(frame * 0.18) % 2) * 2;    // Contact A / Contact B im Trab
-  if (blitReh(this, this.schafFrames, x, y, w, h, idx, direction, isDead, 1.55)) return;
-  const ctx = this.ctx;
-  ctx.save(); ctx.fillStyle = '#f6f3ec';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.5, w * 0.45, h * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-// --- Schildkröte (Tiefsee) · 10 Frames: 0 stand · 1-5 walk · 6 crouch · 7 crawl · 8 jump · 9 land ---
-function drawTurtle(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-) {
-  let idx: number;
-  if (isDead) idx = 6;                                  // Crouch = in den Panzer zurückgezogen
-  else if (!onGround) idx = 8;                          // Jump
-  else idx = 1 + (Math.floor(frame * 0.16) % 5);        // Walk-Zyklus 1..5 (weiches Kriechen)
-  if (blitReh(this, this.turtleFrames, x, y, w, h, idx, direction, isDead, 1.5)) return;
-  const ctx = this.ctx;
-  ctx.save(); ctx.fillStyle = '#5fbfae';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.55, w * 0.45, h * 0.38, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-// --- Maus (Wiese) · 10 Frames: 0 idle · 1-4 walk · 5 takeoff · 6 flight · 7 run · 8 fall · 9 land ---
-function drawMouse(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, velY = 0, onGround = true,
-  sniffing = false, fleeing = false, sink = 0, nibbling = false,
-) {
-  let idx: number;
-  let yOff = 0;
-  if (isDead) idx = 9;                                  // Landing-Crouch als „getroffen"
-  else if (!onGround) idx = velY < 0 ? 5 : 8;           // Takeoff (steigend) / Falling (fallend)
-  else if (fleeing || sink > 0) idx = 7;               // Renn-Pose beim Flüchten/Reinflitzen
-  else if (nibbling) {
-    idx = 0;                                            // am Käse: Idle-Pose mit schnellem Knabber-Wippen
-    yOff = Math.abs(Math.sin(frame * 0.9)) * 1.3;
-  } else if (sniffing) {
-    idx = 0;                                            // Idle-Pose beim Schnuppern
-    yOff = Math.abs(Math.sin(frame * 0.45)) * 1.6;      // sanftes Nasen-/Kopf-Wippen
-  } else idx = 1 + (Math.floor(frame * 0.22) % 2) * 2;  // Contact A / Contact B, flink
-  // Feines Schnurrhaar-/Nasen-Zucken beim Schnuppern (leichte horizontale Stauchung).
-  const wig = (sniffing || nibbling) ? 1 + Math.sin(frame * 0.9) * 0.03 : 1;
-  const drawW = w * wig, drawX = x + (w - drawW) / 2;
-  const ctx = this.ctx;
-  // Reinflitzen/Auftauchen: nach unten ins Loch schieben, schrumpfen & ausblenden.
-  let sc = 1.45, alpha = 1;
-  if (sink > 0) { yOff += sink * h * 0.9; sc = 1.45 * (1 - sink * 0.45); alpha = 1 - sink * 0.6; }
-  if (alpha < 1) { ctx.save(); ctx.globalAlpha = alpha; }
-  const ok = blitReh(this, this.mausFrames, drawX, y + yOff, drawW, h, idx, direction, isDead, sc);
-  if (alpha < 1) ctx.restore();
-  if (ok) return;
-  ctx.save(); ctx.fillStyle = '#b9b2ad';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.55, w * 0.4, h * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-// --- Schlangen-Boss (Australien) · 10 Frames: 0 idle-coil · 1/3 creep · 2 raised ·
-//     4 low-coil · 5 turn · 6-7 stretch · 8 jump/strike · 9 landing.
-//     animState: 0 kriechen · 1 aufrichten (Telegraph) · 2 zuschnappen (Lunge). ---
-function drawSnakeBoss(
-  this: Renderer, x: number, y: number, w: number, h: number,
-  frame: number, isDead: boolean, direction: number, animState = 0,
-  hp = 3, maxHp = 3,
-) {
-  const ctx = this.ctx;
-  let idx: number;
-  if (isDead) idx = 4;                                  // Low-Coil = besiegt zusammengesackt
-  else if (animState === 1) idx = 2;                    // aufgerichtet (Telegraph)
-  else if (animState === 2) idx = 8;                    // zuschnappen (gestreckt)
-  else if (animState === 3) idx = 9;                    // erholen (abgesackt, verwundbar)
-  else idx = 1 + (Math.floor(frame * 0.14) % 2) * 2;    // Creep A / Creep B
-  // Gefahren-Aura nur beim Aufrichten/Zuschnappen (warmes Rot-Orange) — im
-  // Erholungs-Fenster (3) bewusst AUS, damit „jetzt draufspringen" klar ist.
-  if (!isDead && (animState === 1 || animState === 2)) {
-    ctx.save();
-    const cx = x + w / 2, cy = y + h * 0.45;
-    const g = ctx.createRadialGradient(cx, cy, w * 0.15, cx, cy, w * 1.0);
-    g.addColorStop(0, 'rgba(255,120,60,0.28)');
-    g.addColorStop(1, 'rgba(255,120,60,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, w * 1.0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  // Boss = große Schlange (etwas größerer Scale für Präsenz).
-  if (!blitReh(this, this.schlangeFrames, x, y, w, h, idx, direction, isDead, 1.7)) {
-    ctx.save(); ctx.fillStyle = '#e58bb0';
-    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.5, w * 0.4, h * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  // HP-Anzeige (3 Pips) über dem Boss, solange er lebt.
-  if (!isDead) {
-    ctx.save();
-    const pipR = 3.4, gap = 4, drawH = h * 1.7;
-    const totalW = maxHp * (pipR * 2) + (maxHp - 1) * gap;
-    const startX = x + w / 2 - totalW / 2 + pipR;
-    const py = y + h - drawH - 8;
-    for (let i = 0; i < maxHp; i++) {
-      const px = startX + i * (pipR * 2 + gap);
-      ctx.beginPath(); ctx.arc(px, py, pipR, 0, Math.PI * 2);
-      ctx.fillStyle = i < hp ? '#ff5a7a' : 'rgba(255,255,255,0.25)';
-      ctx.fill();
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
-    }
-    ctx.restore();
-  }
-}
-
 // --- Kanalratte (Stadt) — flinker grauer Boden-Gegner, links blickend. ---
 function drawRat(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction = -1) {
   if (this.currentTheme==='city' && worldEnemy(this,x,y,w,h,direction,frame,isDead)) return;
@@ -1536,11 +1236,4 @@ export const enemiesCoreMethods = {
   drawKoopa,
   getCachedBatBody,
   drawBat,
-  drawDeer,
-  drawBrownDeer,
-  drawDeerBoss,
-  drawSheep,
-  drawTurtle,
-  drawMouse,
-  drawSnakeBoss,
 };

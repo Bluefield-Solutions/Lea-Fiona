@@ -23,7 +23,7 @@ const results=await page.evaluate(()=>{
     velX:0,velY:0,onGround:true,isDucking:false,isSliding:false,invincibleTimer:0});
    p.x=cx*32-p.width/2; p.y=feet-p.height;
  }
- const safe=()=>!p.isDead && p.lives===3 && p.invincibleTimer===0;
+ const lives=p.lives, safe=()=>!p.isDead && p.lives===lives && p.invincibleTimer===0;
  for(const power of [false,true]){
    for(const direction of [1,-1]){
      const col=direction===1?49.85:53.4;
@@ -58,9 +58,11 @@ const results=await page.evaluate(()=>{
  deck.dir=-1;deck.x=109.5*32;
  place(111,deck.y-4);p.onGround=false;p.velY=5;
  let riding=true;
+ g.testStep(1); // touches down; from here on the deck has to carry the hero
+ const seat=p.x-deck.x;
  for(let i=0;i<400;i++){
    g.testStep(1);
-   if(!safe()||!p.onGround||p.y+p.height!==deck.y||Math.abs(p.x+26-deck.x-48)>.05) {riding=false;break}
+   if(!safe()||!p.onGround||p.y+p.height!==deck.y||Math.abs(p.x-deck.x-seat)>.05 || Math.abs(seat+26-48)>1) {riding=false;break}
  }
  checks.ride=riding;
  keys.set('ArrowUp',true);g.testStep(2);

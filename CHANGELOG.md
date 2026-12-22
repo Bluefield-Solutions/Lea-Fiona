@@ -1,7 +1,15 @@
 # Changelog — Lea und Fiona im Abenteuerland
 
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
-Baseline dieser Arbeitsphase: **v259**. Aktueller Stand: **v389**.
+Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
+
+## 22.12.2026: Paket 0, Fundament (umgesetzt und geprüft, noch nicht veröffentlicht)
+- Alle zehn Röhren führen wieder in ihren Bonusraum und zurück.
+- Welt 16 ist wieder zu schaffen: Der Boss steckte im Boden und wurde hinter die Bosssperre geschoben, das Ziel blieb verschlossen.
+- Ein Fehler beim Zeichnen hält das Spiel nicht mehr an.
+- Automatischer Durchlauf aller 20 Welten mit allen vier Figuren bis zur Flagge.
+- `npm run qa` prüft alles und steht vor jeder Veröffentlichung.
+- 3,6 MB nie gezeichnete Bilder entfernt (Archiv), Datei 20,3 statt 23,9 MB.
 
 ## Fundament & Balancing (v260–v276)
 - **v260** Hügel-Auflage am Mittelpunkt (kein Schweben) + Kollisionsbreite = 1 Tile (sauberer Block-Abgang).

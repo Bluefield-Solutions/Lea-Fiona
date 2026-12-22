@@ -1,20 +1,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // MOVEMENT-LAB — automatisierter Regressionstest für den Character Controller.
 //
-// Baut über den echten Engine-Build (dist-standalone → /tmp/real.html) eine
+// Baut über den echten Engine-Build (dist-standalone → dist-standalone/index.html) eine
 // KONTROLLIERTE Testumgebung (langer Flachboden bzw. Boden mit Kante), misst die
 // Kern-Kennzahlen des Movements deterministisch über g.testStep() und prüft sie
 // gegen den MOVEMENT GOLD STANDARD v1.1 (siehe claude/Movement-Physics-Audit…md).
 //
-// Nutzung:  node tools/movement-tests.mjs            (nutzt /tmp/real.html)
-//   Voraussetzung: aktueller Build liegt unter /tmp/real.html
-//   (z. B. via `npm run build:standalone && cp dist-standalone/index.html /tmp/real.html`).
+// Nutzung:  node tools/movement-tests.mjs            (nutzt dist-standalone/index.html)
+//   Voraussetzung: aktueller Build liegt unter dist-standalone/index.html
+//   (z. B. via `npm run build:standalone`).
 // Exit 0 = alle Gold-Standard-Checks bestanden. Exit ≠0 = Regression.
 // ─────────────────────────────────────────────────────────────────────────────
 import { chromium } from 'playwright';
 
-const CHROME = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/opt/pw-browsers/chromium';
-const HTML = process.env.MOVEMENT_HTML || 'file:///tmp/real.html';
+const CHROME = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ;
+const HTML = process.env.MOVEMENT_HTML || new URL('../dist-standalone/index.html', import.meta.url).href;
 
 const b = await chromium.launch({
   executablePath: CHROME,

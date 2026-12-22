@@ -27,6 +27,20 @@ Die fünf wichtigsten Befunde:
 
 **Empfehlung:** Paket 0 (Fehler und Prüfungen) und Paket 1 (Figuren) zuerst, danach Grafik, Gegner, Leveldesign, Feinschliff. Paket 0 und 1 brauchen keine Zulieferung.
 
+### Umsetzungsstand
+
+| Punkt | Stand |
+|---|---|
+| B1 Röhren | behoben und geprüft, alle zehn Räume hin und zurück mit vier Figuren |
+| B2 Einfrieren | behoben und geprüft, auch mit absichtlich ausgelöstem Zeichenfehler |
+| B3 Prüfungen | `npm run qa` läuft vor jeder Veröffentlichung. Rückbau von B1 macht die Prüfung rot |
+| B4 Dokumentation | Übergabe, README und Änderungsprotokoll neu |
+| B5 Alle Welten offen | bleibt bis Paket 6 |
+| **B6 Welt 16 nicht zu schaffen** | **im Audit übersehen**, behoben und geprüft. Der Boss stand 18 Pixel im Boden, wurde hinter die Bosssperre geschoben, und das Ziel blieb für alle vier Figuren verschlossen. Die Angabe „80 von 80 erreichbar“ in Abschnitt 2.3 war nur gerechnet und kannte die Sperre nicht |
+| O1 Welten-Durchlauf | geklärt: Die Wege stammten vom 16.12., die Level wurden am 18.12. verlängert. Kein Spielfehler. Neue Wege gesucht, 80 von 80 Durchläufen erreichen die Flagge |
+
+Abschnitt 2 beschreibt den Stand vor dieser Umsetzung.
+
 ---
 
 ## 2. Letzter Stand

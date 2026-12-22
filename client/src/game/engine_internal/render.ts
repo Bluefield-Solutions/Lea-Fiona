@@ -15,12 +15,12 @@ import { Art, jungleObject, jungleGround, paintJungleBank, jungleBackdrop, jungl
 // its own file. Reads engine state but does NOT mutate gameplay state.
 import {
   TILE_SIZE, GameState, TileType, EntityType, CANVAS_WIDTH, CANVAS_HEIGHT, SWING_AMP, SWING_DRIVE,
-  SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE, MOUSE_DIVE_FRAMES, MOUSE_POP_FRAMES,
+  SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE,
 } from '../constants';
 import {
   Coin, SpinningCoin, SpecialCoin, Goomba, Koopa, Boss, Bat, PowerUp, SpikeBall, Hornet, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
   BombOmb, BombExplosion, PlayerFireball, Spider, Crab, Jellyfish,
-  Kangaroo, Deer, BrownDeer, DeerBoss, Sheep, Turtle, Mouse, SnakeBoss, Rat, TrashCan, Geyser, RatBoss, Snake, Fireball, Ghost, Fish, Wizard, MagicBolt, PiranhaPlant,
+  Kangaroo, DeerBoss, SnakeBoss, Rat, TrashCan, Geyser, RatBoss, Snake, Fireball, Ghost, Fish, Wizard, MagicBolt, PiranhaPlant,
   BanzaiBill, CharginChuck, BigBoo,
   Particle, FloatingText,
   Ape, Seagull, LavaSlime, Yeti, Knight, MiniUFO, BabyDragon, DragonEgg,
@@ -610,44 +610,6 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawJellyfish(screen.x, screen.y, entity.width, entity.height, entity.frame);
     } else if (entity instanceof Kangaroo) {
       engine.renderer.drawKangaroo(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
-    } else if (entity instanceof Deer) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawDeer(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround);
-    } else if (entity instanceof BrownDeer) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawBrownDeer(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround);
-    } else if (entity instanceof DeerBoss) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawDeerBoss(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround, entity.hp, entity.maxHp);
-    } else if (entity instanceof Sheep) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawSheep(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround);
-    } else if (entity instanceof Turtle) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawTurtle(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround);
-    } else if (entity instanceof Mouse) {
-      // Fußspuren hinter der Maus (verblassen mit der Lebensdauer).
-      if (entity.tracks.length) {
-        const tctx = engine.renderer.ctx;
-        tctx.save(); tctx.fillStyle = '#6b5346';
-        for (const tr of entity.tracks) {
-          const tsx = screen.x + (tr.x - entity.x), tsy = screen.y + (tr.y - entity.y);
-          tctx.globalAlpha = Math.max(0, tr.life / 34) * 0.5;
-          tctx.beginPath(); tctx.ellipse(tsx - 1.4, tsy, 1.3, 0.9, 0, 0, Math.PI * 2); tctx.fill();
-          tctx.beginPath(); tctx.ellipse(tsx + 1.4, tsy, 1.3, 0.9, 0, 0, Math.PI * 2); tctx.fill();
-        }
-        tctx.restore();
-      }
-      if (entity.burrow !== 2) {   // 2 = versteckt: Maus nicht zeichnen
-        let sink = 0;
-        if (entity.burrow === 1) sink = 1 - entity.burrowTimer / MOUSE_DIVE_FRAMES;       // einsinken
-        else if (entity.burrow === 3) sink = entity.burrowTimer / MOUSE_POP_FRAMES;       // auftauchen
-        if (entity.burrow === 0) engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-        engine.renderer.drawMouse(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround, entity.sniffing, entity.fleeing, sink, entity.nibbling);
-      }
-    } else if (entity instanceof SnakeBoss) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawSnakeBoss(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.animState, entity.hp, entity.maxHp);
     } else if (entity instanceof Rat) {
       engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
       engine.renderer.drawRat(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
@@ -1667,47 +1629,6 @@ function drawCityRain(engine: GameEngine, VW: number, VH: number) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len * slant, y + len); ctx.stroke();
   }
   ctx.restore();
-
-  // #2 · Regen im Laternen-Lichtkegel: ein paar Tropfen leuchten INNERHALB der
-  // Foto-Laternen-Kegel warm auf (sichtbares Volumenlicht) — additiv, auf die
-  // Kegel-Trapeze begrenzt, nur nachts, auf 'low' aus.
-  if (!low && fx > 0.05) {
-    const span = Math.max(1, (engine.camera.worldWidth || engine.camera.width) - engine.camera.width);
-    const prog = Math.max(0, Math.min(1, engine.camera.x / span));
-    const nw = Math.max(0, Math.min(1, (prog - 0.60) / 0.26)); const nightW = nw * nw * (3 - 2 * nw);
-    const img = engine.renderer.cityBgFrames[2];
-    if (nightW > 0.06 && img && img.width && engine.level.groundRow !== undefined) {
-      const groundY = engine.camera.worldToScreenInto(engine.camera.x, engine.level.groundRow * TILE_SIZE, _s).y;
-      const bandH = Math.max(1, Math.min(VH, groundY + 4));
-      const scale = bandH / img.height, panoW = img.width * scale;
-      const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * prog;
-      const CONES: [number, number, number, number][] = [[0.955, 0.44, 5, 34], [0.140, 0.60, 4, 26]];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.lineWidth = 1.15;
-      for (const [u, v, th, bw] of CONES) {
-        const cx = panX + u * panoW, cyTop = v * bandH;
-        if (cx < -bw || cx > VW + bw) continue;
-        const denom = Math.max(1, bandH - cyTop);
-        const n = Math.round(11 * nightW * fx);
-        for (let i = 0; i < n; i++) {
-          const speed = 9 + cityHash(i * 2.1 + u) * 6;
-          const len = 9 + cityHash(i * 4.3 + u) * 8;
-          const yy = ((cityHash(i * 5.9 + u * 7) * denom) + t * speed) % (denom + len) - len;
-          const y = cyTop + yy;
-          if (y < cyTop) continue;
-          const pp = Math.max(0, Math.min(1, (y - cyTop) / denom));  // 0 oben..1 unten
-          const halfW = th + (bw - th) * pp;
-          const x = cx + (cityHash(i * 3.7 + u * 3) * 2 - 1) * halfW;
-          const a = 0.5 * (1 - pp * 0.55) * nightW * fx;
-          if (a < 0.02) continue;
-          ctx.strokeStyle = `rgba(255,232,180,${a.toFixed(3)})`;
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len * slant, y + len); ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
-  }
 
   // P6 · Aufschlag-Spritzer auf der Dachfläche (kleine V-Ticks). Deko → auf 'low' aus.
   if (engine.level.groundRow !== undefined && intensity > 0.12 && !low) {

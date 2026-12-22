@@ -2,7 +2,7 @@ import { worldEnemy } from './worldArt';
 import { Art, jungleObject } from './jungleArt';
 import type { Renderer } from '../renderer.ts';
 import { CHUCK_HITS_TO_KILL } from '../constants';
-import { drawDinoSprite, softShadowEllipse } from './enemies-core.ts';
+import { softShadowEllipse } from './enemies-core.ts';
 
 function drawPiranhaPlant(this: Renderer, x: number, y: number, w: number, h: number, emergeOffset: number, frame: number, pipeTopY: number) {
   if (emergeOffset <= 0) return;
@@ -656,8 +656,6 @@ function drawJellyfish(this: Renderer, x: number, y: number, w: number, h: numbe
 function drawKangaroo(this: Renderer, x: number, y: number, w: number, h: number, frame: number, isDead: boolean, direction: number) {
   const ctx = this.ctx;
   if (this.currentTheme === 'plush') {
-    // Kleiner grüner Hüpf-Dino (aus dem User-Bild abgeleitet, hue-rotate).
-    if (drawDinoSprite(this, x, y, w, h, frame, direction, { scale: 1.18, hue: 96, sat: 1.18, isDead })) return;
     ctx.save(); ctx.fillStyle = '#79c34a';
     ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.6, w * 0.34, h * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     return;

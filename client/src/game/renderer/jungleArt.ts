@@ -2,6 +2,7 @@ import { paintParts } from './creatureParts';
 import { drawRig } from './heroRig';
 import monkeyUrl from '@assets/plush-monkey.webp';
 import pandaUrl from '@assets/plush-panda.webp';
+import elephantUrl from '@assets/plush-elephant.webp';
 import gymUrl from '@assets/jungle-gym.webp';
 import queenUrl from '@assets/jungle-queen.webp';
 import bossUrl from '@assets/jungle-boss.webp';
@@ -182,7 +183,7 @@ export function junglePrize(r: Renderer, art: Art, x: number,y: number,w: number
 
 const dad=load(papaUrl);
 const starForms=[load(gymUrl),load(queenUrl),load(bossUrl),load(chefUrl)];
-const monkey=load(monkeyUrl),panda=load(pandaUrl);
+const monkey=load(monkeyUrl),panda=load(pandaUrl),elephant=load(elephantUrl);
 
 // A costume only changes the artwork. Never restart the gait or switch
 // to a discrete frame animation on a pickup or during a special move.
@@ -192,7 +193,7 @@ export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boole
   const suit=(star>0 || progress>0) && starForms[row]?.naturalWidth;
   const plush=!suit && r.currentTheme==='plush';
   const id=suit ? row+4 : plush ? (fire?10:powered?9:8) : row;
-  const portrait=suit ? starForms[row] : plush ? (fire?r.elefantFrames[0]:powered?panda:monkey)
+  const portrait=suit ? starForms[row] : plush ? (fire?elephant:powered?panda:monkey)
     : row===2 ? dad : heroes;
   if(!portrait?.naturalWidth)return false;
   if(dead){
