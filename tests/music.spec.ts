@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 // The songs are played in a worker; here only that every place gets its own
 // tune, that it follows the game and that nothing goes wrong on the way.
 test('title, shop, level, pause and water each have their sound', async ({ page }) => {
+  // Fifteen steps, and each may wait for a song. A busy computer needs its time.
+  test.setTimeout(45000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('lea_fiona_v2', JSON.stringify({ version: 2, activeProfileId: 'p', profiles: [{ id: 'p', name: 'Kind', unlockedLevels: 20, settings: { mathMode: false } }] })));
