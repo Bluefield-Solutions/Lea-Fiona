@@ -56,6 +56,15 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `tools/contrast-check.mjs` | Graustufentest aller Welten: Boden, Figur, Gegner und Fundstücke gegen den Hintergrund |
 | `tools/cold-start.mjs` | zeichnet jede Welt, bevor ihre Bilder geladen sind. Findet Endlosschleifen und Abstürze beim ersten Start |
 | `client/src/game/renderer/backgrounds.ts` | gezeichnete Kulissen, nur noch Überbrückung beim Laden |
+| `client/src/game/course/plans.ts` | **ein Eintrag je Welt**: welche Abschnitte die Streckenmitte hat und welches Wunder. Wer eine Strecke ändern will, fängt hier an |
+| `client/src/game/course/acts.ts`, `kit.ts`, `devices.ts` | Bauarten der Abschnitte, Werkzeugkasten zum Einrichten (`k.by(…)` gibt je Figur einen Wert), bewegliche Geräte |
+| `client/src/game/journey.ts` | Ablauf der Strecke: Rücksetzpunkte, Fahrten, Felder, Wunder, Schwierigkeit je Figur |
+| `client/src/game/outfit.ts` | **ganzes Sortiment des Ladens** mit Preisen: Kleidung, Farben, Muster, Zubehör, Gadgets, Begleiter |
+| `client/src/game/satchel.ts` | Wirkung der Gadgets im Spiel, Begleiter, Münzgutschrift |
+| `client/src/components/game/` | Startseite, Levelkarte, Laden, Einstellungen, Rechenaufgabe |
+| `client/src/game/music/` | `score.ts` Noten je Welt, `band.ts` Instrumente, `player.ts` Ablauf und Übergänge |
+| `tools/course-sheet.mjs` | Bild eines Abschnitts: `node tools/course-sheet.mjs bild.png 10 vio 30 5` |
+| `tools/music-check.mjs` | misst Harmonie, Lautstärke und Schleifen aller Stücke |
 | `client/src/game/levels/` | Leveldaten |
 | `client/src/game/storage.ts` | Spielstände und Einstellungen |
 | `tools/lib/route-bot.js` | spielt Level mit echten Eingaben |
@@ -69,6 +78,9 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 - Zufall, der das Verhalten von Gegnern bestimmt, kommt aus `dice()`, nie aus `Math.random()`. Sonst verschieben Funken und Pollen jeden Kampf, und kein Durchlauf ist wiederholbar.
 - Hornissen, Quallen und kleine Raumschiffe sind auf Wunsch entfernt. Alte Leveldaten nennen sie noch, sie werden nicht erzeugt.
 - Wer ein Level, einen Gegner oder einen Boss ändert, sucht die Wege neu, sonst schlägt `world-playthrough` fehl.
+- Findet die Wegsuche nichts, erst `ROUTE_SEED=1` und `ROUTE_BUDGET=80` versuchen, bevor das Level geändert wird.
+- Bodenhöhe nie als feste Zahl schreiben, sondern `level.groundRow` oder `floorY` nehmen.
+- Kein Level darf ein Gadget voraussetzen. Die Durchläufe spielen ohne.
 - Tests greifen auf `data-testid` zu, nie auf Beschriftungen.
 - Bilder werden eingebettet. Obergrenze der HTML-Datei 24 MB, Ziel 20 MB.
-- `unlockAllWorlds` in `storage.ts` bleibt bis zur Freigabe an und wird in Paket 6 umgestellt.
+- Neue Spielstände öffnen die Welten nacheinander (`unlockAllWorlds: false` in `storage.ts`). Bestehende behalten ihre Einstellung, auf der Karte gibt es den Schalter „Alle Welten“. Ab Werk ist der Mathe-Modus an, dort öffnet erst die Rechenaufgabe die nächste Welt. Prüfungen, die eine spätere Welt antippen, müssen den Schalter selbst setzen.

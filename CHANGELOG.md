@@ -3,6 +3,24 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 22.12.2026: Pakete 4 bis 6, Strecken, Laden, Musik, Menüs (umgesetzt, geprüft und am 22.12.2026 freigegeben)
+- Neue Spielstände öffnen die Welten nacheinander. Bestehende behalten ihre Einstellung, der Schalter „Alle Welten“ bleibt.
+- Im Mathe-Modus geschaffte Welten bleiben offen, wenn man den Modus später ausschaltet.
+- Der Welten-Durchlauf meldet jetzt einen Fehler, wenn eine Welt gar nicht startet. Vorher zählte dann der Zielstand der vorigen Welt.
+- Leveldesign: Die Streckenmitte aller 20 Welten ist neu gebaut, 104 Abschnitte aus 32 Bauarten, jede Welt mit eigener Leitidee. Keine Bauart kommt in derselben Form öfter als zweimal vor, ausgenommen die Verfolgungsjagd in sechs Welten. Alle Karten sind sieben Reihen höher, damit es Türme und Baumkronen gibt.
+- Neue Mechaniken: Fässer, Lianen, Loren, Känguru- und Schlittenritt, wachsende Blätter, brechendes Eis, Taktblöcke, Tauschblöcke, Wind und Strömung, Ebbe und Flut, steigende Lava, Boden wird Decke, Laternen, Hammerblöcke, Fließbänder, schlafender Drache, Sternenklavier.
+- In jeder Welt eine freiwillige Wunderblume, die das Level für einige Sekunden verwandelt.
+- Laden: Besuch nach jedem Level und von der Levelkarte aus. Kleidung mit Farben und Mustern selbst gestalten, Hüte, Brillen, Umhänge, sieben Gadgets, vier Begleiter. Alles bleibt je Figur gespeichert und gilt im nächsten Level. Frühere Käufe aus der Garderobe bleiben erhalten.
+- Kein Level braucht ein Gadget.
+- Weitsprung (aus dem Rutschen abspringen) und Hochsprung (sofort nach einem Bodenstampfer noch einmal springen).
+- Hilfe: Wer dreimal an derselben Stelle ein Leben verliert, Fiona zweimal, startet dort groß, mit Schild und einer Rettungsblase.
+- Musik: 22 eigene Stücke, im Spiel selbst erzeugt statt als Datei. Sie werden dichter bei Gefahr und im Finale. Schritte und Landungen klingen nach Gras, Schnee, Holz, Stein und weiteren Böden.
+- Neue Startseite, Levelkarte, Anzeige und Pausenmenü mit großen Tasten und eigenen Symbolen.
+- Figuren schneller gezeichnet: etwa 4 bis 7 statt 7 bis 11 ms je Bild (Browser ohne Grafikkarte, paarweise gemessen).
+- Auge des Drachen in Welt 17 neu gemalt.
+- Entfernt: `audio-music.ts` und die Skripte der alten Musik (`gen-music`, `add-dragon-music`, `compress-music`).
+- Prüfwerkzeuge kennen die neue Bodenhöhe und die neue Levelkarte. `tools/record-routes.mjs` kann mit `ROUTE_SEED` in anderer Reihenfolge suchen.
+
 ## 22.12.2026: Paket 3, Gegner und Bosse (umgesetzt und geprüft, nicht freigegeben)
 - Jeder Gegner hat Ruhe, Ankündigung, Angriff, Treffer und Niederlage. Vor jedem Angriff stehen Ausrufezeichen und Richtungspfeile, je Schwierigkeit 60, 50, 40 oder 32 Bilder lang. Danach folgt eine Pause.
 - Jede Welt hat ein eigenes Verhalten: Krabben graben sich ein, Igelfische blasen sich auf, Bildschirmkäfer tasten mit einem Lichtstrahl, Geister trauen sich nur an, wer wegsieht.

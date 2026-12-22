@@ -81,17 +81,28 @@ const head=(left:number,ear:number,eye:number,nose:number,other:number,right:num
 const trunk=(left:number,middle:number,right:number,wide:number):Round=>({at:[left,middle,right],front:[-wide,0,wide]});
 // back: hair at the middle and at the edge of the back of the head, x and lower y.
 export type Form={back:number[];ears?:number[];head:Round;shirt:Round;hips?:Round;skirt?:Round;
-  cap?:{cut:number[];x:number;y:number;tilt:number}};
+  cap?:{cut:number[];x:number;y:number;tilt:number};
+  tail?:boolean;           // the hair is tied up behind the head
+  hat:number[];            // crown of the head: x, y, half the width there, tilt
+  eyes:number[]};          // near and far eye: x, y, x, y, half a lens, tilt
 export const forms:Record<number,Form>={
-  0:{back:[96,34,8,66],head:head(5,57,97,110,119,133,60,54,23),shirt:trunk(3,43,67,33),hips:trunk(3,36,58,28)},
-  1:{back:[98,36,8,68],head:head(5,60,101,113,122,137,61,55,23),shirt:trunk(3,50,65,32),hips:trunk(3,38,62,29)},
-  2:{back:[26,60,7,74],ears:[10,70,28,106],head:head(4,20,55,71,82,92,47,44,18),shirt:trunk(3,58,79,40),hips:trunk(2,36,50,26)},
-  3:{back:[98,30,137,78],head:head(8,50,87,104,114,140,65,48,20),shirt:trunk(3,53,69,34),hips:trunk(3,34,48,24)},
-  4:{back:[74,40,5,78],ears:[17,68,41,98],head:head(2,30,72,86,97,111,55,50,22),shirt:trunk(3,52,65,33),hips:trunk(3,43,56,29)},
-  5:{back:[86,62,9,84],head:head(5,52,86,101,110,121,57,51,21),shirt:trunk(3,53,73,36),skirt:trunk(3,90,157,74),
+  0:{hat:[70,8,46,-.05],eyes:[97,72,119,71,12.5,-.03],
+    back:[96,34,8,66],head:head(5,57,97,110,119,133,60,54,23),shirt:trunk(3,43,67,33),hips:trunk(3,36,58,28)},
+  1:{hat:[72,9,47,-.05],eyes:[100,74,122,73,12.5,-.03],
+    back:[98,36,8,68],head:head(5,60,101,113,122,137,61,55,23),shirt:trunk(3,50,65,32),hips:trunk(3,38,62,29)},
+  2:{hat:[50,10,34,.02],eyes:[54,68,79,67,11,-.02],
+    back:[26,60,7,74],ears:[10,70,28,106],head:head(4,20,55,71,82,92,47,44,18),shirt:trunk(3,58,79,40),hips:trunk(2,36,50,26)},
+  3:{hat:[74,10,48,.04],eyes:[88,64,113,63,12,-.03],
+    back:[98,30,137,78],head:head(8,50,87,104,114,140,65,48,20),shirt:trunk(3,53,69,34),hips:trunk(3,34,48,24)},
+  4:{tail:true,hat:[58,9,44,.02],eyes:[70,71,95,70,12.5,-.03],
+    back:[74,40,5,78],ears:[17,68,41,98],head:head(2,30,72,86,97,111,55,50,22),shirt:trunk(3,52,65,33),hips:trunk(3,43,56,29)},
+  5:{hat:[64,36,44,.02],eyes:[82,92,107,91,12.5,-.03],
+    back:[86,62,9,84],head:head(5,52,86,101,110,121,57,51,21),shirt:trunk(3,53,73,36),skirt:trunk(3,90,157,74),
     cap:{cut:[12,18,34,0,62,-2,86,12,86,27,62,29,42,35,22,47,12,34],x:51,y:30,tilt:.2}},
-  6:{back:[25,60,7,74],ears:[9,72,28,108],head:head(4,20,53,70,84,95,48,45,20),shirt:trunk(3,61,85,42),hips:trunk(2,34,51,26)},
-  7:{back:[84,47,120,90],head:head(8,45,77,93,101,123,58,43,18),shirt:trunk(3,51,66,33),hips:trunk(3,34,48,24),skirt:trunk(3,48,95,42),
+  6:{hat:[52,10,34,.02],eyes:[53,68,80,67,11,-.02],
+    back:[25,60,7,74],ears:[9,72,28,108],head:head(4,20,53,70,84,95,48,45,20),shirt:trunk(3,61,85,42),hips:trunk(2,34,51,26)},
+  7:{hat:[62,38,42,.06],eyes:[77,82,101,80,11.5,-.03],
+    back:[84,47,120,90],head:head(8,45,77,93,101,123,58,43,18),shirt:trunk(3,51,66,33),hips:trunk(3,34,48,24),skirt:trunk(3,48,95,42),
     cap:{cut:[0,30,20,6,54,-2,76,12,77,26,60,33,44,40,30,56,16,60,2,48],x:46,y:38,tilt:.42}},
 };
 
@@ -110,8 +121,8 @@ export function lookup(x:number,a:number[],b:number[]){
 }
 
 const slots:Record<string,HTMLCanvasElement>={};
-export function scratch(name:string,w:number,h:number){
-  const cv=slots[name]??=document.createElement('canvas');
+export function scratch(name:string,w:number,h:number,own?:HTMLCanvasElement){
+  const cv=own??(slots[name]??=document.createElement('canvas'));
   // One pixel more on each side: a stretched copy also reads its neighbours.
   if(cv.width<w+2||cv.height<h+2){cv.width=Math.max(w+2,cv.width);cv.height=Math.max(h+2,cv.height);}
   const c=cv.getContext('2d')!;
@@ -121,10 +132,10 @@ export function scratch(name:string,w:number,h:number){
 }
 
 // Slides a painted part around its form. The result is centred on the axis.
-export function roundPart(name:string,src:CanvasImageSource,w:number,h:number,p:Round,axis:number,g:number,back:boolean){
+export function roundPart(name:string,src:CanvasImageSource,w:number,h:number,p:Round,axis:number,g:number,back:boolean,own?:HTMLCanvasElement){
   const {from,to}=columns(p,axis,g), wide=p.front[p.front.length-1];
   const half=back?wide+2:Math.ceil(Math.max(-to[0]+p.at[0],to[to.length-1]+w-p.at[p.at.length-1]))+1;
-  const [cv,c]=scratch(name,half*2,h);
+  const [cv,c]=scratch(name,half*2,h,own);
   const slice=(a:number,b:number,x:number,end:number)=>{
     a=Math.max(0,a);b=Math.min(w,Math.max(b,a+.35));
     if(b>a && end>x)c.drawImage(src,a,0,b-a,h,x+half,0,end-x,h);

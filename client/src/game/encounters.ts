@@ -37,14 +37,14 @@ const air=new Set([T.EMPTY,T.DECORATION_PROP,T.DECORATION_FLOWER,T.DECORATION_VI
 
 // A rising line: every world starts calmer than it ends, later worlds are
 // busier than early ones, and the stretch around a checkpoint stays quiet.
-export function populate(l:LevelData,j:Journey,span:number,ground:number){
-  const world=order.indexOf(l.theme)/19,sections=j.length/span;
+export function populate(l:LevelData,j:Journey,ground:number){
+  const world=order.indexOf(l.theme)/19,sections=j.acts.length;
   const list=guests[l.theme].filter(g=>g[2]<=j.rank);
   const taken=l.entities.filter(e=>[E.SPRING_STONE,E.CRATE,E.P_SWITCH,E.DOOR,E.GEYSER,E.FIRE_BARRIER].includes(e.type)&&Math.abs(e.y-ground*U)<U*3)
     .map(e=>Math.floor(e.x/U));
   for(const k of l.keyboardKeys??[])taken.push(Math.floor(k/U));
   const free=(c:number)=>{
-    if(!floors.has(l.tiles[ground][c]))return false;
+    if(!floors.has(l.tiles[ground][c])||j.quiet.some(q=>c>=q[0]&&c<q[1]))return false;
     for(let h=1;h<=3;h++)if(!air.has(l.tiles[ground-h]?.[c]))return false;
     return !l.terrainHills?.some(h=>c>=h.startCol-1&&c<=h.endCol+1) && !taken.some(t=>Math.abs(t-c)<3) &&
       !j.fields.some(f=>c*U>=f.x-U&&c*U<=f.x+f.width+U&&f.kind==='rush');
@@ -54,9 +54,8 @@ export function populate(l:LevelData,j:Journey,span:number,ground:number){
   const foes=l.entities.filter(e=>natives.has(e.type)).length;
   const goal=([1.9,2.6,3.5,4.6][j.rank]+[1.5,2.4,2.7,2.9][j.rank]*world)*(l.width+30)/100;
   const lift=l.theme==='gym'?0:Math.max(0,goal-foes)/Math.max(1,sections-1);
-  // The chase on the first section keeps its road clear.
-  for(let s=1;s<sections;s++){
-    const base=j.start+s*span,calm=j.checkpoints.some(c=>c.col>=base&&c.col<base+span);
+  for(let s=0;s<sections;s++){
+    const base=j.acts[s][0],span=j.acts[s][1]-base,calm=j.checkpoints.some(c=>c.col>=base&&c.col<base+span);
     const wish=[.9,1.5,2.3,3.2][j.rank]*(.75+.35*s/sections+.45*world)-(calm?.9:0);
     let left=Math.max(j.rank?1:s%2,Math.round(Math.max(wish,lift*(.8+.4*s/sections)-(calm?.9:0))));
     // Runs of clear floor, the widest first.

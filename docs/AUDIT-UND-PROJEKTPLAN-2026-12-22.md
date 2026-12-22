@@ -35,7 +35,7 @@ Die fünf wichtigsten Befunde:
 | B2 Einfrieren | behoben und geprüft, auch mit absichtlich ausgelöstem Zeichenfehler |
 | B3 Prüfungen | `npm run qa` läuft vor jeder Veröffentlichung. Rückbau von B1 macht die Prüfung rot |
 | B4 Dokumentation | Übergabe, README und Änderungsprotokoll neu |
-| B5 Alle Welten offen | bleibt bis Paket 6 |
+| B5 Alle Welten offen | umgestellt nach E6: Neue Spielstände öffnen die Welten nacheinander. Bestehende Spielstände behalten ihre Einstellung, der Schalter „Alle Welten“ auf der Karte bleibt |
 | **B6 Welt 16 nicht zu schaffen** | **im Audit übersehen**, behoben und geprüft. Der Boss stand 18 Pixel im Boden, wurde hinter die Bosssperre geschoben, und das Ziel blieb für alle vier Figuren verschlossen. Die Angabe „80 von 80 erreichbar“ in Abschnitt 2.3 war nur gerechnet und kannte die Sperre nicht |
 | O1 Welten-Durchlauf | geklärt: Die Wege stammten vom 16.12., die Level wurden am 18.12. verlängert. Kein Spielfehler. Neue Wege gesucht, 80 von 80 Durchläufen erreichen die Flagge |
 | Paket 1, Lea | umgesetzt, geprüft und freigegeben, danach mit der zweiten Runde weiter überarbeitet. Arme, Beine, Haare und Kleidung sind aus den gemalten Posen geschnitten und biegen sich ohne Gelenknaht. Neue Haltungen für 29 Zustände, fünf Gesichter, eigenes Turnkostüm. Das Vorberechnen einzelner Phasen (1.10) entfällt, weil die Zeichenzeit je Figur in der Größenordnung des alten Stands bleibt (gemessen 1,4 bis 2,3 ms statt 1,1 bis 2,9 ms, Browser ohne Grafikkarte) |
@@ -46,6 +46,9 @@ Die fünf wichtigsten Befunde:
 | Paket 2, Grafik, Licht, Lesbarkeit | umgesetzt und geprüft, nicht freigegeben. Vergleich: [alle 20 Welten](grafik/welten-vergleich.webp). Graustufentest: vorher lagen 37 von 79 Messwerten unter der Grenze, jetzt bestehen alle 20 Welten (Grenzen: Boden 80, Figur 70, Gegner 65, Fundstücke 70 Prozent der Umrisspunkte heben sich ab). Zeichenzeit je ganzem Bild über alle Welten im Mittel 15,1 ms statt 14,9 ms bei 44 Prozent mehr Bildpunkten, die langsamsten 5 Prozent 25,4 ms statt 22,1 ms (Browser ohne Grafikkarte, Leistungsstufe Mitte). Deutlich langsamer sind Welt 1 (20,5 statt 12,4 ms) und Welt 3 (24,7 statt 12,3 ms). Offen: Nachweis von 60 Bildern je Sekunde auf einem echten iPhone. Gezeichnet statt gemalt bleiben Tastatur und Cockpit-Zubehör in Welt 20. Dateigröße 21,4 MB, Grenze 24, Ziel 20 |
 | Lea als Turnerin (Zusatzwunsch) | umgesetzt und geprüft, nicht freigegeben. Spagatsprung, Rad, Überschlag, Handstand, Salto am Ziel mit Landepose |
 | Paket 3, Gegner und Bosse | umgesetzt und geprüft (alle 16 Pflichtprüfungen grün), nicht freigegeben. Bögen: [Gegner](gegner/gegner.webp), [Bosse](gegner/bosse.webp). Prüfergebnis und Abweichungen in Abschnitt 10 |
+| Paket 4, Leveldesign und Laden | umgesetzt und geprüft (alle 16 Pflichtprüfungen grün), nicht freigegeben. Bilder: [Strecken](strecken/strecken.webp). Ergebnis in Abschnitt 12 |
+| Paket 5, Spielgefühl, Musik, Menüs | umgesetzt und geprüft, nicht freigegeben. Musik und Klänge sind gemessen, aber von niemandem angehört |
+| Paket 6, Abnahme | Prüfläufe und Dokumentation fertig. Am 22.12.2026 zur Veröffentlichung freigegeben. Offen: echtes iPhone, Spieltest mit Kindern |
 
 Abschnitt 2 beschreibt den Stand vor dieser Umsetzung.
 
@@ -453,3 +456,92 @@ Ohne Antwort gilt jeweils meine Empfehlung.
 - **Welt 4:** Als Kristallwächter dient die Kristallschildkröte, ebenfalls eine vorhandene Vorlage.
 - **Dichte (3.8):** steigt in der Tendenz, aber nicht in jedem Schritt. Lea trifft in Welt 1 auf 2,6 Gegner je 100 Spalten, in Welt 13 auf 5,4 und in Welt 20 auf 3,7. Welt 14, 19 und 20 sind bewusst ruhiger.
 - **Schwierigkeit der Bosse:** ein Startwert. Der automatische Spieler weicht besser aus als ein Kind. Ob es Spaß macht und fair wirkt, zeigt nur das echte Spielen.
+
+---
+
+## 11. Soll-Ist-Vergleich und Aufgabenkette bis zur Abnahme
+
+Auftrag vom 22.12.2026: alle offenen Pakete am Stück, dazu ein Shop. Hochgeladen wird weiterhin nur mit ausdrücklicher Erlaubnis.
+
+### 11.1 Was die Vorbilder besser machen [Belegt, sofern verlinkt]
+
+| Vorbild | Was es kann | Warum es wirkt | Unser Stand vorher | Maßnahme |
+|---|---|---|---|---|
+| Super Mario Bros. Wonder | jeder Kurs hat ein eigenes, freiwilliges Wunder ([Nintendo](https://www.nintendo.com/sg/interview/aqmx/04.html)) | Neugier: Man weiß nie, was kommt | keine Überraschung | Wunderblume in jeder Welt (4.7) |
+| Super Mario Bros. Wonder | Abzeichen gegen Münzen, die auch die Schwierigkeit regeln ([Nintendo](https://www.nintendo.com/th/interview/aqmx/03.html)) | jedes Kind stellt sich das Spiel passend ein | Münzen fast ohne Zweck | Gadgets im Shop |
+| Super Mario 3D World | eine Idee je Kurs: einführen, steigern, wenden, abschließen (Beleg in 3.1) | Lernen ohne Text | gleiche Bausteine in vielen Welten | Leitidee je Welt in vier Schritten (4.1, 4.2) |
+| Donkey Kong Country: Tropical Freeze | mehrere Ideen, die miteinander kombiniert werden ([GMTK](https://mynintendonews.com/2017/06/16/game-makers-toolkit-delves-into-the-level-design-of-donkey-kong-country)) | Fluss und Abwechslung | fast alles waagerecht, wenig Fahrt | Fässer, Fahrten, Höhe (4.4) |
+| Rayman Legends | Musikwelten, eine Mechanik trägt eine ganze Welt ([GMTK](https://amara.org/videos/XrnrkoeBp29g/info/breaking-down-the-best-world-in-rayman-legends-game-makers-toolkit)) | Bewegung und Klang werden eins | Musik läuft nebenher | Taktblöcke, reagierende Musik (5.2) |
+| Celeste | Nachsicht: später Absprung, gepufferter Sprung, Kantenhilfe ([Maddy Thorson](https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html)) | Fehler fühlen sich nie ungerecht an | teilweise vorhanden | prüfen und ergänzen |
+| Kirby und das vergessene Land | Belohnungen lassen einen Ort wachsen ([GamesRadar](https://www.gamesradar.com/uk/kirby-and-the-forgotten-land-review/)) | Sammeln hat ein Ziel | Garderobe mit wenigen Teilen, nach dem Level nicht erreichbar | Shop nach jedem Level |
+
+### 11.2 Aufgabenkette
+
+| Schritt | Aufgabe | Braucht | Fertig, wenn |
+|---|---|---|---|
+| A | Technik der Leitideen | nichts | jede Mechanik in einem Test |
+| B | 20 Streckenmitten neu, je vier Schritte und eine Wunderblume | A | keine Form öfter als zweimal |
+| C | Geheimnisse, Nebenwege, Rücksetzpunkte | B | 80 von 80 Durchläufen |
+| D | Kleidung umfärben und selbst gestalten | nichts | im Spiel sichtbar, gespeichert |
+| E | Gadgets | B, damit kein Weg eines voraussetzt | jedes Gadget in einem Test |
+| F | Shop nach jedem Level, Preise | C (gemessene Münzen), D, E | alter Spielstand bleibt erhalten |
+| G | Figuren schneller zeichnen | D, weil Farben mitgezeichnet werden | Bild gleich, Zeit kürzer |
+| H | Anzeige, Karte, Symbole | F | nichts verdeckt die Figur |
+| I | Musik und Klang | B | jede Welt eigene Musik |
+| J | Spielgefühl, weitere Bewegungen | B | gemessen und getestet |
+| K | Gesamtabnahme | alle | alle Prüfungen grün |
+
+### 11.3 Mechaniken je Welt [Plan]
+
+| Welt | Leitidee | Höhe | Wunderblume |
+|---|---|---|---|
+| 1 Dschungel | Lianen und Fässer | Baumkrone | Münzregen im Affentempo |
+| 2 Plüsch | Taktkissen | – | alles hüpft |
+| 3 Wald | Blätter wachsen vor den Füßen | Riesenbaum | Glühwürmchennacht |
+| 4 Höhle | Laternen zeigen den Weg | Schacht | Lorenfahrt |
+| 5 Himmel | Wind, der sich dreht | Wolkenturm | Schwerelos |
+| 6 Strand | Ebbe und Flut | – | Riesenwelle trägt |
+| 7 Australien | Känguru-Ritt | Felswand | Staubsturm |
+| 8 Vulkan | steigende Lava | Flucht nach oben | Lava wird kalt |
+| 9 Eis | brechendes Eis | Gletscher | Polarlichtbrücke |
+| 10 Schloss | Blöcke tauschen bei jedem Sprung | Turm | Spiegelwelt |
+| 11 Tiefsee | Strömung | – | Blasenflug |
+| 12 Weltraum | Boden wird Decke | – | Sternschnuppen |
+| 13 Schule | Pausengong | Treppenhaus | Hitzefrei |
+| 14 Turnen | Kür ohne Bodenkontakt | – | Konfetti |
+| 15 Trampolin | Höhe aufbauen | Sprungturm | Supersprung |
+| 16 Bluefield | Fließband und Schaltkreise | – | Überspannung |
+| 17 Drache | Ochs am Berg mit schlafendem Drachen | – | Drachenritt |
+| 18 Stadt | fahrende Bahn und Verkehr | Dächer | Lichtermeer |
+| 19 Urlaub | Berg, Insel, Küste | Berg | Ballonflug |
+| 20 Alien | Sternenklavier | – | Lichtermelodie |
+
+## 12. Ergebnis der Pakete 4 bis 6
+
+### 12.1 Gegen das Ziel [Geprüft]
+
+| Ziel | Ergebnis |
+|---|---|
+| Jede Welt eine Leitidee, keine Form öfter als zweimal | 104 Abschnitte aus 32 Bauarten in 20 Welten. Nur die Verfolgungsjagd kommt sechsmal vor, das ist Entscheidung E3 |
+| 80 von 80 Durchläufen | erreicht, jeder mit Tastendrücken vom Start bis zur Flagge gespielt, ohne Gadget |
+| Freiwilliges Wunder je Welt | 20 Wunderblumen |
+| Shop nach jedem Level, gespeichert | erreicht, 91 Einträge im Sortiment. Alter Spielstand wird übernommen (Test) |
+| Jede Welt eigene Musik | 22 Stücke. Harmonie, Lautstärke und Schleifen gemessen |
+| Dateigröße | 20,3 MB, Grenze 24, Ziel 20 knapp verfehlt |
+
+### 12.2 Münzen
+
+In jedem Level liegen 77 bis 205 Münzen. Ein neuer Levelstern bringt 15, eine große Münze 10. Alles im Laden zusammen kostet rund 5.300 Münzen, die einfachen Teile 15 bis 60. Nach dem ersten Level reicht es also fast immer für ein erstes Teil. Ob der Preis für Kinder passt, ist nicht erprobt.
+
+### 12.3 Abweichungen vom Plan
+
+- Einige Wunder wurden anders als in 11.3 gebaut: Höhle Kristallregen statt Lorenfahrt (die Lore fährt jetzt im normalen Weg), Schloss Geisterstunde statt Spiegelwelt, Australien Goldstaub statt Staubsturm, Drache Goldregen statt Drachenritt, Urlaub Strandparty statt Ballonflug (der Ballon fährt im normalen Weg).
+- Drei Wege (Welt 4 Stephan, 13 Vio, 14 Vio) fand die automatische Suche erst mit einem zweiten Suchlauf. Das ist ein Hinweis auf schwere Stellen, kein Nachweis.
+- Beim Umbau wurden vier Prüfwerkzeuge kurzzeitig rot, weil sie die alte Bodenhöhe und die alte Levelkarte kannten. Das Spiel selbst war dort nicht fehlerhaft.
+
+### 12.4 Nicht geprüft
+
+- Laufen auf einem echten iPhone oder iPad
+- Musik und Geräusche nach Gehör
+- Schwierigkeit der neuen Abschnitte und Bosse mit Kindern
+- ob die Preise motivieren

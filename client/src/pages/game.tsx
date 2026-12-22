@@ -1,7 +1,6 @@
 import './adventure.css';
+import '../components/game/menu.css';
 import { AdventureIcon } from '../components/game/AdventureIcon';
-import { preview } from '../game/renderer/worldArt';
-import papaSheet from '@assets/jungle-papa.webp';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 
 // Build-Kennung, zur Bauzeit von Vite injiziert (define). Sichtbar im Titelbild.
@@ -13,13 +12,11 @@ import { LEVELS } from '../game/level';
 import { difficulties } from '../game/journey';
 import { audio } from '../game/audio';
 import {
-  getBestScore,
   getLevelStars,
-  getSpecialCoinsCollected,
   listProfiles, getActiveProfile, switchProfile, createProfile,
   deleteProfile, renameProfile,
   getSettings, updateSettings, type Settings, type Profile,
-  getStickers, unlockSticker,
+  getStickers, unlockSticker, getTotalCoins, getTotalStars, getGadget,
   safeLocalGet, safeLocalSet,
 } from '../game/storage';
 import { getAchievement } from '../game/achievements';
@@ -30,66 +27,19 @@ import { ModalOverlay } from '../components/game/ModalOverlay';
 import { MathQuiz } from '../components/game/MathQuiz';
 import { ProfilesPanel } from '../components/game/ProfilesPanel';
 import { ThumbStick } from '../components/game/ThumbStick';
-import { ControlChoice, SettingsPanel } from '../components/game/SettingsPanel';
-import runSheetFiona from '@assets/run_sheet_fiona.webp';
-import runSheetLea from '@assets/run_sheet_lea.webp';
+import { ControlChoice, SettingsPanel, SliderRow, ToggleRow } from '../components/game/SettingsPanel';
 import jungleValley from '@assets/jungle-valley.webp';
-import jungleHeroes from '@assets/jungle-heroes.webp';
 import jungleLoot from '@assets/jungle-loot.webp';
 import { AlbumPanel } from '../components/game/AlbumPanel';
-import { BoutiquePanel } from '../components/game/BoutiquePanel';
+import { Coin, HeroShop, Picture } from '../components/game/HeroShop';
+import { Badge, Confetti, worldPicture } from '../components/game/Badge';
+import { HeroPick, HeroSwitch } from '../components/game/HeroPick';
+import { LevelEnd } from '../components/game/LevelEnd';
+import { WorldMap } from '../components/game/WorldMap';
 
 // Height (CSS px) reserved at the bottom of the screen for the touch
 // controls while playing, so they sit below the playfield, not on top of it.
 const CONTROL_STRIP_H = 48;
-
-// ── Quick-Settings-Bausteine für die Startseite ───────────────────────
-function QuickToggle({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={value}
-      aria-label={label}
-      onClick={() => onChange(!value)}
-      style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
-        color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: 'inherit',
-      }}
-    >
-      <span>{label}</span>
-      <span style={{
-        width: 42, height: 24, borderRadius: 999, flexShrink: 0,
-        background: value ? 'linear-gradient(90deg,#ffd54a,#ff9f5a)' : 'rgba(255,255,255,0.18)',
-        position: 'relative', transition: 'background 200ms ease',
-      }}>
-        <span style={{
-          position: 'absolute', top: 3, left: value ? 21 : 3, width: 18, height: 18,
-          borderRadius: '50%', background: '#fff', transition: 'left 200ms cubic-bezier(.2,.8,.2,1)',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
-        }} />
-      </span>
-    </button>
-  );
-}
-
-function QuickSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, color: '#fff', fontSize: 14, fontWeight: 600 }}>
-      <span style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span>{label}</span>
-        <span style={{ opacity: 0.7, fontWeight: 500 }}>{Math.round(value * 100)}%</span>
-      </span>
-      <input
-        type="range" min={0} max={1} step={0.05} value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        aria-label={label}
-        style={{ width: '100%', accentColor: '#ffd54a', cursor: 'pointer' }}
-      />
-    </label>
-  );
-}
 
 type Character = 'fiona' | 'lea' | 'stephan' | 'vio';
 const starNames: Record<Character,string> = {
@@ -99,7 +49,7 @@ const starNames: Record<Character,string> = {
 const jungleGuide = (character: Character) => [
   ['Smaragdstern', starNames[character] + ' – 8 Sekunden unbesiegbar. Renn durch Gegner und Kisten.'],
   ['Flügel', 'Springe in der Luft ein zweites Mal. Bleibt freigeschaltet.'],
-  ['Superkraft', 'Q, Alt oder ✷ räumt Gegner ab. Du hast drei Einsätze.'],
+  ['Superkraft', 'Q, Alt oder die Stern-Taste räumt Gegner ab. Du hast drei Einsätze.'],
   ['Herz', 'Du wirst größer und verträgst einen Treffer.'],
   ['Feuerblume', 'F wirft Feuerbälle und verbrennt die Ranke in der Grube.'],
   ['Magnet', 'Zieht 6 Sekunden lang nahe Münzen an.'],
@@ -107,6 +57,8 @@ const jungleGuide = (character: Character) => [
   ['Schild', 'Fängt einen Treffer ab.'],
   ['Rutschen', 'Laufe bergab und halte ↓. Mit Schwung räumst du Gegner und Kisten ab.'],
   ['Bodenstampfer', 'Springe und drücke in der Luft ↓. Die Steine mit den goldenen Pfeilen brechen auf.'],
+  ['Weitsprung', 'Renn, halte ↓ und springe aus dem Rutschen: flach und besonders weit.'],
+  ['Hochsprung', 'Springe sofort nach einem Bodenstampfer noch einmal: höher als sonst.'],
   ['Sprint', 'Halte beim Laufen Shift oder X. Mit vollem P-Balken springst du höher.'],
   ['Spurt', 'E oder » für einen kurzen Schub durch Gegner.'],
   ['Greifhaken', 'Halte G oder ↗ unter einem Block zum Schwingen. Lass zum Absprung los.'],
@@ -119,64 +71,6 @@ function JungleIcon({ column }: {column: 0 | 1 | 2 | 3}) {
     backgroundImage:`url(${jungleLoot})`, backgroundSize:'400% 400%',
     backgroundPosition:`${column * 100 / 3}% ${100 / 3}%`,
   }} />;
-}
-
-function CharacterChooser({ value, onChange, variant = 'compact', noSelection = false }: { value: Character; onChange: (c: Character) => void; variant?: 'compact' | 'hero'; noSelection?: boolean }) {
-  const opts: { id: Character; label: string; emoji: string; color:string; pose:number; row:number }[] = [
-    { id:'fiona', label:'Fiona', emoji:'🌸', color:'#ff86c8', pose:1, row:1 },
-    { id:'lea', label:'Lea', emoji:'💛', color:'#ffcf4a', pose:5, row:0 },
-    { id:'vio', label:'Vio', emoji:'🌺', color:'#53dfbd', pose:5, row:3 },
-    { id:'stephan', label:'Stephan', emoji:'🌿', color:'#5ab0ff', pose:3, row:2 },
-  ];
-  if (variant === 'hero') {
-    return (
-      <div className="lf-pick">
-        <h2>Wähle deine Figur</h2>
-        <div className="lf-lineup">
-          {opts.map((o,i) => {
-
-            return (
-              <button key={o.id} type="button" className="lf-hero-card" data-testid={`hero-${o.id}`}
-                aria-pressed={!noSelection && value === o.id} aria-label={`Figur ${o.label}, ${difficulties[o.id].label}`}
-                style={{ '--accent':o.color } as React.CSSProperties}
-                onClick={() => onChange(o.id)}>
-                <div className="lf-portrait" aria-hidden style={{
-                  aspectRatio: o.id==='stephan' ? '1' : '9/10', backgroundImage: `url(${o.id==='stephan' ? papaSheet : jungleHeroes})`,
-                  backgroundSize: o.id==='stephan' ? '300% 300%' : '800% 400%',
-                  backgroundPosition: o.id==='stephan' ? '0% 50%' : (o.pose*100/7)+'% '+(o.row*100/3)+'%',
-                  animationDelay: (-i*.86)+'s',
-                }} />
-                <span>{o.label}<small>{difficulties[o.id].label}</small></span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>👧 Spielfigur</span>
-      <div style={{ display: 'flex', gap: 8 }}>
-        {opts.map((o) => (
-          <button
-            key={o.id} type="button" aria-pressed={value === o.id}
-            onClick={() => onChange(o.id)}
-            style={{
-              flex: 1, padding: '8px 2px', borderRadius: 10, cursor: 'pointer',
-              fontFamily: 'inherit', fontSize: 14, fontWeight: 700,
-              color: value === o.id ? '#1a1230' : '#fff',
-              background: value === o.id ? 'linear-gradient(90deg,#ffd54a,#ff9f5a)' : 'rgba(255,255,255,0.12)',
-              border: value === o.id ? '1px solid rgba(255,255,255,0.5)' : '1px solid rgba(255,255,255,0.18)',
-              transition: 'all 150ms ease',
-            }}
-          >
-            {o.emoji} {o.label}<small style={{display:"block",opacity:.83}}>{difficulties[o.id].label}</small>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export default function GamePage() {
@@ -192,7 +86,7 @@ export default function GamePage() {
   // The hero cheers at the flag first, then the result card covers the scene.
   const [cheered, setCheered] = useState(false);
   useEffect(() => {
-    setCheered(false);
+    setCheered(false);setShopped(false);
     if (gameState !== GameState.LEVEL_COMPLETE) return;
     const timer = setTimeout(() => setCheered(true), 1400);
     return () => clearTimeout(timer);
@@ -204,6 +98,8 @@ export default function GamePage() {
   const [unlocked, setUnlocked] = useState<number>(() => {
     try { return getSettings().unlockAllWorlds ? LEVELS.length : 1; } catch { return 1; }
   });
+  // War das Kind nach diesem Level schon im Laden?
+  const [shopped, setShopped] = useState(false);
   // Zwei-Schritt-Startflow: erst Figur wählen, dann Level-Auswahl.
   const [charPicked, setCharPicked] = useState(false);
   // P2.3: Scroll-Hinweis im Level-Grid — true, wenn nach unten noch mehr Level
@@ -387,6 +283,7 @@ export default function GamePage() {
     // input.keys directly, call testStep() to advance N frames, read
     // player/HUD state). Harmless in production: just an inert reference.
     (window as unknown as { __game?: GameEngine }).__game = engine;
+    (window as unknown as { __audio?: typeof audio }).__audio = audio;
     // Test hook: expose the storage getters E2E specs need to assert on
     // (settings/profile state) without re-implementing the validation
     // logic in the test. Harmless inert reference in production.
@@ -577,13 +474,13 @@ export default function GamePage() {
     else {
       // Letztes Level des Spiels geschafft → kurzer Extra-Tusch obendrauf.
       try { audio.playSfx('oneUp'); } catch { /* Audio evtl. nicht init – egal */ }
-      setMathMsg('Fantastisch — du hast ALLE Level geschafft! 🎉'); goTitle();
+      setMathMsg('Fantastisch — du hast ALLE Level geschafft!'); goTitle();
     }
   };
   const onQuizFail = () => {
     applySettingsPatch({ mathUnlocked: 1 });
     setShowQuiz(false);
-    setMathMsg('Leider nicht geschafft — wir fangen wieder bei Level 1 an. Du schaffst das! 💪');
+    setMathMsg('Leider nicht geschafft — wir fangen wieder bei Level 1 an. Du schaffst das!');
     goTitle();
   };
   // Pause→Levelauswahl: same as Quit-to-Title for engine semantics, but
@@ -705,39 +602,28 @@ export default function GamePage() {
     if (v) vibrate(12);
   };
 
+  // The shop has a tune of its own, except in the pause of a level.
+  const inShop = modal === 'shop' && gameState !== GameState.PAUSED && gameState !== GameState.PLAYING;
+  useEffect(() => {
+    if (!inShop) return;
+    audio.shopMusic(true);
+    return () => { audio.shopMusic(false); if (engineRef.current?.state === GameState.TITLE) audio.startTitleMusic(); };
+  }, [inShop]);
+  // The display steps back while the hero is behind it.
+  useEffect(() => {
+    if (gameState !== GameState.PLAYING) return;
+    const timer = setInterval(() => {
+      const g = engineRef.current, bar = document.querySelector<HTMLElement>('[data-testid="hud-bar"]'), cv = canvasRef.current;
+      if (!g?.player || !bar || !cv) return;
+      const k = cv.clientWidth / g.camera.width, x = (g.player.x - g.camera.x) * k, y = (g.player.y - g.camera.y) * k;
+      const box = bar.getBoundingClientRect(), base = cv.getBoundingClientRect();
+      const under = y + base.top < box.bottom + 8 && x + base.left < box.right + 10;
+      bar.style.opacity = under ? '.28' : '1';
+    }, 120);
+    return () => clearInterval(timer);
+  }, [gameState]);
+  const bagGadget = getGadget();
   const showHud = gameState === GameState.PLAYING || gameState === GameState.PAUSED;
-  const themeBadge: Record<string, string> = {
-    jungle: '#3ab54a', cave: '#cc9944', sky: '#88ccff', beach: '#40c8d0', australia: '#d4a050',
-    volcano: '#ffaa55', ice: '#dff6ff', castle: '#cccccc', underwater: '#aae0ff', space: '#c266ff',
-    // v464: die drei neuen Welten bekommen eigene Akzente (vorher grauer Fallback).
-    school: '#e0b45a', gym: '#4aa3e0', trampoline: '#b45ad8', bluefield: '#5a86f0',
-    plush: '#f0a6c8', forest: '#5aa860', city: '#8a93a6', vacation: '#37b6c2', alien: '#73edff',
-  };
-  // Mini-Vorschau je Welt: charakteristischer Verlauf + Symbol fürs Level-Grid.
-  const themePreview: Record<string, { grad: string; icon: string }> = {
-    jungle:     { grad: 'linear-gradient(160deg,#46c45a,#176e2a)', icon: '🌴' },
-    cave:       { grad: 'linear-gradient(160deg,#7a5630,#241608)', icon: '🦇' },
-    sky:        { grad: 'linear-gradient(160deg,#9ad6ff,#5a9ad8)', icon: '☁️' },
-    beach:      { grad: 'linear-gradient(160deg,#54d0d8,#ecdc9a)', icon: '🏖️' },
-    australia:  { grad: 'linear-gradient(160deg,#e2b262,#9c5e26)', icon: '🦘' },
-    volcano:    { grad: 'linear-gradient(160deg,#e8632e,#641608)', icon: '🌋' },
-    ice:        { grad: 'linear-gradient(160deg,#c2ecff,#74b6e2)', icon: '❄️' },
-    castle:     { grad: 'linear-gradient(160deg,#6c4c84,#281838)', icon: '👻' },
-    underwater: { grad: 'linear-gradient(160deg,#2a78bc,#082f5c)', icon: '🐠' },
-    space:      { grad: 'linear-gradient(160deg,#3c2266,#0a0a1e)', icon: '🚀' },
-    // v464: die drei neuen Welten mit eigenem, thematisch passendem Icon +
-    // Verlauf (vorher grauer Controller-Fallback „🎮"). Jetzt einheitlich.
-    school:     { grad: 'linear-gradient(160deg,#e6d3a4,#7a5a34)', icon: '🏫' },
-    gym:        { grad: 'linear-gradient(160deg,#e8c074,#2f6fc0)', icon: '🤸' },
-    trampoline: { grad: 'linear-gradient(160deg,#8a4fd8,#241848)', icon: '🎪' },
-    bluefield:  { grad: 'linear-gradient(160deg,#5a86f0,#152a72)', icon: '💡' },
-    plush:      { grad: 'linear-gradient(160deg,#f6c6dc,#b98fd0)', icon: '🧸' },
-    forest:     { grad: 'linear-gradient(160deg,#3e8e4e,#12351f)', icon: '🌲' },
-    city:       { grad: 'linear-gradient(160deg,#3d3357,#1a1626)', icon: '🏙️' },
-    alien: { grad: 'linear-gradient(150deg,#5938ac,#0b1643)', icon: '🛸' },
-    vacation:   { grad: 'linear-gradient(160deg,#7ec8f2,#2f8f5a)', icon: '🏔️' },
-  };
-
   // Keyboard navigation for the 5×2 level-select grid.
   //
   // - Enter / Space starts the focused level (existing behavior).
@@ -755,10 +641,10 @@ export default function GamePage() {
       e.preventDefault();
       // Locked cards stay focusable (so kids can arrow-scan ahead) but
       // pressing Enter/Space on a locked card must NOT start the level.
-      if (i < unlocked) startLevel(i);
+      startLevel(i);
       return;
     }
-    const cols = 5;
+    const cols = 1;
     const last = LEVELS.length - 1;
     let next = -1;
     switch (e.key) {
@@ -810,7 +696,7 @@ export default function GamePage() {
         position: 'fixed',
         top: 0,
         left: 0,
-        fontFamily: 'monospace',
+        
       }}
     >
       {debugInfo && settings.showDebug && gameState === GameState.PLAYING && (() => {
@@ -854,43 +740,6 @@ export default function GamePage() {
           transform: translateY(-1px) scale(0.99);
         }
         /* ── Startscreen-Animationen ──────────────────────────────── */
-        @keyframes lf-float-up {
-          0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
-          10%  { opacity: var(--lf-op, 0.5); }
-          90%  { opacity: var(--lf-op, 0.5); }
-          100% { transform: translateY(-120vh) rotate(var(--lf-rot, 180deg)); opacity: 0; }
-        }
-        .lf-pick { text-align:center; }
-        .lf-pick h2 {
-          margin: 0 0 3vh; color:#fff9de; font-size:clamp(15px,3.8vh,26px);
-          font-weight:900; letter-spacing:.025em; text-shadow:0 2px 6px #002824;
-        }
-        .lf-lineup { display:flex; gap:min(1.7vw,22px); align-items:end; }
-        .lf-lineup button {
-          position:relative; padding: 0; width:min(21vw,31vh,218px);
-          color: #172138; cursor:pointer; touch-action:manipulation; background:none; border:none;
-          display:flex; flex-direction:column; align-items:center;
-        }
-        .lf-lineup button:before {
-          content:'';position:absolute;inset:5% -5% 0;
-          background:radial-gradient(ellipse, #fff5c3a6, transparent 70%);
-        }
-        .lf-portrait {
-          position:relative; height:min(34vh,23vw,250px);
-          background-repeat:no-repeat; margin-bottom:1vh;
-          transform-origin:50% 95%; filter:drop-shadow(0 6px 6px #03222188);
-          animation:lf-hero-idle 2.8s ease-in-out infinite;
-        }
-        .lf-lineup span {
-          position:relative; border-radius:999px; width:95%;
-          padding:clamp(4px,1vh,12px) 0; font-size:clamp(12px,min(3.9vw,3.7vh),26px); font-weight:900;
-          background:linear-gradient(to bottom,#ffffff99,transparent 58%),var(--accent);
-          border:2px solid #fff9dccc; box-shadow:0 4px 0 #163136,0 8px 16px #041e3280;
-        }
-        .lf-lineup small {
-          display:block; font-size:clamp(10px,2.7vh,15px); line-height:1.12;
-          letter-spacing:.025em; font-weight:700; color:#152942;
-        }
         .lf-adventure .lf-title {
           font-family:'Arial Rounded MT Bold','Segoe UI',sans-serif;
           font-weight:1000; letter-spacing:-.05em; line-height:1.04;
@@ -903,9 +752,7 @@ export default function GamePage() {
           font-size:clamp(11px,3vh,24px);font-weight:900;text-shadow:0 2px 5px #002323}
         .lf-adventure [data-testid="button-math-practice"] { margin-top:1.7vh !important; }
         @media (max-height:420px) {
-          .lf-portrait { height:29vh; }
           .lf-adventure header {margin-top:0;}
-          .lf-pick h2 {margin-bottom:1vh;}
         }
         .lf-jungle-pad button[data-pressed="false"] {
           background:linear-gradient(#124538dd,#072c30ee) !important;
@@ -922,54 +769,21 @@ export default function GamePage() {
           [data-testid="gamepad-right-cluster"] [data-testid="button-touch-jump"] { width:min(11vw,82px) !important; height:min(11vw,82px) !important; }
         }
         @media (max-width: 980px) {
-          [data-testid="text-level-name"] { display:none; }
           [data-testid="hud-bar"] { gap:8px !important; padding:6px 8px !important; }
           .lf-actions { gap:4px !important; }
         }
         @media (max-width: 750px) {
-          [data-testid="hud-bar"] { font-size:11px !important; gap:5px !important; }
-          .lf-actions button { width:42px !important; height:42px !important; }
+          [data-testid="hud-bar"] { gap:6px !important; }
+          .lf-actions button { width:44px !important; height:44px !important; }
         }
         @media (max-width: 650px) {
-          [data-testid="hud-bar"] { flex-wrap:wrap; max-width:42vw; }
-          .lf-actions { flex-wrap:wrap; justify-content:flex-end; max-width:51vw; }
-        }
-        @keyframes lf-sheen {
-          0%   { background-position: -200% center; }
-          100% { background-position: 200% center; }
-        }
-        .lf-hero-card { transition: transform 180ms cubic-bezier(.2,.8,.3,1), filter 180ms ease, border-color 180ms ease; }
-        .lf-hero-card:hover { transform: translateY(-6px) scale(1.03); filter: brightness(1.07); }
-        .lf-hero-card:active { transform: translateY(-2px) scale(1.0); }
-        .lf-hero-card:focus-visible { outline: 2px solid rgba(255,255,255,0.8); outline-offset: 3px; }
-        .lf-topbtn { transition: filter 160ms ease, background 200ms ease; }
-        .lf-topbtn:hover { filter: brightness(1.13); }
-        .lf-topbtn:active { filter: brightness(0.94); }
-        .lf-topbtn:focus-visible { outline: 2px solid rgba(255,255,255,0.75); outline-offset: 2px; }
-        .lf-level-card { transition: transform 160ms cubic-bezier(.2,.8,.3,1), filter 160ms ease; }
-        .lf-level-card:not([aria-disabled="true"]):hover { transform: translateY(-5px) scale(1.02); filter: brightness(1.08); }
-        .lf-level-card:not([aria-disabled="true"]):active { transform: translateY(-1px) scale(0.99); }
-        .lf-level-card:focus-visible { outline: 2px solid rgba(255,255,255,0.75); outline-offset: 2px; }
-        @keyframes lf-hero-hop {
-          0%, 100% { transform: translateY(0); }
-          42% { transform: translateY(-9px); }
-          58% { transform: translateY(-9px); }
-        }
-        @keyframes lf-hero-idle {
-          0%, 100% { transform: translateY(0) rotate(0deg); }
-          50% { transform: translateY(-3px) rotate(-1.5deg); }
-        }
-        @keyframes lf-pop-in {
-          0%   { transform: translateY(16px) scale(0.96); opacity: 0; }
-          100% { transform: translateY(0) scale(1); opacity: 1; }
+                  .lf-actions { flex-wrap:wrap; justify-content:flex-end; max-width:51vw; }
         }
         @keyframes lf-panel-slide {
           0%   { transform: translateY(12px); opacity: 0; }
           100% { transform: translateY(0); opacity: 1; }
         }
         /* P2.3: sanft auf-und-ab hüpfender „mehr Level ↓"-Pfeil. */
-        @keyframes lf-bounce-down { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-        .lf-bounce-down { display: inline-block; animation: lf-bounce-down 1.1s ease-in-out infinite; }
         /* Meilenstein-Feier: Banner „poppt" auf, Konfetti fällt herab. */
         @keyframes lf-celebrate-pop {
           0% { transform: scale(0.6); opacity: 0; }
@@ -987,24 +801,8 @@ export default function GamePage() {
         }
         /* Laufende Figuren am unteren Rand. Frame-Wechsel via steps() +
            Bewegung quer über den Bildschirm. */
-        @keyframes lf-run-fiona { from { background-position-x: 0; } to { background-position-x: -188px; } }
-        @keyframes lf-run-lea   { from { background-position-x: 0; } to { background-position-x: -284px; } }
-        @keyframes lf-walk-rl   { from { transform: translateX(-140px); } to { transform: translateX(calc(100vw + 140px)); } }
-        @keyframes lf-runhop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-9px); } }
-        .lf-runwrap { position: absolute; will-change: transform; pointer-events: none; }
-        .lf-runner { position: absolute; will-change: transform, background-position; pointer-events: none; background-repeat: no-repeat; }
-        @media (prefers-reduced-motion: reduce) { .lf-runner, .lf-runwrap { display: none; } }
-        .lf-floaty { position: absolute; will-change: transform, opacity; animation: lf-float-up linear infinite; pointer-events: none; }
-        @keyframes lf-continue-pulse {
-          0%, 100% { box-shadow: 0 8px 22px rgba(255,110,90,0.42), inset 0 1px 0 rgba(255,255,255,0.55); transform: translateY(0) scale(1); }
-          50%      { box-shadow: 0 12px 30px rgba(255,110,90,0.62), inset 0 1px 0 rgba(255,255,255,0.55); transform: translateY(-1px) scale(1.025); }
-        }
-        .lf-continue-btn { animation: lf-continue-pulse 2.4s ease-in-out infinite; transition: transform 0.12s ease, filter 0.12s ease; }
-        .lf-continue-btn:hover { filter: brightness(1.06); }
-        .lf-continue-btn:active { transform: scale(0.96); animation: none; }
-        @media (prefers-reduced-motion: reduce) { .lf-continue-btn { animation: none !important; } }
         @media (prefers-reduced-motion: reduce) {
-          .lf-floaty, .lf-title, .lf-portrait { animation: none !important; }
+           .lf-title{ animation: none !important; }
         }
         /* Querformat auf niedrigen Geräten (z.B. iPhone quer): kompakteres
            Layout, damit Titel, Button und Levelraster ohne Abschneiden in die
@@ -1012,11 +810,6 @@ export default function GamePage() {
         @media (orientation: landscape) and (max-height: 560px) {
           .lf-title-overlay { justify-content: flex-start !important; padding: 6px 14px 10px !important; gap: 4px; }
           .lf-title { font-size: clamp(20px, 5vh, 32px) !important; }
-          .lf-title-sub { font-size: 11px !important; letter-spacing: 0.12em !important; margin-top: 3px !important; }
-          .lf-continue-btn { margin-bottom: 8px !important; padding: 9px 24px !important; }
-          .lf-level-grid { max-height: 72vh !important; gap: 8px !important; grid-template-columns: repeat(auto-fit, minmax(114px, 1fr)) !important; }
-          .lf-level-card { min-height: 120px !important; padding: 7px 8px !important; }
-          .lf-card-preview { height: 34px !important; margin-bottom: 5px !important; font-size: 16px !important; }
         }
         /* Keep hands, camera cutouts and the home indicator clear of actions. */
         [data-testid="game-container"] {
@@ -1035,7 +828,6 @@ export default function GamePage() {
         .lf-fire {bottom:calc(var(--lf-bottom) + 99px) !important}
         .lf-fire button {background:linear-gradient(#ff8934,#ac2b16) !important}
         .lf-pause-shortcuts {display:none}
-        .lf-level-grid {touch-action:pan-y;overscroll-behavior:contain}
         @media (orientation:landscape) and (max-height:560px) {
           [role="dialog"]>div {touch-action:pan-y;overscroll-behavior:contain}
           [data-testid="pause-overlay"]>div {padding:8px 18px!important;max-height:calc(100dvh - var(--lf-top) - var(--lf-bottom))!important}
@@ -1047,27 +839,10 @@ export default function GamePage() {
           .lf-pause-shortcuts button {width:44px!important;height:44px!important}
           [data-testid="pause-overlay"] summary {padding:5px 0!important}
           .lf-title-overlay {padding: var(--lf-top) var(--lf-right) var(--lf-bottom) var(--lf-left) !important}
-          .lf-title-overlay:not(.lf-adventure) .lf-profile-row {
-            position:absolute!important; top:var(--lf-top);
-            left:var(--lf-left);right:var(--lf-right);width:auto!important;max-width:none!important;
-          }
-          .lf-world-tools {display:flex!important;flex-direction:row!important;flex-wrap:wrap;
-            width:100%;justify-content:center;gap:4px 10px!important;flex-shrink:0}
-          .lf-world-tools>div:first-child {width:100%;min-height:44px;padding:0 62px 0 90px;box-sizing:border-box}
-          .lf-world-tools>div:first-child>span:first-child{font-size:clamp(14px,3vw,19px)!important}
-          .lf-world-tools [role="radiogroup"] {padding:2px!important}
-          .lf-world-tools button {padding:6px 12px!important;font-size:12px!important;min-height:38px!important}
-          .lf-world-tools [data-testid="progress-bar"], .lf-world-tools [data-testid="badge-super-collector"],
-          .lf-world-tools [role="radiogroup"] ~ div>span:first-child,
-          [data-testid="text-title-hint"], .lf-runwrap {display:none!important}
-          .lf-world-grid-wrap {max-height:none!important;flex:1 1 0%!important;width:100%!important}
-          .lf-level-grid {max-height:none!important; padding-bottom:36px!important}
-          [data-testid="level-scroll-hint"] {left:50%!important;transform:translateX(-50%);width:116px;height:32px!important;background:none!important}
-          [data-testid="level-scroll-hint"] span {background:#151636e6!important}
           .lf-actions button {width:42px!important;height:42px!important}
           .lf-actions.is-playing button:nth-child(-n+3){display:none!important}
           [data-testid="hud-bar"] {max-width:calc(100vw - var(--lf-left) - var(--lf-right) - 190px)!important;
-            flex-wrap:wrap;align-items:center;font-size:12px!important;gap:4px 7px!important}
+            align-items:center;font-size:16px!important;gap:4px 10px!important}
           [data-testid="gamepad-right-cluster"],[data-testid="gamepad-left-cluster"] {gap:5px!important}
           [data-testid^="gamepad-"] button,.lf-fire button {
             width:var(--pad)!important;height:var(--pad)!important;font-size:18px!important;
@@ -1082,16 +857,12 @@ export default function GamePage() {
           .lf-fire {bottom:calc(var(--lf-bottom) + var(--pad)*1.32)!important}
           .lf-build {font-size:8px!important;bottom:2px!important;right:var(--lf-right)!important}
           .lf-title-overlay:not(.lf-adventure) .lf-build {display:none}
-          .lf-adventure .lf-portrait {height:min(28dvh,22vw)}
-          .lf-adventure .lf-pick h2 {margin-top:0}
           .lf-adventure [data-testid="button-math-practice"] {margin:1vh 0 8px!important}
         }
         @media (orientation:landscape) and (max-width:650px){
-          .lf-world-tools>div:first-child>span:last-child {display:none}
-          .lf-world-tools button {padding:4px 8px!important}
           .lf-actions.is-playing {max-width:none!important}
           .lf-actions.is-playing [data-testid="button-fullscreen"] {display:none!important}
-          [data-testid="hud-bar"] {font-size:11px!important;max-width:calc(100vw - var(--lf-left) - var(--lf-right) - 150px)!important}
+          [data-testid="hud-bar"] {font-size:15px!important;max-width:calc(100vw - var(--lf-left) - var(--lf-right) - 150px)!important}
           [data-testid="hud-bar"] [data-testid="text-pmeter"] {display:none!important}
           .lf-build {max-width:25vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
         }
@@ -1117,7 +888,7 @@ export default function GamePage() {
       {/* Top-right HUD button cluster — NUR im Spiel/Ende, NICHT im Titel/Level-
           Auswahl. Dort gibt es die eigene Kopfleiste (Profil-Pille + Quick-
           Settings), sonst überlappen sich die beiden Leisten. */}
-      {gameState !== GameState.TITLE && (
+      {gameState !== GameState.TITLE && gameState !== GameState.LEVEL_COMPLETE && (
       <div
         style={{
           position: 'absolute',
@@ -1150,8 +921,8 @@ export default function GamePage() {
         <HudButton
           testId="button-shop"
           onClick={() => { audio.playSfx('albumOpen'); refreshProfileState(); setModal('shop'); }}
-          title="Kuschel-Shop"
-          ariaLabel="Kuschel-Shop öffnen"
+          title="Laden"
+          ariaLabel="Laden öffnen"
         >
           <AdventureIcon name="bag"/>
         </HudButton>
@@ -1196,10 +967,11 @@ export default function GamePage() {
             padding: '20px',
           }}
         >
-          <div style={{ fontSize: 48, marginBottom: 14 }}>📱➡️</div>
-          <div style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 6 }}>Bitte drehen</div>
-          <div style={{ fontSize: 13, opacity: 0.8, maxWidth: 320 }}>
-            Lea und Fiona spielt sich im Querformat am besten — bitte dreh dein Gerät.
+          <svg viewBox="0 0 100 70" width="130" aria-hidden="true" fill="none" stroke="#ffe27a" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+            <rect x="8" y="8" width="28" height="50" rx="6" opacity=".5"/><path d="M44 20q22-2 26 14m-8-5 8 6 5-9"/><rect x="42" y="40" width="50" height="26" rx="6"/></svg>
+          <div style={{ fontSize: 24, fontWeight: 800, margin: '14px 0 6px' }}>Bitte drehen</div>
+          <div style={{ fontSize: 17, maxWidth: 320 }}>
+            Lea und Fiona spielen sich im Querformat am besten.
           </div>
         </div>
       )}
@@ -1230,7 +1002,7 @@ export default function GamePage() {
             padding: 'clamp(6px, 1.5vh, 12px) 16px clamp(12px, 3vh, 24px)',
             pointerEvents: 'none',
             zIndex: 20,
-            fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+            
             background: !charPicked ? `linear-gradient(180deg,rgba(0,37,48,.65),rgba(4,52,48,.25) 47%,rgba(0,29,39,.7)), url(${jungleValley}) center / cover` : 'radial-gradient(80% 55% at 50% 24%, rgba(130,160,255,0.10) 0%, rgba(130,160,255,0) 60%), radial-gradient(120% 90% at 50% 6%, rgba(12,9,40,0.04) 0%, rgba(10,8,34,0.22) 55%, rgba(7,5,26,0.30) 100%), radial-gradient(150% 120% at 50% 42%, rgba(0,0,0,0) 58%, rgba(6,4,20,0.26) 100%)',
           }}
         >
@@ -1243,28 +1015,12 @@ export default function GamePage() {
             // Barrierefreiheit (E3): „Bewegung reduzieren" → kein Konfetti-Regen
             // (das Banner bleibt, damit der Meilenstein trotzdem gefeiert wird).
             const pieces = settings.reducedMotion ? 0 : (isFinal ? 60 : 26);
-            const emojis = isFinal ? ['🎉','🏆','⭐','🎈','💛','🌈','✨','🍬','🎊','👑'] : ['🎉','⭐','🎈','💛','🌈','✨','🍬'];
             return (
             <div data-testid="milestone-celebration" data-final={isFinal ? 'true' : 'false'} aria-live="polite" style={{
               position: 'absolute', inset: 0, zIndex: 60, pointerEvents: 'none',
               display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
             }}>
-              {Array.from({ length: pieces }).map((_, i) => {
-                const em = emojis[i % emojis.length];
-                const left = (i * 37 + 7) % 100;
-                const dur = (isFinal ? 2.8 : 2.4) + (i % 5) * 0.5;
-                const delay = (i % (isFinal ? 9 : 6)) * 0.12;
-                const size = (isFinal ? 16 : 14) + (i % 4) * (isFinal ? 8 : 6);
-                const spin = (i % 2 ? 1 : -1) * (360 + (i % 3) * 180);
-                return (
-                  <span key={i} className="lf-confetti" style={{
-                    left: `${left}%`, fontSize: size,
-                    animationDuration: `${dur}s`, animationDelay: `${delay}s`,
-                    ['--lf-cspin' as string]: `${spin}deg`,
-                    filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.35))',
-                  }}>{em}</span>
-                );
-              })}
+              <Confetti n={pieces}/>
               <div style={{
                 animation: `lf-celebrate-pop ${isFinal ? 520 : 420}ms cubic-bezier(.2,.9,.3,1.2) both`,
                 textAlign: 'center', padding: isFinal ? '26px 40px' : '18px 26px', borderRadius: isFinal ? 26 : 22,
@@ -1277,15 +1033,15 @@ export default function GamePage() {
                   : '0 20px 60px rgba(0,0,0,0.55), 0 0 26px rgba(255,200,90,0.35)',
                 color: '#fff',
               }}>
-                <div style={{ fontSize: isFinal ? 64 : 44, lineHeight: 1, marginBottom: isFinal ? 8 : 6 }}>{isFinal ? '🏆' : '🎉'}</div>
+                <Badge id={isFinal ? 'super_collector' : 'milestone_5'} size={isFinal ? 84 : 64}/>
                 <div style={{
                   fontSize: isFinal ? 26 : 20, fontWeight: 900, letterSpacing: '0.01em',
                   ...(isFinal ? { background: 'linear-gradient(90deg,#ffe27a,#ff9f5a,#ff77b0)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', color: 'transparent' } : {}),
                 }}>
                   {isFinal ? `Alle ${LEVELS.length} Welten geschafft!` : `${celebrateMilestone} Welten geschafft!`}
                 </div>
-                <div style={{ marginTop: isFinal ? 6 : 4, fontSize: isFinal ? 15 : 13, fontWeight: 600, color: '#ffe6a6' }}>
-                  {isFinal ? '🌟 Du hast das ganze Abenteuerland gemeistert! 🌟' : 'Weiter so — das nächste Ziel wartet!'}
+                <div style={{ marginTop: isFinal ? 6 : 4, fontSize: 16, fontWeight: 600, color: '#ffe6a6' }}>
+                  {isFinal ? 'Du hast das ganze Abenteuerland gemeistert!' : 'Weiter so — das nächste Ziel wartet!'}
                 </div>
               </div>
             </div>
@@ -1301,102 +1057,21 @@ export default function GamePage() {
           }}>
             {LEVELS.length} Welten · {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}
           </div>
-          {charPicked && (
-          <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-            {['✦','⋆','✧','✦','✧','⋆','✦','✧','⋆','✦','✧','⋆','✦','✧'].map((em, i) => {
-              const left = (i * 67 + 9) % 100;
-              const dur = 13 + (i % 5) * 2.4;
-              const delay = -((i * 1.9) % dur);
-              const size = 16 + (i % 4) * 7;
-              const op = 0.32 + (i % 3) * 0.12;
-              const rot = (i % 2 ? 1 : -1) * (120 + (i % 3) * 90);
-              return (
-                <span key={i} className="lf-floaty" style={{
-                  left: `${left}%`, bottom: '-8vh', fontSize: size, color:i%2?'#ffedaa':'#a3ebff',
-                  animationDuration: `${dur}s`, animationDelay: `${delay}s`,
-                  ['--lf-op' as string]: op, ['--lf-rot' as string]: `${rot}deg`,
-                  filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.4))',
-                }}>{em}</span>
-              );
-            })}
-          </div>)}
-
-          {charPicked && (
-          <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0, opacity: 0.5 }}>
-            <div className="lf-runwrap" style={{
-              left: 0, bottom: 'clamp(4px, 1.5vh, 16px)', width: 47, height: 72,
-              animation: 'lf-walk-rl 18s linear infinite',
-            }}>
-              <div style={{
-                width: 47, height: 72,
-                backgroundImage: `url(${runSheetFiona})`, backgroundSize: '188px 72px', backgroundRepeat: 'no-repeat',
-                filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))',
-                animation: 'lf-run-fiona 0.5s steps(4) infinite, lf-runhop 0.9s ease-in-out infinite',
-              }} />
-            </div>
-            <div className="lf-runwrap" style={{
-              left: 0, bottom: 'clamp(4px, 1.5vh, 16px)', width: 71, height: 84,
-              animation: 'lf-walk-rl 18s linear infinite', animationDelay: '-6.5s',
-            }}>
-              <div style={{
-                width: 71, height: 84,
-                backgroundImage: `url(${runSheetLea})`, backgroundSize: '284px 84px', backgroundRepeat: 'no-repeat',
-                filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))',
-                animation: 'lf-run-lea 0.55s steps(4) infinite, lf-runhop 1.02s ease-in-out infinite',
-              }} />
-            </div>
-          </div>
-          )}
-
-          {/* Top-Bar: Profil (links) + Einstellungen (rechts). */}
-          <div className="lf-profile-row" style={{
-            width: '100%', maxWidth: 880, display: 'flex',
-            alignItems: 'center', justifyContent: 'space-between',
-            pointerEvents: 'none', position: 'relative', zIndex: 2,
-          }}>
-            <button
-              type="button"
-              data-testid="button-profile-pill"
-              className="lf-topbtn"
-              onClick={() => { refreshProfileState(); setModal('profiles'); }}
-              style={{
-                pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8,
-                padding: '10px 18px', minHeight: 44,
-                background: 'rgba(255,255,255,0.10)',
-                backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
-                color: '#fff', border: '1px solid rgba(255,255,255,0.22)',
-                borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.3)', touchAction: 'manipulation',
-              }}
-              aria-label={`Profil wechseln, aktuell ${activeProfile.name}`}
-            >
-              <span aria-hidden style={{
-                width: 22, height: 22, borderRadius: '50%',
-                background: 'linear-gradient(135deg,#ffd54a,#ff77b0)', color: '#1a1230',
-                fontWeight: 800, fontSize: 12, display: 'inline-flex',
-                alignItems: 'center', justifyContent: 'center',
-              }}>{(activeProfile.name || '?').charAt(0).toUpperCase()}</span> {activeProfile.name}{stickers.includes('super_collector') ? ' 👑' : ''}
+          {/* Kopfzeile: Profil, Sterne, Laden, Album, Einstellungen. */}
+          <div className="lm-top">
+            <button type="button" className="lm-pill" data-testid="button-profile-pill"
+              onClick={() => { refreshProfileState(); setModal('profiles'); }} aria-label={`Profil wechseln, aktuell ${activeProfile.name}`}>
+              <AdventureIcon name="profile"/>{activeProfile.name}
             </button>
-
-            <button
-              type="button"
-              data-testid="button-quick-settings"
-              className="lf-topbtn"
-              onClick={() => setShowQuickSettings((v) => !v)}
-              aria-label="Schnell-Einstellungen"
-              aria-expanded={showQuickSettings}
-              style={{
-                pointerEvents: 'auto', width: 44, height: 44, display: 'inline-flex',
-                alignItems: 'center', justifyContent: 'center',
-                background: showQuickSettings ? 'rgba(255,213,74,0.22)' : 'rgba(255,255,255,0.10)',
-                backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
-                color: '#fff', border: '1px solid rgba(255,255,255,0.22)',
-                borderRadius: 14, fontSize: 20, cursor: 'pointer',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
-                transition: 'transform 200ms ease, background 200ms ease',
-                transform: showQuickSettings ? 'rotate(60deg)' : 'none',
-              }}
-            >⚙️</button>
+            <span className="lm-gap"/>
+            {charPicked && <h2>Wohin geht die Reise?</h2>}
+            <span className="lm-gap"/>
+            <span className="lm-pill" data-testid="title-stars" aria-label={`${getTotalStars()} von ${LEVELS.length * 3} Sternen`}><AdventureIcon name="score"/>{getTotalStars()}</span>
+            <button type="button" className="lm-pill is-shop" data-testid="title-shop" onClick={() => { refreshProfileState(); setModal('shop'); }}
+              aria-label={`Laden, du hast ${getTotalCoins()} Münzen`}><AdventureIcon name="bag"/><span className="lm-hide">Laden</span><Coin/>{getTotalCoins()}</button>
+            <button type="button" className="lm-pill" data-testid="title-album" aria-label="Sticker-Album" onClick={() => { refreshProfileState(); setModal('album'); }}><AdventureIcon name="album"/></button>
+            <button type="button" className="lm-pill" data-testid="button-quick-settings" aria-label="Schnell-Einstellungen" aria-expanded={showQuickSettings}
+              onClick={() => setShowQuickSettings((v) => !v)}><AdventureIcon name="settings"/></button>
           </div>
 
           {/* Quick-Settings-Panel (ausklappbar, gemerkt). */}
@@ -1405,7 +1080,7 @@ export default function GamePage() {
               data-testid="quick-settings-panel"
               style={{
                 position: 'absolute', top: 'clamp(58px, 9vh, 80px)', right: 'clamp(16px, 4vw, 40px)',
-                width: 'min(86vw, 300px)', zIndex: 30, pointerEvents: 'auto',
+                width: 'min(88vw, 380px)', zIndex: 30, pointerEvents: 'auto',
                 maxHeight: 'calc(100% - clamp(58px, 9vh, 80px) - var(--lf-bottom) - 6px)',
                 overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain',
                 padding: 16, borderRadius: 18,
@@ -1414,91 +1089,24 @@ export default function GamePage() {
                 border: '1px solid rgba(255,255,255,0.16)',
                 boxShadow: '0 18px 48px rgba(0,0,0,0.5)',
                 color: '#fff', animation: 'lf-panel-slide 200ms ease-out',
-                display: 'flex', flexDirection: 'column', gap: 14,
+                display: 'flex', flexDirection: 'column', gap: 6,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, letterSpacing: 0.3 }}>
-                Schnell-Einstellungen
-              </div>
               <ControlChoice quick settings={settings} onChange={applySettingsPatch} />
-              {/* Spielfigur Lea/Fiona */}
-              <CharacterChooser value={character} onChange={handleCharacterChange} />
-              {/* Ton an/aus */}
-              <QuickToggle
-                label="🔊 Ton" value={!settings.muted}
-                onChange={(on) => applySettingsPatch({ muted: !on })}
-              />
-              {/* Musik */}
-              <QuickSlider
-                label="🎵 Musik" value={settings.musicVolume}
-                onChange={(v) => applySettingsPatch({ musicVolume: v })}
-              />
-              {/* Sound */}
-              <QuickSlider
-                label="🔔 Effekte" value={settings.sfxVolume}
-                onChange={(v) => applySettingsPatch({ sfxVolume: v })}
-              />
-              {/* Grillen-Dichte (Nacht-Ambient im Wald) */}
-              <QuickSlider
-                label="🦗 Grillen (Wald-Nacht)" value={settings.grillenDichte}
-                onChange={(v) => applySettingsPatch({ grillenDichte: v })}
-              />
-              {/* Bildschirmwackeln */}
-              <QuickToggle
-                label="📳 Wackeln" value={settings.screenShake}
-                onChange={(on) => applySettingsPatch({ screenShake: on })}
-              />
-              {/* Barrierefreiheit (E3): Bewegung reduzieren — kein Wackeln,
-                  kein Impact-Zoom, keine kosmetischen Partikel/Konfetti. */}
-              <QuickToggle
-                label="🧘 Bewegung reduzieren" value={settings.reducedMotion}
-                onChange={(on) => applySettingsPatch({ reducedMotion: on })}
-              />
-              {/* Alle Welten */}
-              <QuickToggle
-                label="🗺️ Alle Welten" value={settings.unlockAllWorlds}
-                onChange={(on) => applySettingsPatch({ unlockAllWorlds: on })}
-              />
-              {/* Time-Attack-Geist der Bestzeit */}
-              <QuickToggle
-                label="👻 Bestzeit-Geist" value={settings.showGhost}
-                onChange={(on) => applySettingsPatch({ showGhost: on })}
-              />
-              {/* Performance-Overlay (FPS/Frame-Zeit) — Default aus, nur zum Testen */}
-              <QuickToggle
-                label="📊 Performance" value={settings.showDebug}
-                onChange={(on) => applySettingsPatch({ showDebug: on })}
-              />
-              {/* Direkt-Zugriffe (früher im separaten HUD oben rechts, das im
-                  Titel entfernt wurde, um die Doppel-Leiste zu vermeiden). */}
-              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                <button type="button" data-testid="quick-album"
-                  onClick={() => { audio.playSfx('albumOpen'); refreshProfileState(); setModal('album'); setShowQuickSettings(false); }}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
-                >🏅 Album</button>
-                <button type="button" data-testid="quick-shop"
-                  onClick={() => { audio.playSfx('albumOpen'); refreshProfileState(); setModal('shop'); setShowQuickSettings(false); }}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
-                >🛍️ Shop</button>
-                <button type="button" data-testid="quick-settings-full"
-                  onClick={() => { refreshProfileState(); setModal('settings'); setShowQuickSettings(false); }}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
-                >⚙ Mehr</button>
-                <button type="button" data-testid="quick-fullscreen"
-                  onClick={toggleFullscreen}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: 16, cursor: 'pointer', touchAction: 'manipulation' }}
-                  aria-label={isFullscreen ? 'Vollbild verlassen' : 'Vollbild'}
-                >{isFullscreen ? '⤢' : '⛶'}</button>
+              <HeroSwitch value={character} onChange={handleCharacterChange} />
+              <ToggleRow testId="quick-sound" label="Ton" checked={!settings.muted} onChange={(on) => applySettingsPatch({ muted: !on })} />
+              <SliderRow testId="quick-music" label="Musik" value={settings.musicVolume} onChange={(v) => applySettingsPatch({ musicVolume: v })} />
+              <SliderRow testId="quick-sfx" label="Effekte" value={settings.sfxVolume} onChange={(v) => applySettingsPatch({ sfxVolume: v })} />
+              <ToggleRow testId="quick-shake" label="Wackeln" checked={settings.screenShake} onChange={(on) => applySettingsPatch({ screenShake: on })} />
+              <ToggleRow testId="quick-calm" label="Bewegung reduzieren" checked={settings.reducedMotion} onChange={(on) => applySettingsPatch({ reducedMotion: on })} />
+              <ToggleRow testId="quick-ghost" label="Bestzeit-Geist" checked={settings.showGhost} onChange={(on) => applySettingsPatch({ showGhost: on })} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                <button type="button" className="lf-small" data-testid="quick-album" onClick={() => { audio.playSfx('albumOpen'); refreshProfileState(); setModal('album'); setShowQuickSettings(false); }}><AdventureIcon name="album"/>Album</button>
+                <button type="button" className="lf-small" data-testid="quick-shop" onClick={() => { audio.playSfx('albumOpen'); refreshProfileState(); setModal('shop'); setShowQuickSettings(false); }}><AdventureIcon name="bag"/>Laden</button>
+                <button type="button" className="lf-small" data-tone="calm" data-testid="quick-settings-full" onClick={() => { refreshProfileState(); setModal('settings'); setShowQuickSettings(false); }}><AdventureIcon name="settings"/>Mehr</button>
+                <button type="button" className="lf-small" data-tone="calm" data-testid="quick-fullscreen" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Vollbild verlassen' : 'Vollbild'}><AdventureIcon name={isFullscreen ? 'shrink' : 'expand'}/></button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowQuickSettings(false)}
-                style={{
-                  marginTop: 2, padding: '10px 0', borderRadius: 10, border: 'none',
-                  background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: 13,
-                  fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation',
-                }}
-              >Schließen</button>
+              <button type="button" className="lf-small" onClick={() => setShowQuickSettings(false)}>Schließen</button>
             </div>
           )}
 
@@ -1511,352 +1119,26 @@ export default function GamePage() {
 
           {/* Weiter-Button entfernt — Levelauswahl direkt über das Raster. */}
 
-          {/* Schritt 1: Figur wählen (ohne Vorauswahl) — ein Klick startet Schritt 2. */}
-          {!charPicked ? (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2vh', width: '100%', pointerEvents: 'auto', position: 'relative', zIndex: 1 }}>
-              <CharacterChooser value={character} variant="hero" noSelection onChange={(c) => { handleCharacterChange(c); setShowQuickSettings(false); setCharPicked(true); }} />
-              {/* Kleiner, dezenter Direktstart in Leas Mathe-Übung (Mal/Geteilt). */}
-              <button
-                type="button"
-                data-testid="button-math-practice"
-                onClick={() => { try { audio.playSfx('albumOpen'); } catch { /* egal */ } setMathPractice(true); }}
-                aria-label="Mathe üben mit Lea (Mal und Geteilt)"
-                style={{
-                  marginTop: 2, padding: '5px 12px', minHeight: 32, borderRadius: 999,
-                  background: 'rgba(16,12,34,0.4)', border: '1px solid rgba(255,255,255,0.18)',
-                  color: 'rgba(255,255,255,0.78)', fontSize: 'clamp(10px,1.7vw,12px)', fontWeight: 700,
-                  cursor: 'pointer', touchAction: 'manipulation', pointerEvents: 'auto',
-                }}
-              >🔢 Mathe üben (Lea)</button>
+          {!charPicked ? (<>
+            <HeroPick still={settings.reducedMotion} onPick={(c) => { handleCharacterChange(c); setShowQuickSettings(false); setCharPicked(true); }} />
+            <div className="lm-foot" style={{ justifyContent: 'center', marginTop: 10 }}>
+              <button type="button" data-testid="button-math-practice" aria-label="Mathe üben mit Lea (Mal und Geteilt)"
+                onClick={() => { try { audio.playSfx('albumOpen'); } catch { /* egal */ } setMathPractice(true); }}><AdventureIcon name="sum"/>Mathe üben</button>
             </div>
-          ) : (
-          <>
-          {/* Abenteuer-Kopf der Level-Auswahl: klare Überschrift + Fortschritt.
-              Auf smallPhone (flaches Handy-Querformat) enger stapeln, damit unten
-              mehr Level-Reihen sichtbar bleiben. */}
-          <div className="lf-world-tools" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: smallPhone ? 3 : 6, margin: smallPhone ? '0 0 3px' : '0 0 12px', pointerEvents: 'auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <span style={{ fontSize: 'clamp(15px,3vw,22px)', fontWeight: 900, color: '#fff', letterSpacing: '0.05em', textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>🗺️ Wähle deine Welt</span>
-              {(() => {
-                const done = LEVELS.reduce((n, _l, i) => n + (getLevelStars(i) > 0 ? 1 : 0), 0);
-                const st = LEVELS.reduce((n, _l, i) => n + getLevelStars(i), 0);
-                return (
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#ffe6a6', background: 'rgba(16,12,34,0.55)', border: '1px solid rgba(255,214,120,0.4)', padding: '4px 12px', borderRadius: 999 }}>
-                    ★ {st} · {done}/{LEVELS.length} Welten
-                  </span>
-                );
-              })()}
+          </>) : (<>
+            <WorldMap key={activeProfile.id + effUnlocked + modal} hero={character} unlocked={effUnlocked} still={settings.reducedMotion} onStart={startLevel} onKey={onLevelKey} />
+            <div className="lm-foot">
+              <button type="button" data-testid="button-change-hero" onClick={() => setCharPicked(false)}><AdventureIcon name="left"/>Figur wechseln</button>
+              <span className="lm-gap"/>
+              {!settings.mathMode && <div role="radiogroup" aria-label="Spielmodus">
+                {([['all', 'Alle Welten'], ['campaign', 'Reise']] as const).map(([mode, label]) => <button key={mode} type="button" role="radio" data-testid={`mode-${mode}`}
+                  aria-checked={(mode === 'all') === settings.unlockAllWorlds} onClick={() => applySettingsPatch({ unlockAllWorlds: mode === 'all' })}>{label}</button>)}
+              </div>}
+              <button type="button" role="switch" aria-checked={settings.mathMode} data-testid="toggle-math-mode" aria-label={`Mathe-Modus ${settings.mathMode ? 'an' : 'aus'}`}
+                title="Mathe-Modus: nach jedem Level 3 Rechenaufgaben, die Welten öffnen sich nacheinander"
+                onClick={() => applySettingsPatch(settings.mathMode ? { mathMode: false } : { mathMode: true, mathUnlocked: 1 })}><i/>Mathe-Modus</button>
             </div>
-            {/* P3.1: Fortschritt sichtbarer — kleine Fortschrittsleiste über die
-                geschafften Welten, gibt Kindern ein greifbares Ziel. Im flachen
-                Handy-Querformat (smallPhone) ausgeblendet, um dem Level-Grid +
-                Scroll-Hinweis vertikalen Platz zu geben. */}
-            {!smallPhone && (() => {
-              const done = LEVELS.reduce((n, _l, i) => n + (getLevelStars(i) > 0 ? 1 : 0), 0);
-              const pct = Math.round((done / LEVELS.length) * 100);
-              const complete = done >= LEVELS.length;
-              return (
-                <div
-                  data-testid="progress-bar"
-                  role="progressbar"
-                  aria-valuemin={0} aria-valuemax={LEVELS.length} aria-valuenow={done}
-                  aria-label={`Fortschritt: ${done} von ${LEVELS.length} Welten geschafft`}
-                  style={{ width: 'min(84vw, 340px)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, pointerEvents: 'none' }}
-                >
-                  <div style={{ position: 'relative', width: '100%', height: 10, borderRadius: 999, background: 'rgba(16,12,34,0.55)', border: '1px solid rgba(255,255,255,0.16)' }}>
-                    <div style={{
-                      position: 'absolute', top: 0, left: 0, bottom: 0, width: `${pct}%`,
-                      background: complete ? 'linear-gradient(90deg,#8affc1,#48e08a)' : 'linear-gradient(90deg,#ffe27a,#ff9f5a)',
-                      borderRadius: 999, transition: 'width 400ms ease',
-                      boxShadow: '0 0 8px rgba(255,159,90,0.5)',
-                    }} />
-                    {/* P4: Meilenstein-Marken (5/10/alle) als greifbare Ziele —
-                        erreichte leuchten, offene sind gedämpft. */}
-                    {MILESTONES.map((m) => {
-                      const reached = done >= m;
-                      const last = m === LEVELS.length;
-                      return (
-                        <span key={m} aria-hidden title={last ? 'Alle Welten' : `${m} Welten`} style={{
-                          position: 'absolute', top: '50%', left: `${(m / LEVELS.length) * 100}%`,
-                          transform: 'translate(-50%,-50%)', fontSize: reached ? 13 : 11, lineHeight: 1,
-                          filter: reached ? 'drop-shadow(0 0 4px rgba(255,214,120,0.95))' : 'grayscale(0.6) opacity(0.5)',
-                          transition: 'font-size 200ms ease, filter 200ms ease',
-                        }}>{last ? '🏆' : '⭐'}</span>
-                      );
-                    })}
-                  </div>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(255,255,255,0.72)', letterSpacing: '0.02em' }}>
-                    {complete ? '🎉 Alle Welten geschafft!' : `Nächstes Ziel: Welt ${done + 1}`}
-                  </span>
-                </div>
-              );
-            })()}
-            {/* Modus-Umschalter: „Alle Level" (Default, nichts gesperrt) vs.
-                „Kampagne" (nach und nach freispielen). Gebunden an unlockAllWorlds. */}
-            {/* Der Modus-Umschalter ist im Mathe-Modus wirkungslos (dort steuert
-                die Rechen-Progression die Freischaltung) → dann ausblenden und
-                stattdessen einen kurzen Hinweis zeigen (kein Widerspruch mehr). */}
-            {!settings.mathMode ? (
-            <div
-              role="radiogroup"
-              aria-label="Spielmodus"
-              style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 999, background: 'rgba(16,12,34,0.55)', border: '1px solid rgba(255,255,255,0.18)', pointerEvents: 'auto' }}
-            >
-              {([['all', '🎮 Alle Level'], ['campaign', '🏰 Kampagne']] as const).map(([mode, label]) => {
-                const active = (mode === 'all') === settings.unlockAllWorlds;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`mode-${mode}`}
-                    onClick={() => applySettingsPatch({ unlockAllWorlds: mode === 'all' })}
-                    style={{
-                      padding: '10px 18px', minHeight: 44, borderRadius: 999, border: 'none', cursor: 'pointer',
-                      fontSize: 14, fontWeight: 800, letterSpacing: '0.02em', touchAction: 'manipulation',
-                      background: active ? 'linear-gradient(90deg,#ffe27a,#ff9f5a)' : 'transparent',
-                      color: active ? '#5a3a12' : 'rgba(255,255,255,0.82)',
-                      boxShadow: active ? '0 2px 10px rgba(255,159,90,0.45)' : 'none',
-                      transition: 'background 120ms, color 120ms',
-                    }}
-                  >{label}</button>
-                );
-              })}
-            </div>
-            ) : smallPhone ? null : (
-              <div style={{ pointerEvents: 'none', fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.72)', background: 'rgba(16,12,34,0.5)', padding: '6px 14px', borderRadius: 999 }}>
-                🧮 Mathe-Modus: Level werden nacheinander freigespielt
-              </div>
-            )}
-            {/* Sehr dezenter Mathe-Modus-Umschalter: klein, gedämpft. Gesperrte
-                Progression ab Level 1 + Rechen-Quiz nach jedem Level. Default AN. */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.mathMode}
-              aria-label={`Mathe-Modus ${settings.mathMode ? 'an' : 'aus'}`}
-              data-testid="toggle-math-mode"
-              title="Mathe-Modus: nach jedem Level 3 Rechenaufgaben (Lea bis 50, Fiona bis 10). Start ab Level 1."
-              onClick={() => applySettingsPatch(settings.mathMode ? { mathMode: false } : { mathMode: true, mathUnlocked: 1 })}
-              style={{
-                pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '11px 16px', minHeight: 44, borderRadius: 999, cursor: 'pointer', background: 'transparent',
-                border: '1px solid rgba(255,255,255,0.12)', touchAction: 'manipulation',
-                color: settings.mathMode ? 'rgba(150,225,175,0.85)' : 'rgba(255,255,255,0.5)',
-                fontSize: 12.5, fontWeight: 600, letterSpacing: '0.01em', opacity: 0.85,
-                transition: 'color 120ms, opacity 120ms',
-              }}
-            >
-              <span aria-hidden style={{ fontSize: 13 }}>🧮</span>
-              <span style={{
-                width: 8, height: 8, borderRadius: '50%',
-                background: settings.mathMode ? '#7fe0a2' : 'rgba(255,255,255,0.25)',
-                boxShadow: settings.mathMode ? '0 0 5px rgba(127,224,162,0.8)' : 'none',
-              }} />
-              Mathe
-            </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ color: 'rgba(255,255,255,0.82)', fontSize: 13 }}>Du spielst als <b style={{ color: '#fff' }}>{character === 'fiona' ? 'Fiona' : character === 'stephan' ? 'Stephan' : character === 'vio' ? 'Vio' : 'Lea'}</b></span>
-              <button className="lf-topbtn" type="button" onClick={() => setCharPicked(false)} style={{ pointerEvents: 'auto', padding: '11px 18px', minHeight: 44, borderRadius: 999, background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.22)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}>Figur ändern</button>
-              {stickers.includes('super_collector') && (
-                <span
-                  data-testid="badge-super-collector"
-                  title="Du hast in jeder Welt alle Sonder-Münzen gesammelt!"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                    padding: '4px 11px', borderRadius: 999,
-                    background: 'linear-gradient(90deg,#fff2ab,#ffd23f)',
-                    color: '#6a4a1a', fontSize: 12, fontWeight: 800,
-                    border: '1px solid #e0a41d', boxShadow: '0 0 10px rgba(255,210,63,0.6)',
-                  }}
-                >👑 Super-Sammlerin</span>
-              )}
-            </div>
-          </div>
-
-          <div className="lf-world-grid-wrap" style={{
-            position: 'relative', width: 'min(94vw, 880px)', maxWidth: 880, zIndex: 1,
-            // Das Grid darf schrumpfen, damit es (samt „mehr Level ↓") auch im
-            // flachen Handy-Querformat im sichtbaren Bereich bleibt und intern
-            // scrollt, statt unter den Bildschirmrand zu rutschen.
-            flex: '0 1 auto', minHeight: 0, maxHeight: 'min(60vh, 460px)',
-            display: 'flex', flexDirection: 'column',
-          }}>
-          <div
-            ref={levelGridRef}
-            onScroll={updateGridMore}
-            role="group"
-            aria-label="Levelauswahl"
-            className="lf-level-grid"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))',
-              gridAutoRows: 'max-content',
-              gap: 12,
-              width: '100%',
-              flex: '1 1 auto',
-              minHeight: 0,
-              overflowY: 'auto',
-              padding: 6,
-              pointerEvents: 'auto',
-              position: 'relative',
-              zIndex: 1,
-            }}
-          >
-            {LEVELS.map((lv, i) => {
-              const isUnlocked = i < effUnlocked;
-              const best = getBestScore(i);
-              const stars = getLevelStars(i);
-              const sc = getSpecialCoinsCollected(i);
-              const scCount = (sc[0] ? 1 : 0) + (sc[1] ? 1 : 0) + (sc[2] ? 1 : 0);
-              const accent = themeBadge[lv.theme] || '#aaa';
-              const aria = isUnlocked
-                ? `Level ${i + 1}: ${lv.name}${best > 0 ? `, Bestpunkte ${best}` : ''}`
-                : `Level ${i + 1} gesperrt`;
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  // Use aria-disabled (not the HTML `disabled` attr) so
-                  // locked cards stay focusable for arrow-key navigation
-                  // through the grid; we just gate the click behaviour.
-                  aria-disabled={!isUnlocked}
-                  tabIndex={0}
-                  data-testid={`button-level-${i}`}
-                  aria-label={aria}
-                  className="lf-level-card"
-                  onClick={() => { if (isUnlocked) startLevel(i); }}
-                  onKeyDown={(e) => onLevelKey(e, i)}
-                  style={{
-                    padding: '12px 11px',
-                    background: isUnlocked
-                      ? `linear-gradient(155deg, ${accent}2e 0%, rgba(18,14,38,0.66) 62%)`
-                      : 'rgba(12,9,26,0.5)',
-                    backdropFilter: 'blur(8px)',
-                    WebkitBackdropFilter: 'blur(8px)',
-                    color: isUnlocked ? '#fff' : 'rgba(255,255,255,0.32)',
-                    border: `1.5px solid ${isUnlocked ? accent + 'cc' : 'rgba(255,255,255,0.10)'}`,
-                    borderRadius: 16,
-                    cursor: isUnlocked ? 'pointer' : 'not-allowed',
-                    fontFamily: 'inherit',
-                    textAlign: 'left',
-                    minHeight: 132,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    boxShadow: isUnlocked ? '0 6px 18px rgba(0,0,0,0.32)' : 'none',
-                  }}
-                >
-                  {/* Thematische Mini-Vorschau */}
-                  <div aria-hidden className="lf-card-preview" style={{
-                    height: 40,
-                    borderRadius: 10,
-                    marginBottom: 8,
-                    flexShrink: 0,
-                    background: preview(lv.theme) ?? ('url('+jungleValley+') center / cover'),
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 23,
-                    overflow: 'hidden',
-                    boxShadow: 'inset 0 -10px 18px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.25)',
-                    filter: isUnlocked ? 'none' : 'saturate(.6) brightness(.72)',
-                  }}>
-                    {!isUnlocked && <span><AdventureIcon name="lock"/></span>}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span aria-hidden style={{
-                      background: accent,
-                      color: '#000',
-                      borderRadius: '50%',
-                      width: 22,
-                      height: 22,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 'bold',
-                      fontSize: 12,
-                    }}>{i + 1}</span>
-                    {/* Fix B-11: Das "[N]"-Kürzel-Label entfernt — es suggerierte
-                        einen Tastatur-Shortcut, den es nicht gibt (v.a. 11–13 als
-                        Einzeltaste unmöglich). Die Nummer im Kreis bleibt. */}
-                  </div>
-                  <div style={{ fontSize: 11, fontWeight: 'bold', lineHeight: 1.1 }}>
-                    {lv.name}
-                  </div>
-                  <div style={{ fontSize: 10, color: best > 0 ? '#FFD700' : 'rgba(255,255,255,0.5)' }}>
-                    {isUnlocked ? (best > 0 ? `★ ${best}` : 'noch offen') : ''}
-                  </div>
-                  {isUnlocked && (
-                    <div
-                      data-testid={`text-level-stars-${i}`}
-                      aria-label={`Sterne: ${stars} von 3, Sonder-Münzen: ${scCount} von 3`}
-                      style={{ fontSize: 11, display: 'flex', justifyContent: 'space-between', marginTop: 2 }}
-                    >
-                      <span style={{ color: stars > 0 ? '#ffd54a' : 'rgba(255,255,255,0.35)' }}>
-                        {stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '☆☆☆'}
-                      </span>
-                      <span style={{ color: scCount > 0 ? '#ffd54a' : 'rgba(255,255,255,0.4)' }}>
-                        🪙 {scCount}/3
-                      </span>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-            {/* P2.3: weicher Verlauf + „mehr Level ↓" — nur wenn nach unten noch
-                Karten scrollbar sind (v. a. Handy quer). Klick scrollt weiter. */}
-            <div
-              data-testid="level-scroll-hint"
-              aria-hidden={!gridMore}
-              onClick={() => { const el = levelGridRef.current; if (el) el.scrollBy({ top: el.clientHeight * 0.8, behavior: 'smooth' }); }}
-              style={{
-                position: 'absolute', left: 6, right: 6, bottom: 0, height: 46,
-                display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-                paddingBottom: 6, borderRadius: '0 0 12px 12px',
-                background: 'linear-gradient(180deg, rgba(16,12,34,0) 0%, rgba(16,12,34,0.55) 78%)',
-                pointerEvents: gridMore ? 'auto' : 'none',
-                opacity: gridMore ? 1 : 0, transition: 'opacity 200ms ease',
-                cursor: 'pointer', zIndex: 3,
-              }}
-            >
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '3px 12px', borderRadius: 999,
-                background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.22)',
-                color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '0.02em',
-                boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
-              }}>mehr Level <span className="lf-bounce-down" aria-hidden>↓</span></span>
-            </div>
-          </div>
-          <div
-            data-testid="text-title-hint"
-            style={{
-              marginTop: 4,
-              padding: '8px 18px',
-              background: 'rgba(255,255,255,0.08)',
-              backdropFilter: 'blur(10px)',
-              WebkitBackdropFilter: 'blur(10px)',
-              border: '1px solid rgba(255,255,255,0.14)',
-              color: 'rgba(255,255,255,0.82)',
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 500,
-              textAlign: 'center',
-              maxWidth: '92vw',
-              position: 'relative',
-              zIndex: 1,
-              pointerEvents: 'none',
-            }}
-          >
-            {touch
-              ? 'Tippe ein Level zum Starten'
-              : 'Pfeile/WASD bewegen · Leertaste/W springen · Shift rennen · F Feuerball · M Ton · Esc Pause'}
-          </div>
-          </>
-          )}
+          </>)}
         </div>
       )}
 
@@ -1876,7 +1158,7 @@ export default function GamePage() {
             background: 'rgba(0,0,0,0.55)',
             color: '#fff',
             borderRadius: 8,
-            fontSize: 13,
+            fontSize: 17,
             zIndex: 30,
             pointerEvents: 'none',
           }}
@@ -1885,77 +1167,23 @@ export default function GamePage() {
             <span data-testid="star-time" style={{
               position:'absolute', left:0, top:'calc(100% + 6px)', background:'#073e3bf2', border:'2px solid #ffc447',
               borderRadius:18, padding:'5px 12px', fontWeight:800, color:'#fff3ae', whiteSpace:'nowrap',
-            }}>★ {starNames[character]} · {hud.starSeconds} s</span>
+            }}>{starNames[character]} · {hud.starSeconds} s</span>
           )}
           <span data-testid="text-lives" aria-label={`Leben: ${hud.lives}`}><JungleIcon column={3}/> {hud.lives}</span>
           <span data-testid="text-coins" aria-label={`Münzen: ${hud.coins}`}><JungleIcon column={1}/> {hud.coins}</span>
-          <span data-testid="text-score" aria-label={`Punkte: ${hud.score}`}><AdventureIcon name="score"/> {hud.score}</span>
-          <span data-testid="text-time" aria-label={`Zeit: ${formatTime(hud.time)}`}><AdventureIcon name="clock"/> {formatTime(hud.time)}</span>
-          {/* P-meter pill: empty grey, fills gold while sprinting, glows
-              brighter once fully charged ("P!"). Pure visual cue — engine
-              owns the actual P-meter state. */}
-          <span
-            data-testid="text-pmeter"
-            aria-label={hud.isPCharged ? 'Sprint voll geladen' : `Sprint ${Math.round(hud.runChargePct * 100)} Prozent`}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '0 6px',
-              border: `1px solid ${hud.isPCharged ? '#ffd54a' : 'rgba(255,255,255,0.3)'}`,
-              borderRadius: 999,
-              color: hud.isPCharged ? '#ffd54a' : 'rgba(255,255,255,0.7)',
-              fontWeight: hud.isPCharged ? 'bold' : 'normal',
-              boxShadow: hud.isPCharged ? '0 0 8px rgba(255,213,74,0.6)' : 'none',
-            }}
-          >
-            <span style={{ fontSize: 11 }}>{hud.isPCharged ? 'P!' : 'P'}</span>
-            <span
-              aria-hidden
-              style={{
-                width: 32, height: 5, background: 'rgba(255,255,255,0.15)',
-                borderRadius: 3, overflow: 'hidden',
-              }}
-            >
-              <span
-                style={{
-                  display: 'block',
-                  height: '100%',
-                  width: `${Math.round((hud.isPCharged ? 1 : hud.runChargePct) * 100)}%`,
-                  background: hud.isPCharged ? '#ffd54a' : '#ffaa22',
-                  transition: 'width 80ms linear',
-                }}
-              />
-            </span>
-          </span>
-          {/* Sonder-Münzen-Pille (Task #30): zeigt 0..3 von drei
-              Slots; gefüllter Stern = im aktuellen Run eingesammelt
-              (oder bereits in einem früheren Run im Profil persistiert). */}
           {(() => {
             const sc = hud.specialCoins ?? [false, false, false];
-            const got = (sc[0] ? 1 : 0) + (sc[1] ? 1 : 0) + (sc[2] ? 1 : 0);
-            return (
-              <span
-                data-testid="text-special-coins"
-                aria-label={`Sonder-Münzen: ${got} von 3`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '0 6px',
-                  border: `1px solid ${got > 0 ? 'rgba(255,213,74,0.45)' : 'rgba(255,255,255,0.18)'}`,
-                  borderRadius: 999,
-                  color: got > 0 ? 'rgba(255,213,74,0.75)' : 'rgba(255,255,255,0.5)',
-                  fontWeight: 'normal',
-                  opacity: levelInfo?.index === 0 ? 1 : .7,
-                }}
-              >
-                {levelInfo?.index === 0 ? <JungleIcon column={2}/> : <span style={{ fontSize: 12 }}>★</span>}
-                <span style={{ fontSize: 11 }}>{got}/3</span>
-              </span>
-            );
+            return <span data-testid="text-special-coins" className="lh-gems" aria-label={`Große Münzen: ${sc.filter(Boolean).length} von 3`}>
+              {sc.map((on, i) => <i key={i} data-on={on}/>)}</span>;
           })()}
-          {levelInfo && <span data-testid="text-level-name" style={{ opacity: 0.8 }}>· {levelInfo.name}</span>}
+          <span data-testid="text-time" aria-label={`Zeit: ${formatTime(hud.time)}`}><AdventureIcon name="clock"/> {formatTime(hud.time)}</span>
+          <span data-testid="text-score" className="lh-wide" aria-label={`Punkte: ${hud.score}`}><AdventureIcon name="score"/> {hud.score}</span>
+          {bagGadget && <span className="lh-gadget" aria-label="Gadget"><Picture name={'ding-' + bagGadget} size={24}/></span>}
+          {/* Fills while sprinting: a full bar gives the higher jump. */}
+          <span data-testid="text-pmeter" className="lh-run" data-full={hud.isPCharged} data-idle={!hud.isPCharged && hud.runChargePct < .04}
+            aria-label={hud.isPCharged ? 'Sprint voll geladen' : `Sprint ${Math.round(hud.runChargePct * 100)} Prozent`}>
+            <AdventureIcon name="dash"/><i><b style={{ width: `${Math.round((hud.isPCharged ? 1 : hud.runChargePct) * 100)}%` }}/></i>
+          </span>
         </div>
       )}
 
@@ -1963,15 +1191,15 @@ export default function GamePage() {
       {gameState === GameState.PAUSED && !modal && (
         <ModalOverlay testId="pause-overlay" title="Pause" onClose={togglePause}>
           <div style={{ width: '100%', marginBottom: 6 }}>
-            <CharacterChooser value={character} onChange={handleCharacterChange} />
-            <small>Die Schwierigkeit wechselt beim nächsten Levelstart.</small>
+            <HeroSwitch value={character} onChange={handleCharacterChange} />
+            <small style={{ fontSize: 14 }}>Die Schwierigkeit wechselt beim nächsten Levelstart.</small>
           </div>
           {levelInfo && (
             <details style={{maxWidth:'min(365px,72vw)',textAlign:'left',margin:'12px auto'}}>
               <summary tabIndex={0} style={{cursor:'pointer',fontWeight:800,color:'#ffe390',padding:'8px 0'}}>Kräfte und Tricks{levelInfo.index===0 ? ' im Dschungel' : ''}</summary>
               <dl style={{margin:0,fontSize:14,lineHeight:1.45}}>
                 {jungleGuide(levelInfo.index===18 ? 'stephan' : character)
-                  .filter(([power])=>levelInfo.index===0 || ['Smaragdstern','Herz','Magnet','Umhang','Schild','Rutschen'].includes(power)).map(([power,hint])=><div key={power} style={{borderTop:'1px solid #ffffff26',padding:'7px 0'}}>
+                  .filter(([power])=>levelInfo.index===0 || ['Smaragdstern','Herz','Magnet','Umhang','Schild','Rutschen','Bodenstampfer','Weitsprung','Hochsprung'].includes(power)).map(([power,hint])=><div key={power} style={{borderTop:'1px solid #ffffff26',padding:'7px 0'}}>
                   <dt style={{color:'#7ce8c3',fontWeight:800}}>{power}</dt>
                   <dd style={{margin:0}}>{hint}</dd>
                 </div>)}
@@ -1985,10 +1213,10 @@ export default function GamePage() {
           <PrimaryButton testId="button-quit-to-title" onClick={goTitle}>Zum Titel</PrimaryButton>
           </div>
           <div className="lf-pause-shortcuts">
-            <HudButton testId="pause-profile" title="Profil" onClick={() => {refreshProfileState(); setModal('profiles');}}>👤</HudButton>
-            <HudButton testId="pause-album" title="Sticker-Album" onClick={() => {refreshProfileState(); setModal('album');}}>🏅</HudButton>
-            <HudButton testId="pause-shop" title="Kuschel-Shop" onClick={() => {refreshProfileState(); setModal('shop');}}>🛍️</HudButton>
-            <HudButton testId="pause-fullscreen" title="Vollbild" onClick={toggleFullscreen}>{isFullscreen ? '⛶' : '⤢'}</HudButton>
+            <HudButton testId="pause-profile" title="Profil" onClick={() => {refreshProfileState(); setModal('profiles');}}><AdventureIcon name="profile"/></HudButton>
+            <HudButton testId="pause-album" title="Sticker-Album" onClick={() => {refreshProfileState(); setModal('album');}}><AdventureIcon name="album"/></HudButton>
+            <HudButton testId="pause-shop" title="Laden" onClick={() => {refreshProfileState(); setModal('shop');}}><AdventureIcon name="bag"/></HudButton>
+            <HudButton testId="pause-fullscreen" title="Vollbild" onClick={toggleFullscreen}><AdventureIcon name={isFullscreen ? 'shrink' : 'expand'}/></HudButton>
           </div>
         </ModalOverlay>
       )}
@@ -2006,74 +1234,19 @@ export default function GamePage() {
 
       {/* Level-complete overlay. */}
       {gameState === GameState.LEVEL_COMPLETE && cheered && (
-        <ModalOverlay testId="levelcomplete-overlay" title="Geschafft! 🎉">
-          <p data-testid="text-level-stats" style={{ color: 'rgba(255,255,255,0.85)', margin: '4px 0 14px' }}>
-            Punkte: <strong>{hud.score}</strong> · Münzen: <strong>{hud.coins}</strong>
-          </p>
-          {bonus && bonus.initial > 0 && (
-            <p
-              data-testid="text-time-bonus"
-              style={{
-                color: 'rgba(255, 220, 100, 0.95)',
-                margin: '0 0 14px',
-                fontVariantNumeric: 'tabular-nums',
-                textShadow: '0 0 6px rgba(255,180,40,0.55)',
-              }}
-            >
-              Zeit-Bonus: <strong data-testid="text-time-bonus-remaining">{bonus.remaining}</strong>
-              {' × 50 = '}
-              <strong>{bonus.remaining * 50}</strong>
-            </p>
-          )}
-          {/* Sterne-Bewertung (Task #30): drei Slots, gefüllt nach
-              `hud.lastLevelStars` (0..3). Pop-Animation via @keyframes
-              `starPop` in index.css. */}
-          {(() => {
-            const stars = hud.lastLevelStars ?? 0;
-            return (
-              <div
-                data-testid="row-level-stars"
-                aria-label={`Sterne: ${stars} von 3`}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  gap: 12,
-                  margin: '6px 0 14px',
-                  fontSize: 36,
-                }}
-              >
-                {[0, 1, 2].map(i => (
-                  <span
-                    key={i}
-                    data-testid={`star-slot-${i}`}
-                    style={{
-                      color: i < stars ? '#ffd54a' : 'rgba(255,255,255,0.2)',
-                      textShadow: i < stars ? '0 0 10px rgba(255,213,74,0.7)' : 'none',
-                      animation: i < stars ? `starPop 360ms ${120 + i * 180}ms both` : 'none',
-                      display: 'inline-block',
-                    }}
-                  >
-                    {i < stars ? '★' : '☆'}
-                  </span>
-                ))}
-              </div>
-            );
-          })()}
+        <LevelEnd key={levelInfo?.index} hero={character} world={levelInfo?.name ?? ''} earned={engineRef.current?.earned ?? 0} score={hud.score}
+          stars={hud.lastLevelStars ?? 0} special={(hud.specialCoins ?? []).filter(Boolean).length} still={settings.reducedMotion} visited={shopped}
+          goals={['Alle 3 großen Münzen', 'Ohne Treffer', 'Schnell am Ziel'].map((text, i) => ({ text, done: !!engineRef.current?.renderer.levelStarFlags[i] }))}
+          onShop={() => { engineRef.current?.settleLevel(); audio.playSfx('albumOpen'); setShopped(true); setModal('shop'); }}>
           {settings.mathMode ? (
-            <PrimaryButton testId="button-math-quiz" onClick={() => setShowQuiz(true)}>
-              🧮 Rechenaufgaben lösen
-            </PrimaryButton>
+            <PrimaryButton testId="button-math-quiz" onClick={() => setShowQuiz(true)}><AdventureIcon name="sum"/>Rechnen und weiter</PrimaryButton>
           ) : levelInfo?.hasNext ? (
-            <PrimaryButton testId="button-next-level" onClick={nextLevel}>
-              Weiter: {levelInfo.nextName}
-            </PrimaryButton>
+            <PrimaryButton testId="button-next-level" onClick={nextLevel}>Weiter<small>{levelInfo.nextName}</small></PrimaryButton>
           ) : (
-            <PrimaryButton testId="button-back-to-title-win" onClick={goTitle}>Du hast alle Welten geschafft!</PrimaryButton>
+            <PrimaryButton testId="button-back-to-title-win" onClick={goTitle}>Alle Welten geschafft!</PrimaryButton>
           )}
-          {!settings.mathMode && (
-            <PrimaryButton testId="button-complete-title" onClick={goTitle}>Zum Titel</PrimaryButton>
-          )}
-        </ModalOverlay>
+          <button type="button" className="is-quiet" data-testid="button-complete-title" onClick={goTitle}>Karte</button>
+        </LevelEnd>
       )}
 
       {/* Mathe-Quiz nach dem Levelende (nur im Mathe-Modus). */}
@@ -2162,12 +1335,13 @@ export default function GamePage() {
         </ModalOverlay>
       )}
 
-      {/* Boutique-Shop modal (Shop & Ankleide, E2). */}
+      {/* Der Laden: über Menü, Pause und nach jedem Level. */}
       {modal === 'shop' && (
-        <ModalOverlay testId="shop-overlay" title="🛍️ Boutique" onClose={() => { refreshProfileState(); setModal(null); }}>
-          <BoutiquePanel character={character} />
-          <PrimaryButton testId="button-shop-close" onClick={() => { refreshProfileState(); setModal(null); }}>Schließen</PrimaryButton>
-        </ModalOverlay>
+        <HeroShop hero={character} still={settings.reducedMotion}
+          done={gameState === GameState.LEVEL_COMPLETE ? 'Weiter' : 'Fertig'}
+          onHero={(h) => { if (gameState === GameState.TITLE) handleCharacterChange(h); }}
+          onChange={() => engineRef.current?.dressHero()}
+          onClose={() => { refreshProfileState(); setModal(null); }} />
       )}
 
       {/* Level-Intro-Karte (Task #29): kurzer Einblender mit Welt-
@@ -2178,54 +1352,17 @@ export default function GamePage() {
         // v467: Welt-Icon + Akzentfarbe wie auf den Level-Karten → einheitlicher
         // Einstieg in jede Welt.
         const introTheme = LEVELS[intro.index]?.theme ?? '';
-        const introAccent = themeBadge[introTheme] || '#ffd54a';
-        const introIcon = themePreview[introTheme]?.icon || '🗺️';
-        const introGrad = themePreview[introTheme]?.grad || 'linear-gradient(160deg,#556,#223)';
         return (
         <div
           key={intro.key}
           data-testid="level-intro-card"
-          style={{
-            position: 'absolute',
-            top: '38%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            padding: '16px 30px 18px',
-            background: 'rgba(15, 18, 32, 0.88)',
-            border: `2px solid ${introAccent}`,
-            borderRadius: 16,
-            boxShadow: `0 12px 40px rgba(0,0,0,0.6), 0 0 26px ${introAccent}44`,
-            color: '#fff',
-            textAlign: 'center',
-            pointerEvents: 'none',
-            animation: 'levelIntroFade 1.2s ease-out forwards',
-            zIndex: 50,
-          }}
+          className="lw-card"
         >
-          <div aria-hidden style={{
-            width: 52, height: 52, margin: '0 auto 8px', borderRadius: 12,
-            background: introGrad, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 28, boxShadow: 'inset 0 -8px 14px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.25)',
-          }}>
-            <span style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.45))' }}>{introIcon}</span>
-          </div>
-          <div
-            data-testid="text-intro-world"
-            style={{ fontSize: 13, letterSpacing: 2, opacity: 0.75, textTransform: 'uppercase' }}
-          >
-            Welt {intro.index + 1}
-          </div>
-          <div
-            data-testid="text-intro-name"
-            style={{ fontSize: 26, fontWeight: 800, margin: '3px 0 8px', color: introAccent }}
-          >
-            {intro.name}
-          </div>
-          <div
-            data-testid="text-intro-lives"
-            style={{ fontSize: 16, color: 'rgba(255, 220, 120, 0.95)' }}
-          >
-            ♥ × {intro.lives}
+          <i aria-hidden style={{ background: worldPicture(introTheme) }}/>
+          <div data-testid="text-intro-world" className="lw-nr">Welt {intro.index + 1}</div>
+          <div data-testid="text-intro-name" className="lw-name">{intro.name}</div>
+          <div data-testid="text-intro-lives" className="lw-lives">
+            <JungleIcon column={3}/> × {intro.lives}
           </div>
         </div>
         );
@@ -2265,24 +1402,21 @@ export default function GamePage() {
                 key={t.key}
                 data-testid={`toast-achievement-${def.id}`}
                 style={{
-                  background: 'rgba(15, 15, 22, 0.72)',
-                  border: '1px solid rgba(255,213,74,0.32)',
-                  borderRadius: 8,
-                  padding: '6px 12px',
+                  background: 'rgba(14, 34, 54, 0.92)',
+                  border: '2px solid #ffdf98',
+                  borderRadius: 18,
+                  padding: '5px 16px 5px 10px',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 9,
-                  boxShadow: 'none',
-                  opacity: 0.9,
+                  gap: 12,
                   maxWidth: '78vw',
                 }}
               >
-                <span style={{ fontSize: 18 }}>{def.icon}</span>
+                <Badge id={def.id} size={40}/>
                 <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: 9, color: 'rgba(255,213,74,0.7)', fontWeight: 600, letterSpacing: 0.3 }}>Sticker freigeschaltet</div>
-                  <div style={{ fontSize: 12, fontWeight: 600 }}>{def.name}</div>
-                  <div style={{ fontSize: 10, opacity: 0.65 }}>{def.description}</div>
+                  <div style={{ fontSize: 14, color: '#ffe27a', fontWeight: 700 }}>Neuer Sticker</div>
+                  <div style={{ fontSize: 17, fontWeight: 800 }}>{def.name}</div>
                 </div>
               </div>
             );
@@ -2308,7 +1442,7 @@ export default function GamePage() {
             border: '1px solid #ffd54a',
             borderRadius: 6,
             padding: '6px 10px',
-            fontFamily: 'monospace',
+            
             fontSize: 11,
             lineHeight: 1.35,
             maxHeight: 120,
@@ -2373,7 +1507,7 @@ export default function GamePage() {
                 testId="button-touch-super"
                 {...bindHold(setSuper)}
                 small
-              >✷{hud.superCharges}</PadButton>
+              ><AdventureIcon name="score"/>{hud.superCharges}</PadButton>
             )}
             {/* Sprint+Sprung-Combo: erleichtert das Auslösen des P-Meter-Sprungs
                 auf Touch-Geräten. Hält RUN und JUMP gleichzeitig gedrückt,
@@ -2382,7 +1516,7 @@ export default function GamePage() {
               testId="button-touch-sprintjump"
               small
               {...bindHold((v: boolean) => setJump(v, true))}
-            >P!</PadButton>
+            ><AdventureIcon name="leap"/></PadButton>
             {/* Ship-it-Dash: kurzer Horizontal-Boost (spiegelt Taste E). */}
             <PadButton testId="button-touch-dash" {...bindHold(setDash)} small><AdventureIcon name="dash"/></PadButton>
             {/* Greifhaken: Haken schräg-oben (spiegelt Taste G). */}
@@ -2396,7 +1530,7 @@ export default function GamePage() {
           {/* Feuerball-Knopf nach oben rechts versetzt (selten gebraucht, stört
               so den Daumen an Sprung/Ducken nicht). */}
           <div hidden={!hud.hasFire} className="lf-fire" style={{ position: 'absolute', right: 18, bottom: 104, zIndex: 25, touchAction: 'none', opacity: 0.85 }}>
-            <PadButton testId="button-touch-fire" {...bindHold(setFire)} small>F</PadButton>
+            <PadButton testId="button-touch-fire" {...bindHold(setFire)} small><AdventureIcon name="flame"/></PadButton>
           </div>
         </>
       )}

@@ -2,6 +2,9 @@ import { middleGround, closeUp, footLight } from '../renderer/vista';
 import { airBehind, airInFront } from '../renderer/weather';
 import { race, wave } from '../renderer/race';
 import { bridge } from '../journey';
+import { drawBag } from '../satchel';
+import { piece } from '../renderer/wear';
+import { machineRide, machinesBefore, machinesBehind, machinesOver, basin, walls } from '../course/draw';
 import { festival, drawMelody } from '../renderer/festival';
 import { drawFields, drawJourney } from '../journeyEffects';
 import { edge } from '../renderer/ground';
@@ -149,6 +152,7 @@ function renderSurface(engine: GameEngine): void {
   for (let row = startRow; row <= endRow; row++) {
     for (let col = startCol; col <= endCol; col++) {
       const tile = engine.level.tiles[row][col];
+      if(tile===TileType.LEDGE||tile===TileType.CLIFF)continue;
       const q=engine.pursuit;
       if(q.enabled && row===q.row && col>=q.left && col<q.left+bridge.width+4 && tile===TileType.WOOD_PLATFORM)continue;
       if(alien) {
@@ -304,6 +308,7 @@ function renderSurface(engine: GameEngine): void {
 
   // Glatte begehbare Hügel: gekrümmte Erd-Kurve über die flachen Boden-Tiles.
   // Perf-Paket 1: aus einem einmalig gerenderten Weltstreifen geblittet.
+  walls(engine);
   if(alien)keyboard(engine,startCol,endCol);
   else drawTerrainBand(engine, startCol, endCol);
   if (!alien) wind(engine.renderer,engine.camera,engine.level.theme,startCol,endCol,
@@ -323,7 +328,8 @@ function renderSurface(engine: GameEngine): void {
         let first=col;
         while(base[first-1]===base[start]) first--;
         while(base[col+1]===base[start]) col++;
-        lavaPool(c,p.x-(start-first)*TILE_SIZE,p.y,(col-first+1)*TILE_SIZE,engine.renderer.time);
+        lavaPool(c,p.x-(start-first)*TILE_SIZE,p.y,(col-first+1)*TILE_SIZE,engine.renderer.time,
+          engine.level.theme==='city' ? 'slime' : 'lava');
       } else if (base[col]===TileType.WATER_TOP) {
         const start=col;
         let first=col;
@@ -336,7 +342,7 @@ function renderSurface(engine: GameEngine): void {
       } else if (below?.[col]===TileType.EMPTY && bankTile(tiles[groundBaseRow+2]?.[col])) {
         // The large gym recesses have an open back and a padded landing.
         if (engine.level.theme==='gym' && base[col]===TileType.EMPTY && col>=150) continue;
-        if(base[col]===TileType.BRICK || base[col]===TileType.EMPTY) {
+        if((base[col]===TileType.BRICK || base[col]===TileType.EMPTY) && !basin(engine,col)) {
           const y=p.y+(base[col]===TileType.BRICK ? TILE_SIZE : 0);
           const shade=c.createLinearGradient(0,y,0,p.y+2*TILE_SIZE);
           shade.addColorStop(0,'#1b1426');shade.addColorStop(1,'#573335');
@@ -370,6 +376,8 @@ function renderSurface(engine: GameEngine): void {
   if(engine.level.theme==='gym')drawGymHoops(engine,viewportW,viewportH);
   drawGymSwingRings(engine,viewportW,viewportH);
   drawGymSwingRopes(engine,viewportW,viewportH);
+
+  machinesBehind(engine);
 
   // Tutorial signs — drawn after the tile pass so the wooden text-board
   // floats above any tiles around the post. Purely visual, no collision.
@@ -414,7 +422,7 @@ const isPool = (t: TileType) => t===TileType.WATER_TOP || t===TileType.WATER || 
 // Project the contact shadow onto the first supporting surface, never into a pit.
 function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
   const {player:p, level:l, renderer:r, camera:cam} = engine;
-  if (p.isDead || p.inPool) return;
+  if (p.isDead || p.inPool || p.concealed || p.gravityAxis) return;
   const cx=x+p.width/2, bottom=y+p.height;
   if (p.onGround) {
     if (p.slope) {
@@ -495,7 +503,7 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.jungleCoinPhase = entity.x * .019 + entity.y * .006;
       engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.poseTime);
     } else if (entity instanceof MovingPlatform) {
-      lift(engine, screen.x, screen.y, entity.width, entity.height, Math.floor(entity.x / TILE_SIZE));
+      if (!machineRide(engine,entity,screen.x,screen.y)) lift(engine, screen.x, screen.y, entity.width, entity.height, Math.floor(entity.x / TILE_SIZE));
     } else if (entity instanceof Spring) {
       engine.renderer.drawSpring(screen.x, screen.y, entity.width, entity.height, entity.compress);
     } else if (entity instanceof Crate) {
@@ -715,16 +723,23 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.player.character === 'vio',
       engine.player.hasCape, engine.player.isGliding,
     );
-    if (!hero.isDead) aura(engine.renderer,playerScreen.x,playerScreen.y,hero.width,hero.height,
+    const over=hero.gravityAxis!==0,hc=engine.renderer.ctx;
+    if (over) {
+      const mid=playerScreen.y+hero.height/2;
+      hc.save();hc.translate(0,2*mid);hc.scale(1,-1);
+    }
+    if (!hero.isDead && !hero.concealed) aura(engine.renderer,playerScreen.x,playerScreen.y,hero.width,hero.height,
       hero.starTimer>0,hero.hasFire,hero.isPCharged);
-    drawPlayerSprite();
-    if(engine.player.shieldCharges>0) {
+    if (!hero.concealed) drawPlayerSprite();
+    if (over) hc.restore();
+    if(engine.player.shieldCharges>0 && !hero.concealed) {
       const p=engine.player;
       if(alien)saucer(engine.renderer.ctx,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.height*.61,engine.renderer.time);
       else {
         bubble(engine.renderer,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.width*1.02,p.height*.64);
       }
     }
+    machinesBefore(engine);
     if (engine.player.inPool) {
       let col=Math.floor((engine.player.x+engine.player.width/2)/TILE_SIZE);
       const row=engine.level.tiles[groundBaseRow];
@@ -735,51 +750,15 @@ function renderWorldLayer(engine: GameEngine): void {
       if (count) poolSurface(engine.renderer.ctx,bank.x,bank.y,count*TILE_SIZE,engine.renderer.time);
     }
 
-    // Kuschel-Shop: gekaufter Kosmetik-Hut über dem Kopf (rein visuell).
-    const anchor=engine.renderer.heroAnchor;
-    const showWearables=!engine.player.isDead && !engine.renderer.playerFlipAngle &&
-      engine.player.superMoveTimer<=0;
-    // Hat and glasses turn with the head, around its middle.
-    const withHead = (cx:number, draw:()=>void) => {
-      const c=engine.renderer.ctx, y=playerScreen.y+anchor.eyeY;
-      c.save();
-      if(anchor.active){c.translate(cx,y);c.rotate(anchor.tilt);c.scale(anchor.turn,1);c.translate(-cx,-y);}
-      draw();c.restore();
-    };
-    if (engine.player.cosmetic && showWearables) {
-      const pw = engine.player.width, ph = engine.player.height;
-      const facing = engine.player.direction >= 0 ? 1 : -1;
-      // Kopf-Oberkante; beim Ducken sitzt der Kopf tiefer.
-      const headTop = playerScreen.y + ph * (engine.player.isDucking && !engine.player.jungleControls ? 0.42 : 0.06);
-      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
-      // Sanfte Idle-Wippe synchron zur Figur.
-      const bob = engine.player.onGround && !engine.player.isRunning
-        ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      withHead(cx, () => drawCosmeticHat(engine.renderer.ctx, engine.player.cosmetic!, cx, anchor.active ? playerScreen.y+anchor.crownY : headTop + bob, pw, facing));
+    // In the plush world the heroes are soft toys: they keep only the hat.
+    const anchor=engine.renderer.heroAnchor,hat=engine.renderer.heroOutfit?.hat;
+    if(hat&&engine.level.theme==='plush'&&anchor.active&&!hero.isDead&&!hero.concealed&&!hero.superMoveTimer&&!hero.starTimer){
+      const c=engine.renderer.ctx;
+      c.save();c.translate(playerScreen.x+hero.width/2+anchor.headX,playerScreen.y+anchor.eyeY);
+      c.rotate(anchor.tilt);c.scale(anchor.turn*hero.width/52,hero.width/52);
+      c.translate(0,(anchor.crownY-anchor.eyeY)*52/hero.width+5);piece(c,hat,.95);c.restore();
     }
-
-    // Boutique (E3): angelegte Brille als Gesichts-Overlay über den Augen.
-    if (engine.player.cosmeticGlasses && showWearables) {
-      const pw = engine.player.width, ph = engine.player.height;
-      const facing = engine.player.direction >= 0 ? 1 : -1;
-      // Augen-Höhe (beim Ducken sitzt der Kopf tiefer); leichte Idle-Wippe wie beim Hut.
-      const eyeY = playerScreen.y + ph * (engine.player.isDucking ? (engine.player.jungleControls ? 0.39 : 0.52) : 0.20);
-      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
-      const bob = engine.player.onGround && !engine.player.isRunning
-        ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      withHead(cx, () => drawCosmeticGlasses(engine.renderer.ctx, engine.player.cosmeticGlasses!, cx, anchor.active ? playerScreen.y+anchor.eyeY : eyeY + bob, pw, facing));
-    }
-
-    // Boutique (E3): angelegtes Hals-Accessoire (Schal/Kette) am Hals.
-    if (engine.player.cosmeticAccessory && showWearables) {
-      const pw = engine.player.width, ph = engine.player.height;
-      const facing = engine.player.direction >= 0 ? 1 : -1;
-      const neckY = playerScreen.y + ph * (engine.player.isDucking ? 0.62 : 0.34);
-      const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
-      const bob = engine.player.onGround && !engine.player.isRunning
-        ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticAccessory(engine.renderer.ctx, engine.player.cosmeticAccessory, cx, anchor.active ? playerScreen.y+anchor.neckY : neckY + bob, pw, facing);
-    }
+    drawBag(engine);
 
     // Stadt: Regenschirm-Figur — bei kräftigem Regen öffnet die Spielerin im
     // Stehen automatisch einen kleinen Schirm (rein visuell). Der Öffnungsgrad
@@ -891,9 +870,10 @@ function renderWorldLayer(engine: GameEngine): void {
   // Phase 3: dynamisches Licht/Dunkelheit in dunklen Welten (experimentell,
   // abschaltbar, ab 'mid'). Die Spielerin trägt eine wandernde Lichtquelle;
   // die Szene wird ringsum gedämpft abgedunkelt.
+  const night=machinesOver(engine);
   const DARK: Partial<Record<string, number>> = { cave: 0.6, castle: 0.5, space: 0.66, underwater: 0.46 };
   const darkness = DARK[theme];
-  if (darkness !== undefined && engine.renderer.quality !== 'low' && getSettings().dynamicLight) {
+  if (!night && darkness !== undefined && engine.renderer.quality !== 'low' && getSettings().dynamicLight) {
     const p = engine.player;
     const ps = engine.camera.projectActor(p,engine.renderLag,_s);
     engine.renderer.drawDynamicLighting([{ x: ps.x+p.width/2, y: ps.y+p.height/2, r: 150 }], darkness);
@@ -1142,300 +1122,6 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
 // Telegraphing (Audit D1): pulsierendes Warn-„!" über einem schnellen
 // Angreifer, solange er ausholt. (cx, topY) = Kopf-Oberkante-Mitte.
 // ---------------------------------------------------------------------------
-// Kuschel-Shop: prozedurale Kosmetik-Hüte über dem Kopf der Figur (F1).
-// (cx, topY) = Kopf-Oberkante-Mitte; w = Spielerbreite (Skalierung); facing = ±1.
-// Alle Hüte zeichnen von topY nach OBEN, sitzen also auf dem Kopf. Keine Assets.
-export function drawCosmeticHat(
-  ctx: CanvasRenderingContext2D, id: string, cx: number, topY: number, w: number, facing: number,
-): void {
-  const u = w / 24; // Referenz: Spielerbreite ~24px
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  const outline = (lw: number, col: string) => { ctx.lineWidth = lw; ctx.strokeStyle = col; };
-  switch (id) {
-    case 'blume': {
-      // Blümchen seitlich am Kopf (Richtung Blickseite).
-      const fx = cx + facing * 6 * u, fy = topY + 2 * u, r = 3.1 * u;
-      ctx.fillStyle = '#ff8fc4';
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        ctx.beginPath();
-        ctx.arc(fx + Math.cos(a) * r, fy + Math.sin(a) * r, 2.2 * u, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath(); ctx.arc(fx, fy, 2.1 * u, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
-    case 'schleife': {
-      // Große Schleife obendrauf.
-      const by = topY - 1 * u, wing = 5.2 * u, hh = 3.6 * u;
-      ctx.fillStyle = '#ff5fa2'; outline(1.4, '#b33071');
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx, by);
-        ctx.lineTo(cx + s * wing, by - hh);
-        ctx.lineTo(cx + s * wing, by + hh);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath(); ctx.arc(cx, by, 1.9 * u, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
-    case 'cap': {
-      // Schirmmütze: Kuppel + Schirm in Blickrichtung.
-      const baseY = topY + 1.5 * u, r = 6.2 * u;
-      ctx.fillStyle = '#2f7bd6'; outline(1.3, '#1c4f8f');
-      ctx.beginPath(); ctx.arc(cx, baseY, r, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Schirm
-      ctx.beginPath();
-      ctx.moveTo(cx + facing * 1 * u, baseY);
-      ctx.quadraticCurveTo(cx + facing * 9 * u, baseY + 0.5 * u, cx + facing * 10.5 * u, baseY + 2.4 * u);
-      ctx.quadraticCurveTo(cx + facing * 8 * u, baseY + 2.2 * u, cx + facing * 1 * u, baseY + 1.6 * u);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#eef4ff';
-      ctx.beginPath(); ctx.arc(cx, baseY - r * 0.62, 1.5 * u, 0, Math.PI * 2); ctx.fill(); // Knopf
-      break;
-    }
-    case 'party': {
-      // Spitzer Kegel-Hut mit Streifen + Bommel.
-      const baseY = topY + 2 * u, apexY = topY - 12 * u, half = 5.4 * u;
-      const grd = ctx.createLinearGradient(cx - half, apexY, cx + half, baseY);
-      grd.addColorStop(0, '#ff6b6b'); grd.addColorStop(0.5, '#ffd23f'); grd.addColorStop(1, '#4fc3f7');
-      ctx.fillStyle = grd; outline(1.3, '#7a3d9c');
-      ctx.beginPath();
-      ctx.moveTo(cx, apexY); ctx.lineTo(cx + half, baseY); ctx.lineTo(cx - half, baseY);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Bommel
-      ctx.fillStyle = '#fff3b0';
-      ctx.beginPath(); ctx.arc(cx, apexY, 2 * u, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
-    case 'zylinder': {
-      // Zylinder: Krempe + hoher Zylinder + Band.
-      const brimY = topY + 1.5 * u;
-      ctx.fillStyle = '#2b2b33'; outline(1.3, '#000');
-      ctx.beginPath(); ctx.ellipse(cx, brimY, 8 * u, 2.2 * u, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillRect(cx - 5 * u, topY - 11 * u, 10 * u, 12.5 * u);
-      ctx.strokeRect(cx - 5 * u, topY - 11 * u, 10 * u, 12.5 * u);
-      ctx.fillStyle = '#e0413f';
-      ctx.fillRect(cx - 5 * u, brimY - 3.4 * u, 10 * u, 2.6 * u); // Band
-      break;
-    }
-    case 'krone': {
-      // Goldkrone mit Zacken + Edelsteinen.
-      const baseY = topY + 1 * u, topZ = topY - 6.5 * u, half = 6.4 * u;
-      ctx.fillStyle = '#ffcf33'; outline(1.3, '#b8860b');
-      ctx.beginPath();
-      ctx.moveTo(cx - half, baseY);
-      ctx.lineTo(cx - half, topZ + 2 * u);
-      ctx.lineTo(cx - half * 0.5, baseY - 3 * u);
-      ctx.lineTo(cx, topZ);
-      ctx.lineTo(cx + half * 0.5, baseY - 3 * u);
-      ctx.lineTo(cx + half, topZ + 2 * u);
-      ctx.lineTo(cx + half, baseY);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      const gems: [number, string][] = [[-half * 0.5, '#ff5fa2'], [0, '#4fc3f7'], [half * 0.5, '#7cf29b']];
-      for (const [dx, col] of gems) {
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(cx + dx, baseY - 1.4 * u, 1.5 * u, 0, Math.PI * 2); ctx.fill();
-      }
-      break;
-    }
-    case 'stern': {
-      // Haarreif mit leuchtendem Stern.
-      const arcY = topY + 2 * u;
-      outline(1.8 * u, '#c9a0ff');
-      ctx.beginPath(); ctx.arc(cx, arcY, 6.2 * u, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-      const sx = cx, sy = topY - 6 * u;
-      // Glühen
-      const gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, 6 * u);
-      gl.addColorStop(0, 'rgba(255,240,150,0.9)'); gl.addColorStop(1, 'rgba(255,240,150,0)');
-      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, 6 * u, 0, Math.PI * 2); ctx.fill();
-      // Fünfzackiger Stern
-      ctx.fillStyle = '#ffe45e'; outline(1.1, '#d9a400');
-      ctx.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-        const rr = i % 2 === 0 ? 4 * u : 1.7 * u;
-        const px = sx + Math.cos(a) * rr, py = sy + Math.sin(a) * rr;
-        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      break;
-    }
-    default: break;
-  }
-  ctx.restore();
-}
-
-/**
- * Kosmetik-Brille über den Augen (Gesichts-Overlay). Anker (cx, eyeY) = Augen-
- * mitte, Skalierung `w` = Referenz-Körperbreite (u = w/24), analog drawCosmeticHat.
- */
-export function drawCosmeticGlasses(
-  ctx: CanvasRenderingContext2D, id: string, cx: number, eyeY: number, w: number, _facing: number,
-): void {
-  const u = w / 24;
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  switch (id) {
-    case 'sonnenbrille': {
-      const off = 2.6 * u, lw = 2.5 * u, lh = 2.2 * u;
-      // Bügel zu den Ohren.
-      ctx.strokeStyle = '#20242e'; ctx.lineWidth = 1.1 * u;
-      ctx.beginPath(); ctx.moveTo(cx - off - lw * 0.7, eyeY - 0.2 * u); ctx.lineTo(cx - off - lw * 1.5, eyeY - 0.7 * u); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + off + lw * 0.7, eyeY - 0.2 * u); ctx.lineTo(cx + off + lw * 1.5, eyeY - 0.7 * u); ctx.stroke();
-      // Steg.
-      ctx.beginPath(); ctx.moveTo(cx - 0.9 * u, eyeY); ctx.lineTo(cx + 0.9 * u, eyeY); ctx.stroke();
-      for (const s of [-1, 1]) {
-        const lx = cx + s * off;
-        ctx.fillStyle = '#1b2531';
-        ctx.beginPath(); ctx.ellipse(lx, eyeY, lw, lh, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#0e1218'; ctx.lineWidth = 1.0 * u; ctx.stroke();
-        ctx.fillStyle = 'rgba(160,205,255,0.55)';
-        ctx.beginPath(); ctx.ellipse(lx - lw * 0.32, eyeY - lh * 0.34, lw * 0.34, lh * 0.24, -0.5, 0, Math.PI * 2); ctx.fill();
-      }
-      break;
-    }
-    case 'herzbrille': {
-      const off = 2.7 * u, r = 1.5 * u;
-      ctx.strokeStyle = '#e0413f'; ctx.lineWidth = 1.0 * u;
-      ctx.beginPath(); ctx.moveTo(cx - 0.9 * u, eyeY); ctx.lineTo(cx + 0.9 * u, eyeY); ctx.stroke();
-      for (const s of [-1, 1]) {
-        const lx = cx + s * off;
-        ctx.fillStyle = '#ff5fa2';
-        // Herz aus zwei Bögen + Spitze.
-        ctx.beginPath();
-        ctx.arc(lx - r * 0.55, eyeY - r * 0.2, r * 0.7, Math.PI, 0);
-        ctx.arc(lx + r * 0.55, eyeY - r * 0.2, r * 0.7, Math.PI, 0);
-        ctx.lineTo(lx, eyeY + r * 1.3);
-        ctx.closePath(); ctx.fill();
-      }
-      break;
-    }
-    case 'nerdbrille': {
-      // Runde schwarze Nerd-Gläser mit dickem Rahmen + hellem Glas.
-      const off = 2.5 * u, rr = 1.9 * u;
-      // Bügel zu den Ohren.
-      ctx.strokeStyle = '#20242e'; ctx.lineWidth = 1.0 * u;
-      ctx.beginPath(); ctx.moveTo(cx - off - rr, eyeY - 0.2 * u); ctx.lineTo(cx - off - rr * 1.7, eyeY - 0.7 * u); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + off + rr, eyeY - 0.2 * u); ctx.lineTo(cx + off + rr * 1.7, eyeY - 0.7 * u); ctx.stroke();
-      // Steg.
-      ctx.beginPath(); ctx.moveTo(cx - 0.7 * u, eyeY - 0.3 * u); ctx.lineTo(cx + 0.7 * u, eyeY - 0.3 * u); ctx.stroke();
-      for (const s of [-1, 1]) {
-        const lx = cx + s * off;
-        ctx.fillStyle = 'rgba(200,230,255,0.6)';
-        ctx.beginPath(); ctx.arc(lx, eyeY, rr, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#1a1d24'; ctx.lineWidth = 1.4 * u;
-        ctx.beginPath(); ctx.arc(lx, eyeY, rr, 0, Math.PI * 2); ctx.stroke();
-        // Glanzpunkt.
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
-        ctx.beginPath(); ctx.arc(lx - rr * 0.35, eyeY - rr * 0.35, rr * 0.28, 0, Math.PI * 2); ctx.fill();
-      }
-      break;
-    }
-    case 'sternbrille': {
-      // Verspielte Stern-Gläser (fünfzackig), sonnengelb mit Rahmen.
-      const off = 2.7 * u, R = 2.2 * u;
-      ctx.strokeStyle = '#f5a623'; ctx.lineWidth = 1.0 * u;
-      ctx.beginPath(); ctx.moveTo(cx - 0.9 * u, eyeY); ctx.lineTo(cx + 0.9 * u, eyeY); ctx.stroke();
-      for (const s of [-1, 1]) {
-        const lx = cx + s * off;
-        ctx.beginPath();
-        for (let k = 0; k < 10; k++) {
-          const ang = -Math.PI / 2 + k * Math.PI / 5;
-          const rad = k % 2 === 0 ? R : R * 0.45;
-          const px = lx + Math.cos(ang) * rad, py = eyeY + Math.sin(ang) * rad;
-          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fillStyle = '#ffd23f'; ctx.fill();
-        ctx.strokeStyle = '#c8871a'; ctx.lineWidth = 0.9 * u; ctx.stroke();
-      }
-      break;
-    }
-    default: break;
-  }
-  ctx.restore();
-}
-
-/**
- * Kosmetik-Accessoire am Hals (Front-Overlay). Anker (cx, neckY) = Halsmitte,
- * Skalierung `w` = Referenz-Körperbreite (u = w/24).
- */
-export function drawCosmeticAccessory(
-  ctx: CanvasRenderingContext2D, id: string, cx: number, neckY: number, w: number, facing: number,
-): void {
-  const u = w / 24;
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  switch (id) {
-    case 'schal': {
-      const band = 4.4 * u, h = 1.9 * u;
-      ctx.fillStyle = '#e0413f';
-      ctx.fillRect(cx - band, neckY - h / 2, band * 2, h);
-      ctx.strokeStyle = '#9e2b28'; ctx.lineWidth = 1 * u;
-      ctx.strokeRect(cx - band, neckY - h / 2, band * 2, h);
-      const ex = cx + facing * 1.6 * u; // hängendes Ende vorne, Blickrichtung
-      ctx.fillStyle = '#e0413f';
-      ctx.fillRect(ex - 1.2 * u, neckY + h / 2, 2.4 * u, 5 * u);
-      ctx.strokeRect(ex - 1.2 * u, neckY + h / 2, 2.4 * u, 5 * u);
-      ctx.fillStyle = '#fff3b0'; // Streifen + Fransen
-      ctx.fillRect(cx - band, neckY - 0.3 * u, band * 2, 0.6 * u);
-      ctx.fillRect(ex - 1.2 * u, neckY + h / 2 + 3.6 * u, 2.4 * u, 0.7 * u);
-      break;
-    }
-    case 'kette': {
-      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 1.1 * u; // Goldkette
-      ctx.beginPath(); ctx.arc(cx, neckY - 2.5 * u, 4 * u, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
-      const py = neckY + 2.2 * u, r = 1.6 * u; // Herz-Anhänger
-      ctx.fillStyle = '#ff5fa2';
-      ctx.beginPath();
-      ctx.arc(cx - r * 0.5, py - r * 0.2, r * 0.55, Math.PI, 0);
-      ctx.arc(cx + r * 0.5, py - r * 0.2, r * 0.55, Math.PI, 0);
-      ctx.lineTo(cx, py + r); ctx.closePath(); ctx.fill();
-      break;
-    }
-    case 'schleife': {
-      // Elegante Fliege am Hals: zwei Dreiecks-Flügel + Mittelknoten.
-      const wing = 3.0 * u, hh = 1.9 * u;
-      ctx.fillStyle = '#7b3ff2'; ctx.strokeStyle = '#5326b0'; ctx.lineWidth = 0.9 * u;
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx, neckY);
-        ctx.lineTo(cx + s * wing, neckY - hh);
-        ctx.lineTo(cx + s * wing, neckY + hh);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-      }
-      // Mittelknoten.
-      ctx.fillStyle = '#4a1f9e';
-      ctx.fillRect(cx - 0.9 * u, neckY - 1.3 * u, 1.8 * u, 2.6 * u);
-      break;
-    }
-    case 'blume': {
-      // Blüte auf der Brust: fünf Blütenblätter + gelbe Mitte.
-      const py = neckY + 1.2 * u, pr = 1.35 * u, ring = 1.9 * u;
-      ctx.fillStyle = '#ff7eb6';
-      for (let k = 0; k < 5; k++) {
-        const ang = -Math.PI / 2 + k * (Math.PI * 2 / 5);
-        const bx = cx + Math.cos(ang) * ring, by = py + Math.sin(ang) * ring;
-        ctx.beginPath(); ctx.arc(bx, by, pr, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath(); ctx.arc(cx, py, 1.35 * u, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#e0a800'; ctx.lineWidth = 0.6 * u; ctx.stroke();
-      break;
-    }
-    default: break;
-  }
-  ctx.restore();
-}
-
 // Ein kompaktes Warndreieck (gelb, dunkler Rand, „!") — zentriert auf (cx, cy),
 // `s` = Höhe in px. Bewusst simpel & flach, damit es zum Tile-Look passt.
 function drawCautionTriangle(ctx: CanvasRenderingContext2D, cx: number, cy: number, _s: number): void {

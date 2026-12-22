@@ -1,4 +1,5 @@
 import type { Settings } from '../../game/storage';
+import { AdventureIcon } from './AdventureIcon';
 
 type SettingsProps = {
   settings: Settings;
@@ -14,7 +15,7 @@ export function ControlChoice({ settings, onChange, quick }: SettingsProps & { q
         <button type="button" key={mode} aria-pressed={settings.touchControl === mode}
           data-testid={`${quick ? 'quick' : 'quality'}-${mode}`}
           onClick={() => onChange({ touchControl: mode })}>
-          <span aria-hidden="true">{mode === 'stick' ? '◉' : '‹ ›'}</span>
+          <AdventureIcon name={mode === 'stick' ? 'wheel' : 'keys'}/>
           {mode === 'stick' ? 'Daumenrad' : 'Tasten'}
         </button>
       ))}
@@ -59,6 +60,12 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
         onChange={(v) => onChange({ stadtGewitter: v })}
       />
       <SliderRow
+        testId="slider-grillen"
+        label="Wald: Grillen in der Nacht"
+        value={settings.grillenDichte}
+        onChange={(v) => onChange({ grillenDichte: v })}
+      />
+      <SliderRow
         testId="slider-regen-dichte"
         label="Stadt: Regen-Stärke"
         value={settings.regenDichte}
@@ -84,7 +91,7 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
       />
       <ToggleRow
         testId="toggle-webgl-post"
-        label="✨ Leucht-Effekt (Bloom)"
+        label="Leucht-Effekt"
         checked={settings.webglPost}
         onChange={(v) => onChange({ webglPost: v })}
       />
@@ -94,22 +101,23 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
         checked={settings.dynamicLight}
         onChange={(v) => onChange({ dynamicLight: v })}
       />
+      <ToggleRow testId="toggle-debug" label="Bildrate anzeigen" checked={settings.showDebug} onChange={(v) => onChange({ showDebug: v })} />
       {/* Paket 3 · Fairness: Assist-/Hilfe-Optionen für kleine Kinder klar
           gruppiert und sichtbar, damit Eltern sie schnell finden. */}
-      <SectionHeader icon="🧸" title="Hilfe für kleine Kinder" />
+      <SectionHeader title="Hilfe für kleine Kinder" />
       <ToggleRow
         testId="toggle-assist-invincible"
-        label="🛡️ Unverwundbar (kein Schaden)"
+        label="Unverwundbar (kein Schaden)"
         checked={settings.assistInvincible}
         onChange={(v) => onChange({ assistInvincible: v })}
       />
       <SegmentRow
-        label="🐢 Spieltempo"
+        label="Spieltempo"
         value={String(settings.assistGameSpeed)}
         options={[['0.5', 'Langsam'], ['0.75', 'Ruhig'], ['1', 'Normal']]}
         onChange={(v) => onChange({ assistGameSpeed: parseFloat(v) })}
       />
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '2px 2px 8px', lineHeight: 1.4 }}>
+      <div className="lf-tip">
         Tipp: „Unverwundbar" verhindert Schaden durch Gegner und Fallen — ideal
         für die Kleinsten. Bei einem Sturz geht es sanft am Checkpoint weiter.
       </div>
@@ -134,92 +142,35 @@ const DEV_UNLOCK_VISIBLE: boolean =
   (typeof import.meta !== 'undefined' && !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV)
   || (typeof window !== 'undefined' && window.location.hash.toLowerCase().includes('dev'));
 
-function SectionHeader({ icon, title }: { icon: string; title: string }) {
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 8,
-      margin: '14px 0 4px', paddingBottom: 4,
-      borderBottom: '1px solid rgba(255,213,74,0.35)',
-      fontSize: 13, fontWeight: 'bold', color: '#ffd54a',
-    }}>
-      <span aria-hidden style={{ fontSize: 16 }}>{icon}</span>
-      <span>{title}</span>
-    </div>
-  );
+function SectionHeader({ title }: { title: string }) {
+  return <h3 className="lf-head">{title}</h3>;
 }
 
 function SegmentRow({ label, value, options, onChange }: {
   label: string; value: string; options: [string, string][]; onChange: (v: string) => void;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-      <span style={{ flex: '0 0 130px', fontSize: 13 }}>{label}</span>
-      <div style={{ display: 'flex', gap: 4, flex: 1 }}>
-        {options.map(([val, lbl]) => {
-          const active = value === val;
-          return (
-            <button
-              key={val}
-              type="button"
-              data-testid={`quality-${val}`}
-              onClick={() => onChange(val)}
-              aria-pressed={active}
-              style={{
-                flex: 1, padding: '6px 2px', fontSize: 11, borderRadius: 6,
-                cursor: 'pointer', fontWeight: active ? 'bold' : 'normal',
-                whiteSpace: 'nowrap',
-                border: active ? '2px solid #ffd54a' : '1px solid rgba(255,255,255,0.25)',
-                background: active ? 'rgba(255,213,74,0.18)' : 'rgba(255,255,255,0.06)',
-                color: active ? '#ffd54a' : '#fff',
-              }}
-            >
-              {lbl}
-            </button>
-          );
-        })}
+    <div className="lf-row"><span>{label}</span>
+      <div className="lf-segment" role="group" aria-label={label}>
+        {options.map(([val, lbl]) => <button key={val} type="button" data-testid={`quality-${val}`} aria-pressed={value === val} onClick={() => onChange(val)}>{lbl}</button>)}
       </div>
     </div>
   );
 }
 
-function SliderRow({ testId, label, value, onChange }: {
-  testId: string; label: string; value: number; onChange: (v: number) => void;
-}) {
+export function SliderRow({ testId, label, value, onChange }: { testId: string; label: string; value: number; onChange: (v: number) => void }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-      <span style={{ flex: '0 0 130px', fontSize: 13 }}>{label}</span>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.05}
-        value={value}
-        data-testid={testId}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        aria-label={`${label} Lautstärke`}
-        style={{ flex: 1 }}
-      />
-      <span style={{ flex: '0 0 36px', textAlign: 'right', fontSize: 12, color: '#ffd54a' }}>
-        {Math.round(value * 100)}%
-      </span>
+    <label className="lf-row"><span>{label}</span>
+      <input type="range" min={0} max={1} step={0.05} value={value} data-testid={testId} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} />
+      <output>{Math.round(value * 100)}%</output>
     </label>
   );
 }
 
-function ToggleRow({ testId, label, checked, onChange }: {
-  testId: string; label: string; checked: boolean; onChange: (v: boolean) => void;
-}) {
+export function ToggleRow({ testId, label, checked, onChange }: { testId: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-      <span style={{ flex: 1, fontSize: 13 }}>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        data-testid={testId}
-        onChange={(e) => onChange(e.target.checked)}
-        aria-label={label}
-        style={{ width: 18, height: 18 }}
-      />
+    <label className="lf-row"><span style={{ flex: 1 }}>{label}</span>
+      <input type="checkbox" checked={checked} data-testid={testId} aria-label={label} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

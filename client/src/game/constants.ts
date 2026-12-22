@@ -173,6 +173,12 @@ export const GROUND_POUND_SPEED = 14;
 export const GROUND_POUND_MIN_AIRTIME = 6;
 export const GROUND_POUND_LOCK_FRAMES = 8;
 export const GROUND_POUND_RADIUS = 64;
+// Jump right after the pound and the rebound carries higher.
+export const REBOUND_FRAMES = 16;
+export const REBOUND_JUMP_BOOST = 1.24;
+// Jump out of a slide: flat, fast and far. The speed lasts until landing.
+export const LONG_JUMP_SPEED = 9.3;
+export const LONG_JUMP_FORCE = 0.92;
 // Star power-up: total invincibility (kill on touch) for this many frames.
 // 8 seconds @ 60 fps. The last 90 frames flash to telegraph wear-off.
 export const STAR_DURATION_FRAMES = 480;
@@ -338,6 +344,10 @@ export enum TileType {
   DECORATION_PROP = 40,
   // Kletterseil (nicht solid): Spielerin klinkt sich ein und klettert vertikal.
   ROPE = 41,
+  // Stands like a plank, but the machines of the course draw it themselves.
+  LEDGE = 42,
+  // Rock and masonry of the courses, painted as one piece.
+  CLIFF = 43,
 }
 
 // Kletter-Geschwindigkeit am Seil (px/frame).
@@ -347,8 +357,8 @@ export const CLIMB_SPEED = 2.2;
 // + Antriebsrate pro Frame. Das Loslassen gibt einen festen Vorwärts-Absprung.
 export const SWING_AMP = 0.4;
 export const SWING_DRIVE = 0.045;
-export const SWING_RELEASE_VX = 6.5; // Vorwärts-Schub beim Loslassen
-export const SWING_RELEASE_VY = -6.5;
+export const SWING_RELEASE_VX = 7.2; // Vorwärts-Schub beim Loslassen
+export const SWING_RELEASE_VY = -9;
 
 // Tarzan-Schwingseile (getriebenes Pendel, weiter als die Ringe): Man greift ein
 // Seil in der Luft, hängt sich dran, schwingt mit und lässt im richtigen Moment
@@ -594,6 +604,9 @@ export const TIME_BONUS_DURATION_FRAMES = 30;
 // addiert, fließen NICHT in coinsThisLevel/lifetimeCoins (es sind keine
 // regulären Münzen, sondern Sammelobjekte).
 export const SPECIAL_COIN_VALUE = 1000;
+// Taler für den Shop: je großer Münze (nur beim ersten Fund) und je neuem Stern.
+export const SPECIAL_COINS = 10;
+export const STAR_COINS = 15;
 // Schwellwert (verbleibende Sekunden beim Flag-Touch) für den Zeit-Stern.
 // Jede Welt hat LEVEL_TIME=450 Sekunden — wer das Level mit ≥300s beendet
 // hat <100s gebraucht und bekommt den dritten Stern.

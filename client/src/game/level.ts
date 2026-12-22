@@ -217,6 +217,7 @@ import type { HillSpec } from './terrain';
       // One-way platform: not solid for the generic AABB pass; handled
       // specially in Physics.moveStep (land on top only, pass through below).
       case TileType.WOOD_PLATFORM:
+      case TileType.LEDGE:
       // Slopes: non-solid for AABB; resolved by a height-map post-step.
       case TileType.SLOPE_RIGHT_45:
       case TileType.SLOPE_LEFT_45:
@@ -229,7 +230,7 @@ import type { HillSpec } from './terrain';
   // Semisolid / one-way platforms: solid only from above (stand on top,
   // jump up through, drop through with Down). Currently the wooden plank.
   export function isOneWayPlatform(type: TileType): boolean {
-    return type === TileType.WOOD_PLATFORM;
+    return type === TileType.WOOD_PLATFORM || type === TileType.LEDGE;
   }
 
   // 45° slope tiles, resolved via a height map in the physics post-step.

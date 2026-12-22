@@ -8,8 +8,8 @@
   // Height of a full jump, tick by tick.
   const RISE = [0, -11, -22, -33, -44, -54, -64, -74, -83, -91, -100, -107, -114, -121, -126, -131, -136, -140, -143, -145, -148, -150, -151, -152, -153, -153, -153, -153, -152, -150, -148, -144, -139, -134, -127, -119, -111, -101, -90, -78, -66, -54, -42, -30, -18, -6, 0];
   class RouteBot {
-    constructor(g, { world, hero, plan = [], boss = [6, 80, 12], form = 'normal', seed = 456 + world, mobile = false }) {
-      this.g = g; this.world = world; this.hero = hero; this.plan = plan; this.boss = boss; this.mobile = mobile;
+    constructor(g, { world, hero, plan = [], boss = [6, 80, 12], form = 'normal', seed = 456 + world, mobile = false, clean = false }) {
+      this.g = g; this.world = world; this.hero = hero; this.plan = plan; this.boss = boss; this.mobile = mobile; this.clean = clean;
       this.random = seed; this.went = 0; this.rank = ['fiona', 'lea', 'vio', 'stephan'].indexOf(hero);
       this.t = 0; this.j = 0; this.hold = 0; this.delay = 0; this.prev = -10; this.pause = 0;
       this.best = 0; this.bestAt = 0; this.fail = '';
@@ -18,6 +18,8 @@
       if (mobile) g.input.resetTouchState();
       g.input.keys.clear();
       g.foeSeed = seed; g.setCharacter(hero); g.startLevelByIndex(world); g.testStep(16);
+      // Otherwise the flag of an earlier run would count for this world.
+      if (g.currentLevelIndex !== world || g.state !== 'playing') this.fail = 'world did not start';
       // Optional outfit pass: inject only the first pickup.
       const p = g.player;
       // A new player has not earned the second jump yet.
@@ -29,7 +31,7 @@
       if (p.character !== hero || p.isPoweredUp !== ['feuer', 'umhang', 'gross', 'grossStern'].includes(form)) this.fail = 'wrong start';
     }
     release() { Math.random = this.native; this.g.input.keys.clear(); if (this.mobile) this.g.input.resetTouchState(); }
-    get won() { return this.g.state === 'level_complete'; }
+    get won() { return !this.fail && this.g.state === 'level_complete'; }
     rival() {
       const g = this.g, p = g.player;
       if (!g.level.bossGate || g.bossGateOpened) return null;
@@ -39,6 +41,13 @@
         return open.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] || null;
       }
       return g.entities.find(e => typeof e.maxHp === 'number' && e.alive && !e.isDead && (Math.abs(e.x - p.x) < BOSS || g.level.arena && p.x > g.level.arena.left * 32 - 20)) || null;
+    }
+    // The rope beside the hero is longer than any jump.
+    tall() {
+      const g = this.g, p = g.player, col = Math.floor((p.x + p.width / 2) / 32);
+      let n = 0;
+      for (let r = 0; r < g.level.height; r++) if (g.physics.getTile(col, r) === 41) n++;
+      return n > 9;
     }
     // True when the bot stands at a decision point and has no jump left.
     get hungry() {
@@ -136,10 +145,17 @@
         if (dir) keys.set(dir > 0 ? 'ArrowRight' : 'ArrowLeft', true);
         if (dir > 0) keys.set('Shift', true);
         if (this.hold-- > 0) keys.set('ArrowUp', true);
+        // In the air at a rope that leads to the top of a wall: hold on.
+        if (p.onRope && !p.onGround && !p.isClimbing && this.tall()) keys.set('ArrowUp', true);
+        // Ladder rope: all the way up, then off to the right.
+        if (p.isClimbing) {
+          const col = Math.floor((p.x + p.width / 2) / 32), row = Math.floor((p.y - 6) / 32);
+          keys.clear(); keys.set(g.physics.getTile(col, row) === 41 ? 'ArrowUp' : 'ArrowRight', true);
+        }
         // Rope: let go on the forward swing.
         if (p.isVineSwinging || p.isSwinging) {
           keys.delete('ArrowUp');
-          if ((p.vineVX > 1.3 && p.vineTimer > 5) || (p.isSwinging && p.swingTimer % 8 === 6)) keys.set('ArrowUp', true);
+          if ((p.vineVX > 1.3 && p.vineTimer > 5) || (p.isSwinging && p.swingVX > 1.6 && p.swingTimer > 5)) keys.set('ArrowUp', true);
         }
       }
       if (t % 12 === 0) keys.set('f', true);
@@ -159,6 +175,7 @@
       else if (this.won) return;
       else if (p.height !== (p.isDucking ? (p.isPoweredUp ? 63 : 60) : (p.isPoweredUp ? 94 : 80)) || p.width !== (p.isPoweredUp ? 61 : 52)) this.fail = 'shape';
       else if (p.isDead) this.fail = 'dead';
+      else if (this.clean && g.tookHitThisLevel) this.fail = 'hit';
       else if (p.x < oldX - 64 && !g.inBonusRoom) this.fail = 'rescue';
       else if (p.y > 32 * ((l.groundRow ?? l.height - 2) + 3)) this.fail = 'drop';
       else if (g.state !== 'playing') this.fail = g.state;
@@ -173,7 +190,7 @@
     }
     get result() {
       const g = this.g, p = g.player;
-      return { world: this.world + 1, theme: g.level.theme, hero: this.hero, state: g.state, fail: this.fail, t: this.t, jumps: this.j, col: Math.round(p.x / 32), width: g.level.width, coins: g.coinsThisLevel, lives: p.lives };
+      return { world: this.world + 1, theme: g.level.theme, hero: this.hero, state: this.fail ? 'failed' : g.state, fail: this.fail, t: this.t, jumps: this.j, col: Math.round(p.x / 32), width: g.level.width, coins: g.coinsThisLevel, lives: p.lives };
     }
   }
 

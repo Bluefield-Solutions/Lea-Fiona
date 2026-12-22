@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, Page } from '@playwright/test';
 
 /**
@@ -178,6 +179,38 @@ test.describe('Profiles, settings, and sticker album', () => {
     await page.locator(`[data-testid="button-switch-${fionaId}"]`).click();
     await expect(page.locator('[data-testid="button-level-0"]')).toHaveAttribute('aria-disabled', 'false');
     await expect(page.locator('[data-testid="button-level-4"]')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a new player opens the worlds one after another, the switch opens all', async ({ page }) => {
+    test.setTimeout(40000);
+    await bootPage(page);
+    const world = (i: number) => page.getByTestId('button-level-' + i);
+    await page.getByTestId('hero-lea').click();
+    await expect(world(0)).toHaveAttribute('aria-disabled', 'false');
+    await expect(world(1)).toHaveAttribute('aria-disabled', 'true');
+    // A finished world opens the next one, also after a reload.
+    await world(0).click();
+    await page.waitForFunction(() => (window as any).__game.state === 'playing');
+    await page.addScriptTag({ path: 'tools/lib/route-bot.js' });
+    const route = JSON.parse(readFileSync('tools/world-routes.json', 'utf8'))[1].lea;
+    expect(await page.evaluate(route => {
+      const w = window as any; w.__game.stop();
+      const bot = new w.RouteBot(w.__game, { world: 0, hero: 'lea', plan: route.jumps, boss: route.boss }).run();
+      bot.release(); return bot.won;
+    }, route)).toBe(true);
+    await page.getByTestId('button-complete-title').click();
+    // With the sums switched on, only a passed quiz opens the way.
+    await expect(world(1)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('toggle-math-mode').click();
+    await expect(world(1)).toHaveAttribute('aria-disabled', 'false');
+    await expect(world(2)).toHaveAttribute('aria-disabled', 'true');
+    await page.waitForTimeout(300);
+    await page.reload();
+    await page.getByTestId('hero-lea').click();
+    await expect(world(1)).toHaveAttribute('aria-disabled', 'false');
+    await expect(world(2)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('mode-all').click();
+    await expect(world(19)).toHaveAttribute('aria-disabled', 'false');
   });
 
   test('deletes a profile and the deletion persists across a page reload', async ({ page }) => {

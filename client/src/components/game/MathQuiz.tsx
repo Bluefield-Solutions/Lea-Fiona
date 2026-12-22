@@ -1,9 +1,9 @@
 import React from 'react';
-import fionaStand from '@assets/jungle-fiona.webp';
-import leaStand from '@assets/jungle-lea.webp';
-import stephanStand from '@assets/jungle-stephan.webp';
-import vioStand from '@assets/jungle-vio.webp';
+import { AdventureIcon } from './AdventureIcon';
 import { audio } from '../../game/audio';
+import { HEROES, type Hero } from '../../game/outfit';
+import { getOutfit, getSettings } from '../../game/storage';
+import { HeroStage } from './HeroStage';
 
 // Mathe-Modus: Rechenaufgaben nach jedem Level (oder als reiner Übungsmodus vom
 // Startbildschirm). Pro Figur eigener Aufgaben-Typ:
@@ -107,13 +107,6 @@ function buildQuestions(cfg: MathCfg): Q[] {
   return out;
 }
 
-const MASCOT: Record<string, { sheet: string; fw: number; fh: number; sheetW: number }> = {
-  fiona: { sheet: fionaStand, fw: 63, fh: 70, sheetW: 63 },
-  lea: { sheet: leaStand, fw: 63, fh: 70, sheetW: 63 },
-  stephan: { sheet: stephanStand, fw: 63, fh: 70, sheetW: 63 },
-  vio: { sheet: vioStand, fw: 63, fh: 70, sheetW: 63 },
-};
-
 export function MathQuiz(
   { onPass, onFail, character, mode = 'game' }:
   { onPass: () => void; onFail: () => void; character: string; mode?: MathMode },
@@ -128,10 +121,13 @@ export function MathQuiz(
   const [locked, setLocked] = React.useState(false);
   const [celebrate, setCelebrate] = React.useState(false);
   const [roundReset, setRoundReset] = React.useState(false);   // tolerante Runde neu gestartet
+  const [joy, setJoy] = React.useState(0);   // the hero jumps for every right answer
   const done = React.useRef(false);
   const isPractice = cfg.mode === 'practice';
   const q = questions[qi];
-  const mascot = MASCOT[character] ?? MASCOT.lea;
+  const hero = HEROES.includes(character as Hero) ? character as Hero : 'lea';
+  const outfit = React.useMemo(() => getOutfit(hero), [hero]);
+  const still = getSettings().reducedMotion;
 
   const press = (d: string) => {
     if (locked || done.current) return;
@@ -155,7 +151,7 @@ export function MathQuiz(
     if (isPractice) {
       setLocked(true);
       setFlash(isRight ? 'ok' : 'bad');
-      if (isRight) setCorrect(s.correct + 1);
+      if (isRight) { setCorrect(s.correct + 1); setJoy(j => j + 1); }
       try {
         if (isRight) audio.playSfx('quizCorrect', 0, 1 + (s.qi % 8) * 0.06);
         else audio.playSfx('blockHit', 0, 0.7);
@@ -170,7 +166,7 @@ export function MathQuiz(
 
     // Spielmodus: bis richtig wiederholen; Fehler zählen.
     if (isRight) {
-      setFlash('ok'); setLocked(true);
+      setFlash('ok'); setLocked(true); setJoy(j => j + 1);
       try {
         if (last) audio.playSfx('fanfare');
         else audio.playSfx('quizCorrect', 0, 1 + (s.qi % 8) * 0.09);
@@ -274,8 +270,6 @@ export function MathQuiz(
         @keyframes lf-quiz-pop { 0%{transform:scale(1)} 45%{transform:scale(1.12)} 100%{transform:scale(1)} }
         @keyframes lf-confetti { to { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)); opacity: 0; } }
         @keyframes lf-quiz-in { 0%{transform:translateY(14px) scale(.96); opacity:0} 100%{transform:translateY(0) scale(1); opacity:1} }
-        @keyframes lf-mascot-bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
-        @keyframes lf-win-hop { 0%,100%{transform:translateY(0) rotate(-2deg)} 30%{transform:translateY(-20px) rotate(2deg)} 55%{transform:translateY(0) rotate(-1deg)} 70%{transform:translateY(-8px)} }
         @keyframes lf-win-in { 0%{transform:scale(.8); opacity:0} 60%{transform:scale(1.04)} 100%{transform:scale(1); opacity:1} }
         .lf-calc-key:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.15) !important; filter: brightness(1.03); }
         .lf-calc-key:focus-visible { outline: 3px solid rgba(122,86,220,0.55); outline-offset: 2px; }
@@ -284,12 +278,12 @@ export function MathQuiz(
            passen — vorher lag der Rechner unter dem Bildschirmrand. */
         @media (orientation: landscape) and (max-height: 560px) {
           .lf-mq-card { width: min(96vw, 640px) !important; max-height: 96vh !important; }
-          .lf-mq-header { padding: 8px 16px !important; }
+          .lf-mq-header { padding: 8px 16px !important; position: static !important; }
           .lf-mq-title { font-size: 17px !important; }
           .lf-mq-sub { display: none !important; }
-          .lf-mq-mascot { width: 44px !important; height: 44px !important; background-size: auto 44px !important; margin-bottom: -8px !important; }
+          .lf-mq-mascot { position: absolute; left: 15%; bottom: 2px; width: 118px !important; height: 116px !important; margin: 0 !important; z-index: 1; }
           .lf-mq-body { flex-direction: row !important; align-items: center !important; gap: 16px !important; padding: 8px 16px 12px !important; }
-          .lf-mq-info { flex: 1 1 0 !important; min-width: 0 !important; display: flex; flex-direction: column; justify-content: center; }
+          .lf-mq-info { flex: 1 1 0 !important; min-width: 0 !important; display: flex; flex-direction: column; justify-content: flex-start; align-self: stretch; padding-top: 6px; }
           .lf-mq-pad { flex: 0 0 auto !important; width: 252px !important; }
           .lf-mq-question { font-size: 26px !important; padding: 8px 6px !important; margin-bottom: 6px !important; }
           .lf-mq-display { width: 100% !important; max-width: 280px !important; font-size: 24px !important; padding: 7px 0 !important; min-height: 24px !important; line-height: 24px !important; margin: 0 auto 4px !important; }
@@ -348,15 +342,11 @@ export function MathQuiz(
               fontSize: 26, fontWeight: 900, letterSpacing: '0.01em',
               background: 'linear-gradient(90deg,#2fae5a,#22a556,#5be08a)',
               WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', color: 'transparent',
-            }}>{isPractice ? 'Super geübt! 🎉' : 'Geschafft! 🎉'}</div>
+            }}>{isPractice ? 'Super geübt!' : 'Geschafft!'}</div>
             {/* Jubelndes Maskottchen */}
-            <div aria-hidden style={{
-              width: mascot.fw * 1.7, height: mascot.fh * 1.7, margin: '6px 0 2px',
-              backgroundImage: `url(${mascot.sheet})`, backgroundSize: `${mascot.sheetW * 1.7}px ${mascot.fh * 1.7}px`,
-              backgroundRepeat: 'no-repeat',
-              filter: 'drop-shadow(0 8px 10px rgba(0,0,0,0.28))',
-              animation: 'lf-win-hop 0.66s ease-in-out infinite',
-            }} />
+            <div aria-hidden style={{ width: 150, height: 170 }}>
+              <HeroStage hero={hero} outfit={outfit} mood="cheer" still={still}/>
+            </div>
             <div data-testid="mathquiz-score" style={{ fontSize: isPractice ? 20 : 15, fontWeight: 800, color: '#7a5a2a' }}>
               {isPractice ? `${correct} / ${questions.length} richtig!` : `Alle ${questions.length} Aufgaben richtig!`}
             </div>
@@ -371,7 +361,7 @@ export function MathQuiz(
                   background: 'linear-gradient(180deg,#ffd166,#ff9f5a)', color: '#5a3a12',
                   fontWeight: 900, fontSize: 17, boxShadow: '0 4px 0 #e08a3d', touchAction: 'manipulation',
                 }}
-              >Fertig ✓</button>
+              >Fertig</button>
             ) : (
               <div style={{
                 marginTop: 6, padding: '9px 22px', borderRadius: 999,
@@ -392,10 +382,10 @@ export function MathQuiz(
               maxWidth: '86%', textAlign: 'center',
               padding: '7px 16px', borderRadius: 999,
               background: 'linear-gradient(180deg,#7fe0a2,#3fbf6a)', color: '#06351d',
-              fontWeight: 900, fontSize: 13.5, boxShadow: '0 6px 16px rgba(20,10,50,0.35)',
+              fontWeight: 900, fontSize: 16, boxShadow: '0 6px 16px rgba(20,10,50,0.35)',
               animation: 'lf-quiz-in 220ms cubic-bezier(.2,.8,.3,1) both',
             }}
-          >🔁 Nochmal von vorn!</div>
+          >Nochmal von vorn!</div>
         )}
 
         {/* Farbiger Kopf mit Titel + Maskottchen (Flex-Reihe, damit der Text
@@ -408,22 +398,18 @@ export function MathQuiz(
         }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="lf-mq-title" style={{ fontSize: 21, fontWeight: 900, color: '#fff', letterSpacing: '0.01em', textShadow: '0 2px 6px rgba(0,0,0,0.25)' }}>
-              🧮 Rechen-Zeit!
+              Rechen-Zeit!
             </div>
-            <div className="lf-mq-sub" style={{ fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.94)', marginTop: 3, lineHeight: 1.25 }}>
+            <div className="lf-mq-sub" style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,0.94)', marginTop: 3, lineHeight: 1.25 }}>
               {isPractice
-                ? `Übe ${questions.length} Aufgaben — nur zum Spaß! 💪`
+                ? `Übe ${questions.length} Aufgaben — nur zum Spaß!`
                 : `Löse ${questions.length} Aufgaben — dann geht's ins nächste Level.`}
             </div>
           </div>
           {/* Maskottchen — die gewählte Figur feuert an. */}
-          <div aria-hidden className="lf-mq-mascot" style={{
-            flex: '0 0 auto', width: mascot.fw * 0.9, height: mascot.fh * 0.9, marginBottom: -13,
-            backgroundImage: `url(${mascot.sheet})`, backgroundSize: `${mascot.sheetW * 0.9}px ${mascot.fh * 0.9}px`,
-            backgroundRepeat: 'no-repeat',
-            filter: 'drop-shadow(0 4px 5px rgba(0,0,0,0.35))',
-            animation: 'lf-mascot-bob 1.6s ease-in-out infinite',
-          }} />
+          <div aria-hidden className="lf-mq-mascot" style={{ flex: '0 0 auto', width: 74, height: 84, margin: '-8px 0 -13px' }}>
+            <HeroStage hero={hero} outfit={outfit} joy={joy} still={still}/>
+          </div>
         </div>
 
         {/* Karten-Körper — im flachen Querformat zweispaltig (Info links, Rechner rechts) */}
@@ -447,13 +433,13 @@ export function MathQuiz(
                 <div style={{ flex: 1, height: 8, borderRadius: 999, background: '#e7dbef', overflow: 'hidden' }}>
                   <div style={{ width: `${(qi / questions.length) * 100}%`, height: '100%', borderRadius: 999, background: 'linear-gradient(90deg,#5be08a,#2fae5a)', transition: 'width 220ms' }} />
                 </div>
-                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#7a5a97', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{qi + 1}/{questions.length}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#7a5a97', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{qi + 1}/{questions.length}</span>
               </div>
             )}
             {!isPractice && (
               <div data-testid="mathquiz-hearts" aria-label={`Versuche übrig: ${hearts}`} style={{ fontSize: 17, letterSpacing: 2, whiteSpace: 'nowrap' }}>
                 {Array.from({ length: cfg.maxWrong }).map((_, i) => (
-                  <span key={i} style={{ color: i < hearts ? '#ff5a7a' : '#e6ccd4' }}>{i < hearts ? '♥' : '♡'}</span>
+                  <span key={i} style={{ color: i < hearts ? '#ff5a7a' : '#e6ccd4' }}>{<AdventureIcon name="heart"/>}</span>
                 ))}
               </div>
             )}
@@ -500,9 +486,9 @@ export function MathQuiz(
             }}
           >
             {flash === 'ok'
-              ? (celebrate ? 'Super — geschafft! 🎉' : 'Richtig! ✅')
+              ? (celebrate ? 'Super — geschafft!' : 'Richtig!')
               : flash === 'bad'
-                ? (isPractice ? `Weiter → richtig: ${q.answer}` : 'Nochmal! ❌')
+                ? (isPractice ? `Weiter → richtig: ${q.answer}` : 'Nochmal!')
                 : ' '}
           </div>
          </div>{/* /lf-mq-info */}

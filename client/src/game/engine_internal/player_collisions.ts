@@ -20,8 +20,9 @@ import { Foe } from '../entities/enemies';
 import { touchFoe } from './foe_contact';
 import { audio } from '../audio';
 import { isStarKillable, isFireKillable } from '../util/enemy-tags';
-import { addLifetimeCoins, markSpecialCoinCollected, getSettings, getStickers, unlockDoubleJump } from '../storage';
-import { SPECIAL_COIN_VALUE } from '../constants';
+import { bonus, earn } from '../satchel';
+import { markSpecialCoinCollected, getSettings, getStickers, unlockDoubleJump } from '../storage';
+import { SPECIAL_COINS, SPECIAL_COIN_VALUE } from '../constants';
 import type { GameEngine } from '../engine';
 
 // Welt-Sammel-Sticker (Album): freigeschaltet, wenn alle 3 Sonder-Münzen
@@ -45,6 +46,7 @@ function maybeGrantSuperCollector(engine: GameEngine): void {
  * whether the player was powered-up (gets shrunk → 'hurt') or died ('death').
  */
 export function playerHit(engine: GameEngine, entity?: Entity): void {
+  if (engine.player.concealed || engine.player.flight) return;
   const p = engine.player;
   if (p.invincibleTimer > 0 || p.starTimer > 0 || p.isDead) return;
   // Kinderfreundliche Schaden-Hitbox (v402): etwas kleiner als das Sprite —
@@ -458,7 +460,7 @@ export function runEntityCollisions(engine: GameEngine): void {
         engine.lastCoinFrame = nowF;
         audio.playSfx('coin', 0, 1 + engine.coinCombo * 0.05);
         engine.coinsThisLevel++;
-        addLifetimeCoins(1);
+        earn(engine, entity.x, entity.y);
         if (engine.coinsThisLevel >= 30) engine.grantAchievementById('coin_hoard');
 
         if (player.coins >= EXTRA_LIFE_COINS) {
@@ -486,6 +488,7 @@ export function runEntityCollisions(engine: GameEngine): void {
         engine.carryStats.score = player.score;
         engine.specialCoinsThisRun[entity.slotIndex] = true;
         markSpecialCoinCollected(engine.currentLevelIndex, entity.slotIndex);
+        bonus(engine, SPECIAL_COINS);
         // Zwischenziel: allererste eingesammelte Sonder-Münze (früher Anreiz).
         engine.grantAchievementById('first_special');
         engine.spawnStarParticles(entity.x + entity.width / 2, entity.y + entity.height / 2);

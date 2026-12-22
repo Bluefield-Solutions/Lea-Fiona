@@ -1,3 +1,4 @@
+import { magnetic } from '../satchel';
 import { advanceEnemy } from '../enemyMotion';
 // Per-entity physics + AI step. Pulled out of engine.updatePlaying() so
 // the per-type switch lives in its own file. Also runs the post-update
@@ -82,7 +83,7 @@ export function stepEntities(engine: GameEngine): void {
       // Münz-Magnet: while the gadget is active, pull every coin in
       // MAGNET_RANGE toward the player's centre. Done here so the
       // pickup check on the next pass collects it naturally.
-      if (player.magnetTimer > 0 && !entity.collected) {
+      if ((player.magnetTimer > 0 || magnetic()) && !entity.collected) {
         const px = player.x + player.width / 2;
         const py = player.y + player.height / 2;
         const ex = entity.x + entity.width / 2;

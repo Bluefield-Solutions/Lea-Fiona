@@ -5,7 +5,7 @@
 import { TILE_SIZE, TileType, BLOCK_COIN_VALUE, EXTRA_LIFE_COINS } from '../constants';
 import { PowerUp, SpinningCoin } from '../entities';
 import { audio } from '../audio';
-import { addLifetimeCoins } from '../storage';
+import { earn } from '../satchel';
 import type { GameEngine } from '../engine';
 
 export function hitBlockAt(engine: GameEngine, col: number, row: number): void {
@@ -56,7 +56,7 @@ export function hitBlockAt(engine: GameEngine, col: number, row: number): void {
       engine.particles.push(engine.acquireFloatingText(blockX + TILE_SIZE / 2, coinY, `+${BLOCK_COIN_VALUE}`));
       audio.playSfx('coin');
       engine.coinsThisLevel++;
-      addLifetimeCoins(1);
+      earn(engine, blockX, blockY);
       if (engine.coinsThisLevel >= 30) engine.grantAchievementById('coin_hoard');
 
       if (engine.player.coins >= EXTRA_LIFE_COINS) {

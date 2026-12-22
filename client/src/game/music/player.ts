@@ -1,0 +1,87 @@
+import { perform, type Take } from './band';
+import { chordAt, SCALES, SONGS, type SongName } from './score';
+
+type Track='base'|'lead'|'drums'|'drive';
+const TRACKS:Track[]=['base','lead','drums','drive'], RATE=22050, LOUD=1.4;
+
+let worker:Worker|null|undefined, asked=0;
+const waiting=new Map<number,(t:Take)=>void>();
+// The song is played beside the game, so no picture is late because of it.
+function play(name:SongName):Promise<Take>{
+  const song=SONGS[name], steps=SCALES[song.scale];
+  if(worker===undefined)try{
+    const code=`const f=${perform.toString()};onmessage=e=>{const[i,s,n,r]=e.data,t=f(s,n,r);postMessage([i,t],[...t.base,...t.lead,...t.drums,...t.drive].map(a=>a.buffer));};`;
+    worker=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+    worker.onmessage=e=>{const[i,t]=e.data;waiting.get(i)?.(t);waiting.delete(i);};
+    worker.onerror=()=>{worker=null;for(const[,done]of waiting)done(null as unknown as Take);waiting.clear();};
+  }catch{worker=null;}
+  const here=()=>perform(song,steps,RATE);
+  if(!worker)return new Promise(done=>setTimeout(()=>done(here()),60));
+  const id=++asked;
+  return new Promise<Take>(done=>{waiting.set(id,done);worker!.postMessage([id,song,steps,RATE]);}).then(t=>t??here());
+}
+
+export class MusicPlayer {
+  name:SongName|null=null;
+  /** Clock time of the first beat, 0 until the song is ready. */ start=0;
+  private sources:AudioBufferSourceNode[]=[];
+  private gains:Partial<Record<Track,GainNode>>={};
+  private filter:BiquadFilterNode;private bus:GainNode;
+  private ready=new Map<SongName,Record<Track,AudioBuffer>>();
+  private level=0;private wet=false;private held=false;
+
+  constructor(private ctx:AudioContext,out:AudioNode){
+    this.filter=ctx.createBiquadFilter();this.filter.type='lowpass';this.filter.frequency.value=18000;
+    this.bus=ctx.createGain();this.filter.connect(this.bus);this.bus.connect(out);
+    for(const t of TRACKS){const g=this.gains[t]=ctx.createGain();g.gain.value=t==='drive'?0:1;g.connect(this.filter);}
+  }
+  private async get(name:SongName){
+    const old=this.ready.get(name);
+    if(old){this.ready.delete(name);this.ready.set(name,old);return old;}
+    const take=await play(name), set={} as Record<Track,AudioBuffer>;
+    for(const t of TRACKS){
+      const b=set[t]=this.ctx.createBuffer(take[t].length,take[t][0].length,take.rate);
+      take[t].forEach((ch,i)=>b.getChannelData(i).set(ch));
+    }
+    this.ready.set(name,set);
+    // Two songs are kept, older ones are played anew when they are needed.
+    for(const k of this.ready.keys()){if(this.ready.size<=2)break;if(k!==name&&k!==this.name)this.ready.delete(k);}
+    return set;
+  }
+  play(name:SongName){
+    if(this.name===name){this.hold(false);return;}
+    this.stop();
+    this.name=name;this.level=0;this.wet=false;this.held=false;
+    this.gains.drive!.gain.value=0;
+    this.shape(.01);
+    this.get(name).then(set=>{
+      if(this.name!==name||this.sources.length)return;
+      const at=this.ctx.currentTime+.06;
+      this.start=at;
+      this.bus.gain.cancelScheduledValues(at);this.bus.gain.setValueAtTime(0,this.ctx.currentTime);
+      this.bus.gain.linearRampToValueAtTime(this.held?.35*LOUD:LOUD,at+.12);
+      for(const t of TRACKS){
+        const s=this.ctx.createBufferSource();
+        s.buffer=set[t];s.loop=true;s.connect(this.gains[t]!);s.start(at);this.sources.push(s);
+      }
+    }).catch(()=>{});
+  }
+  stop(){
+    this.name=null;this.start=0;
+    const old=this.sources, now=this.ctx.currentTime;
+    this.sources=[];
+    if(!old.length)return;
+    this.bus.gain.cancelScheduledValues(now);this.bus.gain.setTargetAtTime(0,now,.03);
+    for(const s of old)try{s.stop(now+.14);}catch{/* never started */}
+  }
+  get playing(){return this.start>0;}
+  /** Soft and far away while the game is paused. */
+  hold(on:boolean){if(this.held===on)return;this.held=on;this.shape(.12);if(this.playing)this.bus.gain.setTargetAtTime(on?.35*LOUD:LOUD,this.ctx.currentTime,.12);}
+  /** 0 calm, .4 running, 1 chase, boss or last minute. */
+  drive(v:number){if(Math.abs(v-this.level)<.05)return;this.level=v;this.gains.drive!.gain.setTargetAtTime(v,this.ctx.currentTime,v>this.level?.25:.6);}
+  /** Muffled under water. */
+  dive(on:boolean){if(on===this.wet)return;this.wet=on;this.shape(.09);}
+  private shape(soon:number){this.filter.frequency.setTargetAtTime(this.held?520:this.wet?760:18000,this.ctx.currentTime,soon);}
+  beatSeconds(name:SongName){return 60/SONGS[name].bpm;}
+  chord(name:SongName,beat:number){return chordAt(SONGS[name],beat);}
+}

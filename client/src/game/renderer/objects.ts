@@ -178,6 +178,7 @@ export function objectTile(g:GameEngine,tile:T,x:number,y:number,col:number,row:
   const c=g.renderer.ctx,tiles=g.level.tiles,theme=g.level.theme;
   c.imageSmoothingEnabled=true;
   switch(tile){
+    case T.LEDGE:return true;
     case T.NOTE_BLOCK:put(c,'arrow',x-2,y-2);return true;
     case T.QUESTION_BLOCK_USED:put(c,'spent',x-2,y-2);return true;
     case T.SPIKE:put(c,'spikes',x-2,y-1);return true;

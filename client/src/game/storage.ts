@@ -1,3 +1,4 @@
+import { HEROES, WEARS, cleanOutfit, wanted, wareOf, type Hero, type Outfit } from './outfit';
 const KEY_V1 = 'lea_fiona_v1';
 const KEY_V2 = 'lea_fiona_v2';
 
@@ -141,6 +142,13 @@ export interface Profile {
    */
   wardrobeOwned: string[];
   wardrobeEquipped: Partial<Record<WardrobeSlot, string>>;
+  /** Kleiderschrank: eigene Kleidung, Farben und Hüte je Figur. */
+  outfits: Partial<Record<Hero, Outfit>>;
+  /** Gespeicherte Lieblings-Outfits je Figur (höchstens drei). */
+  looks: Partial<Record<Hero, (Outfit | null)[]>>;
+  /** Mitgenommenes Gadget und Begleiter (IDs ohne Vorsatz) oder null. */
+  gadget: string | null;
+  pet: string | null;
 }
 
 export interface SaveData {
@@ -167,9 +175,8 @@ const DEFAULT_SETTINGS: Settings = {
   assistInvincible: false,
   assistGameSpeed: 1.0,
   dynamicLight: false,
-  // Default: ALLE Level direkt spielbar (Umschalter in der Level-Auswahl).
-  // „Kampagne" (nach und nach freischalten) ist die Alternative.
-  unlockAllWorlds: true,
+  // Default: Die Welten öffnen sich nacheinander. Umschalter „Alle Welten" auf der Karte.
+  unlockAllWorlds: false,
   showGhost: true,
   grillenDichte: 0.6,
   regenDichte: 0.6,
@@ -202,6 +209,10 @@ function makeProfile(name: string, overrides?: Partial<Profile>): Profile {
     equippedCosmetic: null,
     wardrobeOwned: [],
     wardrobeEquipped: {},
+    outfits: {},
+    looks: {},
+    gadget: null,
+    pet: null,
     ...overrides,
   };
 }
@@ -224,6 +235,30 @@ function sanitizeWardrobe(o: Record<string, unknown>, legacyOwned: string[], leg
   // Migration: falls noch kein Kopf-Slot, aber ein alter Hut angelegt war → übernehmen.
   if (!equipped.kopf && legacyEquipped && owned.includes(legacyEquipped)) equipped.kopf = legacyEquipped;
   return { owned, equipped };
+}
+
+/** Kleiderschrank. Käufe aus der alten Boutique ziehen unter ihrer neuen ID mit
+ *  um. `schleife` und `blume` gab es dort zweimal (Kopf und Hals): Wer eine
+ *  davon besitzt, bekommt beide. */
+function sanitizeCloset(o: Record<string, unknown>, owned: string[], worn: Partial<Record<WardrobeSlot, string>>) {
+  for (const w of WEARS) if (w.old && owned.includes(w.old) && !owned.includes(w.id)) owned.push(w.id);
+  const has = (id: string) => owned.includes(id);
+  const outfits: Partial<Record<Hero, Outfit>> = {}, looks: Partial<Record<Hero, (Outfit | null)[]>> = {};
+  const from = (o.outfits && typeof o.outfits === 'object') ? o.outfits as Record<string, unknown> : null;
+  const saved = (o.looks && typeof o.looks === 'object') ? o.looks as Record<string, unknown> : {};
+  const before: Outfit = {};
+  if (!from) for (const [slot, key] of [['hat', 'kopf'], ['glasses', 'brille'], ['neck', 'accessoire']] as const) {
+    const w = WEARS.find(w => w.slot === slot && !!w.old && w.old === worn[key]);
+    if (w) before[slot] = w.id;
+  }
+  for (const hero of HEROES) {
+    const fit = cleanOutfit(from ? from[hero] : before, hero);
+    if (Object.keys(fit).length && !wanted(fit, hero, has).length) outfits[hero] = fit;
+    const list = saved[hero];
+    if (Array.isArray(list)) looks[hero] = [0, 1, 2].map(i => list[i] ? cleanOutfit(list[i], hero) : null);
+  }
+  const pick = (v: unknown, kind: string) => typeof v === 'string' && has(kind + v) ? v : null;
+  return { outfits, looks, gadget: pick(o.gadget, 'ding-'), pet: pick(o.pet, 'tier-') };
 }
 
 function sanitizeSpecialCoins(v: unknown): Record<string, [boolean, boolean, boolean]> {
@@ -322,7 +357,7 @@ function sanitizeProfile(p: unknown, fallbackName: string): Profile {
         ? (o.ownedCosmetics.filter(s => typeof s === 'string') as string[]) : [];
       const legacyEquipped = typeof o.equippedCosmetic === 'string' ? o.equippedCosmetic : null;
       const w = sanitizeWardrobe(o, legacyOwned, legacyEquipped);
-      return { wardrobeOwned: w.owned, wardrobeEquipped: w.equipped };
+      return { wardrobeOwned: w.owned, wardrobeEquipped: w.equipped, ...sanitizeCloset(o, w.owned, w.equipped) };
     })(),
   };
 }
@@ -454,6 +489,8 @@ function cloneProfile(p: Profile): Profile {
     ownedCosmetics: [...p.ownedCosmetics],
     wardrobeOwned: [...p.wardrobeOwned],
     wardrobeEquipped: { ...p.wardrobeEquipped },
+    outfits: structuredCloneSafe(p.outfits),
+    looks: structuredCloneSafe(p.looks),
   };
 }
 
@@ -571,122 +608,65 @@ export function addLifetimeCoins(n: number) {
   scheduleWrite();
 }
 
-// ---- Kuschel-Shop: Wallet (totalCoins) + Kosmetik (F1 Münz-Senke) ----
-/** Aktueller Münz-Kontostand (Wallet), aus dem im Shop gekauft wird. */
-export function getWalletCoins(): number {
-  return active().totalCoins;
-}
+// ---- Laden ----
+/** Geldbeutel: gesammelte Münzen, die noch nicht ausgegeben sind. */
+export function getTotalCoins(): number { return active().totalCoins; }
+export function isOwned(id: string): boolean { return active().wardrobeOwned.includes(id); }
 
-/** Zieht n Münzen ab, wenn genug da sind. true = erfolgreich abgebucht. */
-export function spendCoins(n: number): boolean {
-  const p = active();
-  if (n <= 0 || p.totalCoins < n) return false;
-  p.totalCoins -= n;
-  scheduleWrite();
-  return true;
-}
-
-export function getOwnedCosmetics(): string[] {
-  return [...active().ownedCosmetics];
-}
-
-export function ownsCosmetic(id: string): boolean {
-  return active().ownedCosmetics.includes(id);
-}
-
-/** Summe aller gesammelten Sterne (über alle Level). Für die Sterne-Senke. */
+/** Summe aller gesammelten Sterne (über alle Level). */
 export function getTotalStars(): number {
   let sum = 0;
   for (const v of Object.values(active().levelStars)) sum += Math.max(0, Math.min(3, v || 0));
   return sum;
 }
 
-/**
- * Kauft einen Kosmetik-Hut: prüft Besitz, Kontostand UND (optional) genug
- * gesammelte Sterne, bucht Münzen ab und legt den Hut sofort an. Sterne werden
- * NICHT verbraucht (sie sind eine Schwelle, keine Währung — so bleibt das
- * Album-Sammelziel erhalten). Rückgabe:
- *   'ok' | 'owned' (schon gekauft) | 'poor' (zu wenig Münzen) | 'stars' (zu wenig Sterne).
- */
-export function buyCosmetic(id: string, price: number, starReq = 0): 'ok' | 'owned' | 'poor' | 'stars' {
-  const p = active();
-  if (p.ownedCosmetics.includes(id)) return 'owned';
-  if (starReq > 0 && getTotalStars() < starReq) return 'stars';
+// ---- Kleiderschrank: Kleidung je Figur, Gadget, Begleiter ----
+export function getOutfit(hero: Hero): Outfit {
+  return structuredCloneSafe(active().outfits[hero] ?? {});
+}
+function structuredCloneSafe<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T; }
+
+/** Zieht der Figur an, was ihr gehört. false: etwas davon ist nicht gekauft. */
+export function wearOutfit(hero: Hero, outfit: Outfit): boolean {
+  const p = active(), fit = cleanOutfit(outfit, hero);
+  if (wanted(fit, hero, id => p.wardrobeOwned.includes(id)).length) return false;
+  p.outfits[hero] = fit;
+  scheduleWrite();
+  return true;
+}
+export function getLooks(hero: Hero): (Outfit | null)[] {
+  return structuredCloneSafe(active().looks[hero] ?? [null, null, null]);
+}
+export function saveLook(hero: Hero, place: number, outfit: Outfit | null): void {
+  const list = getLooks(hero);
+  list[place] = outfit && cleanOutfit(outfit, hero);
+  active().looks[hero] = list;
+  scheduleWrite();
+}
+
+/** Kauft Waren aus outfit.ts (IDs des Spielstands). Alles oder nichts. */
+export function buyWares(ids: string[]): 'ok' | 'poor' | 'stars' {
+  const p = active(), open = ids.filter(id => wareOf(id) && !p.wardrobeOwned.includes(id));
+  if (open.some(id => (wareOf(id)!.stars ?? 0) > getTotalStars())) return 'stars';
+  const price = open.reduce((sum, id) => sum + wareOf(id)!.price, 0);
   if (p.totalCoins < price) return 'poor';
   p.totalCoins -= price;
-  p.ownedCosmetics.push(id);
-  p.equippedCosmetic = id; // frisch Gekauftes gleich anlegen
+  p.wardrobeOwned.push(...open);
   scheduleWrite();
   return 'ok';
 }
-
-export function getEquippedCosmetic(): string | null {
-  return active().equippedCosmetic;
-}
-
-/** Legt einen (besessenen) Hut an oder nimmt ihn ab (null). */
-export function setEquippedCosmetic(id: string | null): void {
+export function getGadget(): string | null { return active().gadget; }
+export function setGadget(id: string | null): void {
   const p = active();
-  if (id !== null && !p.ownedCosmetics.includes(id)) return; // nur Besessenes
-  p.equippedCosmetic = id;
+  if (id && !p.wardrobeOwned.includes('ding-' + id)) return;
+  p.gadget = id;
   scheduleWrite();
 }
-
-// ---- Garderobe / Shop & Ankleide (E1) — Multi-Slot ----
-// Besitz ist profilweit (einmal kaufen); getragen wird je Slot. Der Slot `kopf`
-// wird mit dem Legacy-Feld equippedCosmetic gespiegelt, damit das In-Game-
-// Hut-Rendering bis zur vollständigen Umstellung (E3) unverändert weiterläuft.
-
-/** Spiegelt den Kopf-Slot in die Alt-Felder (für den bestehenden Render-Pfad). */
-function mirrorKopfToLegacy(p: Profile): void {
-  const kopf = p.wardrobeEquipped.kopf ?? null;
-  p.equippedCosmetic = kopf;
-  if (kopf && !p.ownedCosmetics.includes(kopf)) p.ownedCosmetics.push(kopf);
-}
-
-export function getWardrobeOwned(): string[] {
-  return [...active().wardrobeOwned];
-}
-
-export function ownsItem(id: string): boolean {
-  return active().wardrobeOwned.includes(id);
-}
-
-/** Kopie der aktuell getragenen Teile je Slot. */
-export function getEquippedSlots(): Partial<Record<WardrobeSlot, string>> {
-  return { ...active().wardrobeEquipped };
-}
-
-export function getEquippedInSlot(slot: WardrobeSlot): string | null {
-  return active().wardrobeEquipped[slot] ?? null;
-}
-
-/**
- * Kauft ein Garderobe-Teil: prüft Besitz, Kontostand UND (optional) Sterne,
- * bucht Münzen ab, legt das Teil sofort im angegebenen Slot an. Sterne werden
- * NICHT verbraucht (Schwelle, keine Währung). Rückgabe wie buyCosmetic.
- */
-export function buyItem(id: string, price: number, slot: WardrobeSlot, starReq = 0):
-  'ok' | 'owned' | 'poor' | 'stars' {
+export function getPet(): string | null { return active().pet; }
+export function setPet(id: string | null): void {
   const p = active();
-  if (p.wardrobeOwned.includes(id)) return 'owned';
-  if (starReq > 0 && getTotalStars() < starReq) return 'stars';
-  if (p.totalCoins < price) return 'poor';
-  p.totalCoins -= price;
-  p.wardrobeOwned.push(id);
-  p.wardrobeEquipped[slot] = id; // frisch Gekauftes gleich anlegen
-  if (slot === 'kopf') mirrorKopfToLegacy(p);
-  scheduleWrite();
-  return 'ok';
-}
-
-/** Legt ein (besessenes) Teil im Slot an (id) oder nimmt es ab (null). */
-export function setEquippedInSlot(slot: WardrobeSlot, id: string | null): void {
-  const p = active();
-  if (id !== null && !p.wardrobeOwned.includes(id)) return; // nur Besessenes
-  if (id === null) delete p.wardrobeEquipped[slot];
-  else p.wardrobeEquipped[slot] = id;
-  if (slot === 'kopf') mirrorKopfToLegacy(p);
+  if (id && !p.wardrobeOwned.includes('tier-' + id)) return;
+  p.pet = id;
   scheduleWrite();
 }
 

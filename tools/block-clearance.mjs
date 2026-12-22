@@ -57,8 +57,8 @@ for(let i=0;i<20;i++){
 let p=start(5);
 place(p,124*32);await shot('pocket');place(p,52*32);await shot('beach');
 place(p,57*32);await shot('bank');
-place(p,28.5*32,417);g.testStep(32);stats.push(['pool',p.inPool,Math.round(p.y+p.height-416)]);
-keys.set('ArrowDown',true);g.testStep(9);stats.push(['dip',p.inPool,Math.round(p.y+p.height-416)]);
+const sea=p.y+p.height;place(p,28.5*32,sea+1);g.testStep(32);stats.push(['pool',p.inPool,Math.round(p.y+p.height-sea)]);
+keys.set('ArrowDown',true);g.testStep(9);stats.push(['dip',p.inPool,Math.round(p.y+p.height-sea)]);
 keys.clear();g.testStep(10);await shot('swim');
 keys.set('ArrowRight',true);g.testStep(55);stats.push(['exit',p.inPool,p.isDead,p.x/32]);
 p=start(19);const boss=g.entities.find(e=>e.type==='boss');place(p,boss.x-124);g.testStep(5);await shot('boss');

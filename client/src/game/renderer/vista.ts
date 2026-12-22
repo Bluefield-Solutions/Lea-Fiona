@@ -197,6 +197,17 @@ export function glow(color:string){
   halos.set(color,cv);return cv;
 }
 
+/** A patch of ground mist for whatever stands far behind a gap. */
+const mists=new Map<string,Canvas>();
+function mist(color:string){
+  const old=mists.get(color);
+  if(old)return old;
+  const [cv,c]=sheet(96,96),g=c.createRadialGradient(48,48,4,48,48,48);
+  g.addColorStop(0,color);g.addColorStop(.45,color+'c8');g.addColorStop(1,color+'00');
+  c.fillStyle=g;c.fillRect(0,0,96,96);
+  mists.set(color,cv);return cv;
+}
+
 function cutout(theme:string,p:Piece,look:Look,mode:'far'|'mid'|'front'){
   const [u,v,a,b]=PROPS[theme][p.n],k=props!.naturalWidth/1254;
   const wide=p.twin?Math.round(a*1.56):a, small=mode==='front'?.6:1;
@@ -288,6 +299,10 @@ export function middleGround(g:GameEngine){
         const flip=!p.twin&&hash(i+4)>.5;
         c.save();c.translate(x+(flip?pw:0),y);if(flip)c.scale(-1,1);
         c.drawImage(cv,0,0,pw,ph);c.restore();
+        if(!p.fly&&!p.hang){
+          c.globalAlpha=far?.6:.8;
+          c.drawImage(mist(look.haze),x-pw*.25,floor-ph*.05-16,pw*1.5,Math.max(64,ph*.4));c.globalAlpha=1;
+        }
         if(!p.lamp||far)continue;
         const [lx,ly,lr]=p.lamp,gx=x+pw*(flip?1-lx:lx),gy=y+ph*ly;
         const energy=.7+.14*beat+.1*Math.sin(i*3+t*.07)+.05*Math.sin(t*.19+i);

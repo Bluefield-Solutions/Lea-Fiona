@@ -349,10 +349,166 @@ def grin():
     for i in range(6): x = 30 + i * 9.4; y = 67.4 + 2.6 * math.sin(i * .7); a.put(a.poly((x - 4.6, y), (x + 4.6, y + .6), (x + .3, y + 10)), '#fffbe6', '#ffd9a0', bevel=1.8, line='#2a0c24', width=.6)
     return a
 
+# ---- Machines of the courses ----------------------------------------------
+WOOD=('#d79a58', '#8a4f28'); DARK='#2a1230'
+def barrel():
+    a = Art(56, 60); x, y = grid(a)
+    a.put(a.poly((15, 14), (41, 14), (48, 32), (44, 54), (12, 54), (8, 32)), *WOOD, bevel=3, dome=7, grain=.5, line=DARK, width=1.5, texture=np.abs(np.sin(x * .62)) ** 8 * -1.2)
+    a.put(a.box(11, 4, 34, 13, 5), '#6a3a20', '#3a1c14', bevel=2.4, line=DARK, width=1.4); a.put(a.oval(28, 8.6, 13.5, 4), '#24101c', '#12060e', bevel=1, line=DARK, width=.6)
+    for yy, w in ((19.5, 36), (44, 37)): gold(a, a.box(28 - w / 2, yy, w, 6, 2.4), 1.8); [a.put(a.oval(28 + d, yy + 3, 1.5), '#fff0b0', '#c07a18', bevel=1.4, width=.5) for d in (-12, 0, 12)]
+    m = a.poly((28, 26), (35.5, 34), (31, 34), (31, 41), (25, 41), (25, 34), (20.5, 34)); a.shadow(m); a.put(m, '#fff6da', '#ffd890', bevel=1.4, width=.8, line='#5a2418')
+    return a
+def swap(top, low, sign):
+    a = Art(32, 32); a.put(a.box(1, 1, 30, 30, 6), top, low, bevel=3.4, dome=2, gloss=.7, line=DARK, width=1.1)
+    q = {'sun': a.oval(16, 16, 6), 'moon': np.clip(a.oval(16, 16, 7) - a.oval(20, 14, 6.4), 0, 1)}[sign]
+    a.put(a.box(5.5, 5.5, 21, 21, 4), low, top, bevel=1.4, width=.7, line=DARK); a.put(q, '#fff8d8', '#ffe08a', bevel=2, dome=1, width=.8, line=DARK); return a
+def bigleaf():
+    a = Art(48, 18); m = a.poly((1.5, 7), (8, 2.6), (24, 1.5), (40, 3), (46.5, 8), (38, 13.5), (24, 16), (9, 13)); x, y = grid(a)
+    a.put(m, '#a8ea52', '#2f8f34', bevel=3, dome=2, gloss=.55, line='#12401c', width=1.2, texture=-1.1 * np.exp(-((y - 7.6) / .8) ** 2) - .5 * np.exp(-((((x + np.abs(y - 7.6) * .8) % 7) - 3.5) / .7) ** 2)); return a
+def shard():
+    a = Art(48, 18)
+    for p, c in ((((2, 4), (14, 1.5), (18, 9), (10, 16)), ('#d8b4ff', '#7a3cd8')), (((30, 2), (46, 4), (39, 15), (31, 10)), ('#c8a0ff', '#6a30c8')), (((12, 2), (33, 1.5), (36, 8), (24, 16.5), (13, 9)), ('#eed8ff', '#9a5cf0'))): a.put(a.poly(*p), *c, bevel=2.4, gloss=.95, line='#2a1058', width=1.1)
+    return a
+def lantern(on):
+    a = Art(30, 42); m, h = a.tube([(9, 11), (9, 5), (15, 2.6), (21, 5), (21, 11)], 1.4); a.put(m, *GOLD, height=h, line=INK, width=.8)
+    a.put(a.box(6, 12, 18, 22, 7), *(('#fff6b8', '#ffa52a') if on else ('#6f86a8', '#2c3a58')), bevel=4, dome=5, gloss=.8, line=DARK, hot=nd.gaussian_filter(a.oval(15, 24, 4.6, 6.5), 9) * 1.2 if on else None)
+    for x in (10.6, 19.4): m, h = a.tube([(x, 13), (x, 33)], .9); a.put(m, *GOLD, height=h, line=INK, width=.5)
+    gold(a, a.box(4, 9.4, 22, 5, 2)); gold(a, a.box(4, 33, 22, 5.5, 2)); return a
+def wonder():
+    a = Art(64, 64); cols = ('#ff5a8a', '#ff9a3a', '#ffe04a', '#6ae07a', '#4ac8ff', '#a07aff')
+    for i in range(6):
+        t = i * math.pi / 3 - .5; a.put(a.oval(32 + 16.5 * math.cos(t), 32 + 16.5 * math.sin(t), 13), '#ffffff', cols[i], bevel=4, dome=5, gloss=.6, line=DARK, width=1.3)
+        a.over(np.dstack([np.broadcast_to(rgb(cols[i]), a.px.shape[:2] + (3,)), nd.gaussian_filter(a.oval(32 + 17 * math.cos(t), 32 + 17 * math.sin(t), 9.5), 14) * .62]))
+    gold(a, a.oval(32, 32, 11), 4, dome=5)
+    for x in (28, 36): a.put(a.oval(x, 31, 1.7, 2.7), '#3a1420', '#200a14', bevel=1.4, gloss=.9, width=0)
+    m, h = a.tube([(28.5, 36), (30, 37.6), (32, 38.2), (34, 37.6), (35.5, 36)], .9); a.put(m, '#7a2418', height=h, width=0); return a
+def bud():
+    a = Art(34, 34); a.put(a.oval(17, 14, 10.5, 12), '#ff9ac8', '#d8327a', bevel=4, dome=4, gloss=.7, line='#4a0c30', width=1.2)
+    m, h = a.tube([(17, 3.5), (13.6, 10), (17, 17)], .8); a.put(m, '#8a1448', height=h, width=0)
+    a.put(a.poly((4, 20), (11, 17.6), (17, 24), (23, 17.6), (30, 20), (23, 31), (11, 31)), '#8ade48', '#2a8a34', bevel=2.6, gloss=.4, line='#12401c', width=1.1); return a
+def flail():
+    a = Art(44, 44)
+    for i in range(8): t = i * math.pi / 4 + .2; c, q = math.cos(t), math.sin(t); a.put(a.poly((22 + 12 * c - 5 * q, 22 + 12 * q + 5 * c), (22 + 21 * c, 22 + 21 * q), (22 + 12 * c + 5 * q, 22 + 12 * q - 5 * c)), '#ffe8b0', '#c88a4a', bevel=2, line=DARK)
+    a.put(a.oval(22, 22, 14), '#8a94c0', '#2c2f58', bevel=5, dome=5, gloss=.9, line=DARK, width=1.4); return a
+def link():
+    a = Art(14, 14); m, h = a.tube([(7 + 3.8 * math.cos(t), 7 + 3.8 * math.sin(t)) for t in np.linspace(0, 6.3, 20)], 1.9); a.put(m, '#c8d2ec', '#7480a8', height=h, gloss=.8, line=DARK); return a
+def stamp():
+    a = Art(72, 72); a.put(a.box(3, 3, 66, 60, 9), '#a8b0d0', '#4c5080', bevel=5, dome=3, grain=.7, line=DARK, width=1.7)
+    for i in range(5): x = 8 + i * 14; a.put(a.poly((x - 5, 60), (x + 5, 60), (x, 70.5)), '#fff2d0', '#d8a868', bevel=2, line=DARK)
+    for q in (-1, 1):
+        x = 36 + q * 14; a.put(a.oval(x, 28, 9, 9.6), '#fffdf0', '#ffe2a8', bevel=3, line=DARK, width=1.3); a.put(a.oval(x - q * 1.5, 30.4, 4.6), '#c8283c', '#6a0c24', bevel=3, gloss=.9, width=.5)
+        m, h = a.tube([(x - 11, 17 - q * -4), (x + 11, 17 + q * -4)], 3.2); a.put(m, '#3c3f6c', '#26284c', height=h, line=DARK)
+    m, h = a.tube([(22, 50), (29, 45.5), (43, 45.5), (50, 50)], 2.2); a.put(m, '#26183c', height=h, width=0); return a
+def rail_wheel(a, x, y, r): a.put(a.oval(x, y, r), '#aab4d8', '#4a5078', bevel=2.4, line=DARK, width=1.2); gold(a, a.oval(x, y, r * .42), 1.6, width=.7)
+def cart():
+    a = Art(104, 46)
+    for x in (24, 80): rail_wheel(a, x, 36, 8.6)
+    a.put(a.poly((3, 6), (101, 6), (91, 33), (13, 33)), '#b06a3c', '#5e2f22', bevel=3, dome=2, grain=.6, line=DARK, width=1.5)
+    a.put(a.box(1.5, 1.8, 101, 8, 3), '#a8b2d6', '#59608c', bevel=2.4, gloss=.8, line=DARK, width=1.3)
+    for x in (20, 52, 84): a.put(a.box(x - 3.4, 9, 6.8, 23.5, 1.6), '#98a2c8', '#4e5480', bevel=1.8, line=DARK, width=.8); a.put(a.oval(x, 14, 1.5), '#ffffff', '#8a94b8', bevel=1.4, width=.4)
+    return a
+def wagon():
+    a = Art(168, 66)
+    for x in (30, 54, 114, 138): rail_wheel(a, x, 57, 7.6)
+    a.put(a.box(3, 8, 162, 46, 9), '#ff6a54', '#b82440', bevel=4, dome=2, gloss=.7, line=DARK, width=1.5); a.put(a.box(4.5, 39, 159, 6, 2), '#fff2c8', '#ffd27a', bevel=1.4, width=.6, line='#6a1024')
+    for i in range(5): x = 13 + i * 29.4; m = a.box(x, 15, 24, 19, 4); a.put(m, '#bff0ff', '#3a78c8', bevel=1.8, gloss=.8, line='#4a0c20', width=1.2); a.over(np.dstack([np.ones(m.shape + (3,)), np.minimum(m, a.poly((x + 4, 34), (x + 12, 15), (x + 17, 15), (x + 9, 34))) * .4]))
+    a.put(a.box(1.5, 1.8, 165, 9, 4), '#e8eefc', '#98a4cc', bevel=2.6, gloss=.7, line=DARK, width=1.3); return a
+def log():
+    a = Art(112, 30); x, y = grid(a); a.put(a.box(2, 3, 108, 22, 10), *WOOD, bevel=9, grain=.5, line=DARK, width=1.4, texture=np.sin(y * 2.2 + np.sin(x * .16) * 1.6) * .32)
+    a.put(a.oval(101, 14, 8, 10.6), '#f4cf98', '#c08848', bevel=2, line=DARK); a.put(a.oval(101, 14, 4.6, 6.4), '#d8a468', '#b07838', bevel=1, width=.5, line='#6a3a1c')
+    for q in (28, 72): m, h = a.tube([(q, 2.6), (q + 2.4, 14), (q, 25.6)], 2.4); a.put(m, '#f2d692', '#b8803c', height=h + np.sin(y * 3) * .4, line=INK, width=.8)
+    return a
+def comet():
+    a = Art(120, 44)
+    for i, (r, c) in enumerate(((13, ('#6a8cff', '#5a30d8')), (9.5, ('#7ad8ff', '#4a7cff')), (6, ('#f4fdff', '#a8ecff')))): a.put(a.poly((2 + i * 10, 22), (60, 22 - r), (100, 22 - r), (100, 22 + r), (60, 22 + r)), *c, bevel=3, gloss=.3, line='#241058', width=1 if i == 0 else 0)
+    a.put(a.oval(96, 23, 20), '#ffe6a0', '#e07a2c', bevel=5, dome=5, grain=.6, line=DARK, width=1.4)
+    for x, y, r in ((90, 30, 4), (104, 19, 3.2), (103, 33, 2.4)): a.put(a.oval(x, y, r), '#c86a2c', '#f0a85a', bevel=1.4, width=.4)
+    a.put(a.box(20, 3, 96, 7.6, 3.6), '#dff6ff', '#6aa8f0', bevel=2.4, gloss=.9, line='#241058', width=1.2); return a
+def sled():
+    a = Art(104, 36)
+    for y0 in (0, 1): m, h = a.tube([(4, 31), (86, 31), (96, 27), (100, 18), (95, 12)], 2.2); a.put(m, *GOLD, height=h, line=INK)
+    for x in (18, 50, 80): a.put(a.box(x, 9, 5, 21, 1.6), '#8a4a30', '#5a2a20', bevel=1.4, line=DARK)
+    a.put(a.box(2, 2, 92, 10, 4), '#ff6a6a', '#c02048', bevel=3, dome=1, gloss=.8, line=DARK, width=1.4); a.put(a.box(8, 4, 80, 2.6, 1.2), '#ffe2b0', width=0); return a
+def balloon():
+    a = Art(104, 124); C = 52
+    for i, c in enumerate((('#ff6a6a', '#b8204c'), ('#ffe06a', '#e8881c'), ('#5ac8ff', '#2460c8'), ('#ffe06a', '#e8881c'), ('#ff6a6a', '#b8204c'))):
+        m = np.clip(a.oval(C, 38, 36 - 0, 36) , 0, 1); x, y = grid(a); u = (x - C) / np.maximum(1, np.sqrt(np.clip(36 ** 2 - (y - 38) ** 2, 1, None))); band = (u > -1.02 + i * .408) & (u <= -1.02 + (i + 1) * .408)
+        d = np.sqrt(np.clip(1 - ((x - C) / 37) ** 2 - ((y - 38) / 37) ** 2, 0, 1)) * 26
+        a.put(m * band, *c, height=d, gloss=.8, line=DARK, width=.7)
+    for x in (24, 80): m, h = a.tube([(C + (x - C) * .8, 62), (x - (x - C) * .1, 98)], .9); a.put(m, '#f2d692', '#b8803c', height=h, line=INK, width=.5)
+    x, y = grid(a); a.put(a.poly((12, 100), (92, 100), (84, 121), (20, 121)), '#e8b068', '#9a5c2c', bevel=3, line=DARK, width=1.3, texture=np.sin(x * 1.3) * np.sin(y * 1.3) * .6)
+    a.put(a.box(5, 96, 94, 7, 3.2), '#f6cf90', '#b87a3c', bevel=2.4, line=DARK, width=1.2); return a
+def bumper():
+    a = Art(48, 48); gold(a, a.oval(24, 24, 21), 3); a.put(a.oval(24, 24, 16), '#ff7ac0', '#c01c78', bevel=4, dome=6, gloss=.9, line='#4a0830', width=1.1)
+    a.put(a.poly(*[(24 + (9 if i % 2 == 0 else 4) * math.sin(i * math.pi / 5), 24 - (9 if i % 2 == 0 else 4) * math.cos(i * math.pi / 5)) for i in range(10)]), '#fffbe0', '#ffd860', bevel=1.8, line='#7a1048', width=.8); return a
+def gong():
+    a = Art(72, 78)
+    for x in (6, 66): m, h = a.tube([(x, 75), (x, 8)], 3); a.put(m, '#d8453a', '#8a1c2c', height=h, line=DARK)
+    m, h = a.tube([(2.8, 8), (69, 8)], 3); a.put(m, '#d8453a', '#8a1c2c', height=h, line=DARK); gold(a, a.oval(36, 40, 24), 3, dome=3); a.put(a.oval(36, 40, 15), '#ffe27a', '#c87414', bevel=2, dome=2, gloss=.8, line=INK, width=.8); a.put(a.oval(36, 40, 6), '#fff2b0', '#e8a02c', bevel=3, dome=2, gloss=.9, line=INK, width=.7); return a
+
+def smooth(*p, n=14):
+    """Closed curve through the points."""
+    p = np.array(p, float); m = len(p); out = []
+    for i in range(m):
+        a, b, c, d = p[i - 1], p[i], p[(i + 1) % m], p[(i + 2) % m]
+        for t in np.linspace(0, 1, n, endpoint=False): out.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out
+def scales(a, size, deep):
+    """Rows of round scales as relief, each lying over the one below."""
+    x, y = grid(a); best = np.zeros(x.shape)
+    for r in range(int(a.h / size * 1.7) + 2):
+        cy = r * size * .6; u = (x / size + (r % 2) * .5) % 1 - .5
+        d = np.hypot(u * size, (y - cy) * .92) / (size * .62)
+        best = np.where((d < 1) & (y > cy - size * .3), (1 - d ** 2) * .5 + .5 * np.clip((y - cy) / size + .5, 0, 1), best)
+    return best * deep
+def eye(shut):
+    """A dragon's eye in the rock: scaly skin, horny brow, golden iris."""
+    a = Art(120, 76)
+    for x, y, tx, ty, w in ((26, 24, 14, 6, 6), (42, 17, 34, 1.5, 7), (60, 14, 58, .8, 7), (78, 16, 83, 1.5, 7), (95, 23, 105, 7, 6)):
+        a.put(a.poly(*smooth((x - w, y + 3), (tx, ty), (x + w, y + 3), (x, y + 8))), '#f6e2a8', '#a8743a', bevel=3, dome=2, gloss=.6, line='#0c1c20', width=1.4)
+    skin = a.poly(*smooth((3.5, 45), (22, 24), (60, 12), (97, 22), (116.5, 41), (98, 62), (60, 72), (21, 64)))
+    a.put(skin, '#4aa86a', '#15523f', bevel=7, dome=6, texture=scales(a, 10, 1.7), gloss=.35, line='#0c1c20', width=1.8)
+    slit = a.poly(*smooth((13, 44), (32, 29), (60, 22), (89, 28), (108, 41), (90, 54), (60, 60), (31, 55)))
+    if shut:
+        a.shadow(slit, 0, 0, 2.4, .7)
+        lid = a.poly(*smooth((14, 45), (32, 28), (60, 21), (89, 27), (107, 42), (88, 55), (60, 60.5), (32, 56)))
+        a.put(lid, '#86d67c', '#2a7a50', bevel=5, dome=9, texture=scales(a, 8, 1.1), gloss=.45, line='#0c2a20', width=1.2)
+        h, z = a.tube([(14, 45), (24, 51), (36, 55.4), (48, 58), (60, 58.8), (73, 58), (85, 55), (97, 49.6), (107, 42)], 2); a.put(h, '#123a2a', height=z, width=0)
+        for x, y, dx in ((36, 56, -3), (48, 58.6, -1.6), (60, 59.4, 0), (73, 58.6, 1.6), (85, 55.6, 3)):
+            a.put(a.poly((x - 2.2, y), (x + dx, y + 7), (x + 2.2, y)), '#1a4a36', '#0c2a20', bevel=1, width=0)
+        return a
+    a.shadow(slit, 0, 0, 2.6, .9)
+    a.put(slit, '#fff4b8', '#f0b04a', bevel=4, dome=4, gloss=.5, line='#0c2a20', width=1.6)
+    x, y = grid(a); turn = np.arctan2(y - 41, x - 61); far = np.hypot(x - 61, y - 41)
+    iris = np.minimum(slit, a.oval(61, 41, 18.5))
+    ray = (np.sin(turn * 23) + np.sin(turn * 41 + 1) * .7) * np.clip(far / 18, 0, 1) * .5
+    a.put(iris, '#ffc21a', '#f0581a', bevel=3, dome=4, texture=ray, gloss=.4, width=1, line='#7a2a08')
+    glow = np.clip(1 - np.abs(far - 9) / 5, 0, 1) * iris * .55; a.over(np.dstack([np.broadcast_to(rgb('#fff08a'), glow.shape + (3,)), glow]))
+    a.put(np.minimum(slit, a.poly(*smooth((61, 22), (66, 41), (61, 60), (56, 41)))), '#2a0c10', '#12040a', bevel=2, gloss=.9, width=0)
+    top = np.clip(nd.gaussian_filter(1 - nd.shift(slit, (7 * K, 0)), 2 * K), 0, 1) * slit * .5   # the brow shades the eye
+    s_ = np.dstack([np.broadcast_to(rgb('#3a1430'), top.shape + (3,)), top]); a.over(s_)
+    a.put(a.oval(69, 32.5, 3.8, 3.2), '#ffffff', width=0); a.put(a.oval(54, 49, 1.7), '#fff6d0', width=0)
+    return a
+
+def floe():
+    a = Art(36, 24); a.put(a.poly((1.5, 4), (10, 1.6), (26, 2), (34.5, 5), (31, 15), (22, 22), (12, 20), (4, 13)), '#f2fdff', '#5aa8e8', bevel=3, dome=2, gloss=.95, line='#1c3a78', width=1.2)
+    m, h = a.tube([(9, 7), (15, 12), (13, 17)], .7); a.put(m, '#8ad0f6', height=h, width=0); return a
+def puff():
+    a = Art(44, 28); m = a.oval(10, 16, 8.5, 8)
+    for x, y, r in ((19, 11, 9.4), (30, 12, 8.6), (36, 17, 6.6), (22, 18, 9), (30, 19, 7)): m = np.maximum(m, a.oval(x, y, r, r * .9))
+    a.put(m, '#ffffff', '#9ec4f4', bevel=5, dome=4, gloss=.3, line='#4a6ab8', width=1.2); return a
+def slab():
+    a = Art(36, 24); x, y = grid(a); a.put(a.poly((1.5, 3), (34.5, 2), (33, 13), (27, 21), (18, 18), (9, 22), (3, 12)), '#c8a898', '#5c4258', bevel=3, dome=2, grain=1, line=DARK, width=1.3); m, h = a.tube([(20, 3), (17, 9), (21, 15)], .8); a.put(m, '#3a2438', height=h, width=0); return a
+def surf():
+    a = Art(128, 24); x, y = grid(a); a.put(a.poly((2, 9), (14, 4), (64, 2.4), (112, 4), (126, 10), (112, 17), (64, 20), (14, 17)), '#ffe88a', '#ff8a3a', bevel=4, dome=4, gloss=.9, line='#5a1c2c', width=1.4)
+    a.put(a.poly((12, 8), (64, 6.6), (116, 9), (64, 11)), '#ff5a7a', '#d02c5a', bevel=1.4, width=0); a.put(a.poly((22, 17), (34, 17.5), (28, 23.4)), '#3ac8d8', '#1a7898', bevel=1.4, line='#0a3048', width=.8); return a
+
 LIST = dict(note=(note,), pearl=(pearl, True), pearlOff=(pearl, False), pad=(pad,), coil=(coil,), base=(base,), switch=(switch, False), switchDown=(switch, True),
     gate=(gate,), lock=(lock,), thorns=(thorns,), vine=(vine,), weed=(vine, True), rope=(rope,), knot=(knot,), ring=(ring,), arrow=(arrow,),
     pipeTop=(pipe_top,), pipeBody=(pipe_body,), pole=(pole,), foot=(foot,), ball=(ball,), star=(star,), cloth=(cloth,), spikes=(spikes,), warn=(warn,), gem=(gem,),
-    plank=(plank,), bell=(bell,), clock=(clock,), board=(board,), spent=(spent,), hoop=(hoop, '#ff6a4a', '#c2243a'), hoopBlue=(hoop, '#5aa8ff', '#2450c8'), emitter=(emitter,), wheel=(wheel,), grin=(grin,))
+    plank=(plank,), bell=(bell,), clock=(clock,), board=(board,), spent=(spent,), hoop=(hoop, '#ff6a4a', '#c2243a'), hoopBlue=(hoop, '#5aa8ff', '#2450c8'), emitter=(emitter,), wheel=(wheel,), grin=(grin,),
+    barrel=(barrel,), sun=(swap, '#ff8a5a', '#d02c4c', 'sun'), moon=(swap, '#6aa8ff', '#3438c0', 'moon'), bigleaf=(bigleaf,), shard=(shard,), lantern=(lantern, False), lanternOn=(lantern, True),
+    wonder=(wonder,), bud=(bud,), flail=(flail,), link=(link,), stamp=(stamp,), cart=(cart,), wagon=(wagon,), log=(log,), comet=(comet,), sled=(sled,), balloon=(balloon,), bumper=(bumper,), gong=(gong,), eye=(eye, False), lid=(eye, True), floe=(floe,), puff=(puff,), slab=(slab,), surf=(surf,))
 def run(item): name, (f, *arg) = item; return name, f(*arg).image()
 
 if __name__ == '__main__':

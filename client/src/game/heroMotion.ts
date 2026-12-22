@@ -19,7 +19,7 @@ export function strideDistance(period:number,pace:number) {
   return period*(.4+.6*pace);
 }
 
-class Pose {
+export class Pose {
   cycle=0; lead=1; gait=0; pace=0; lean=0; pitch=0; slope=0;
   air=0; vertical=0; crouch=0; slide=0; brake=0; wall=0; dive=0;
   swim=0; climb=0; grip=0; reach=0; climbCycle=0; turn=0; hurt=0;
@@ -239,7 +239,7 @@ export class HeroMotion {
     // The second jump is a trick: a somersault or a pirouette.
     // The gymnast has three: an open somersault in a split, a tucked one and a
     // pirouette.
-    if(p.doubleJumpedThisFrame && !this.trick && !this.figure){this.trick=1;this.way=1;this.somersault=this.tricks++%3;}
+    if((p.doubleJumpedThisFrame || p.jumpedThisFrame && p.jumpKind==='hoch') && !this.trick && !this.figure){this.trick=1;this.way=1;this.somersault=this.tricks++%3;}
     const spins=p.character==='fiona'||p.character==='vio'||gymnast&&this.somersault===2;
     if(this.trick){
       const k=spins?'spin':'flip';

@@ -1,0 +1,115 @@
+/* The shop fills the screen: the hero on the left, the goods on the right. */
+.ls-shop {
+  position:absolute; inset:0; z-index:44; display:flex; outline:none; color:#2b2038; overflow:hidden;
+  font:600 15px/1.2 'Nunito',ui-rounded,'Arial Rounded MT Bold','Segoe UI',system-ui,sans-serif;
+  padding:0 max(env(safe-area-inset-right),0px) 0 max(env(safe-area-inset-left),0px);
+  background:#f6ead2; animation:ls-in .22s ease-out; user-select:none; -webkit-user-select:none;
+}
+@keyframes ls-in { from { opacity:0; transform:scale(1.02) } }
+.ls-shop button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; border:0; padding:0; background:none }
+.ls-shop button:focus-visible { outline:3px solid #1f76d2; outline-offset:2px }
+.ls-stage {
+  flex:0 0 clamp(212px,33%,420px); display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 10px;
+  background:
+    radial-gradient(ellipse 62% 12% at 50% 73%,#fff3c999,transparent),
+    radial-gradient(ellipse 80% 60% at 50% 36%,#8fe0d8 0,#3f9fae 60%,transparent 61%) 50% 0/100% 100% no-repeat,
+    linear-gradient(#2e8294,#1f5b79 72%,#7a4a2c 72.2%,#a5683b 74%,#8a5430);
+  box-shadow:inset -8px 0 14px -8px #0a22356b;
+}
+.ls-heroes { display:grid; grid-template-columns:repeat(4,auto); gap:4px; width:100%; justify-content:center }
+.ls-heroes button,.ls-moves button {
+  min-height:44px; padding:0 9px; border-radius:14px; background:#0c3346b8; color:#eafcff; font-size:14px;
+  display:inline-flex; align-items:center; justify-content:center; gap:4px
+}
+.ls-shop .ls-heroes [aria-pressed=true],.ls-shop .ls-moves [aria-pressed=true] { background:linear-gradient(#fff1a8,#ffc13f); color:#4a2410 }
+.ls-figure { flex:1 1 0; width:100%; min-height:0; filter:drop-shadow(0 3px 3px #0b213a55) }
+.ls-moves { display:flex; gap:5px }
+.ls-moves .lf-icon { width:18px; height:18px }
+.ls-looks { display:flex; gap:8px }
+.ls-looks>span { position:relative }
+.ls-looks button { width:52px; height:52px; border-radius:15px; background:#fff7e3e8; display:grid; place-items:center;
+  box-shadow:0 2px 0 #4c2a18; overflow:visible
+}
+.ls-looks b { font-size:26px; color:#a07a58 }
+.ls-shop .ls-drop {
+  position:absolute; top:-10px; right:-13px; width:28px; height:28px; border-radius:50%; background:#fff; color:#9c2b3c; font:700 19px/26px system-ui;
+  border:1px solid #d8b69a
+}
+.ls-goods { flex:1; min-width:0; display:flex; flex-direction:column }
+.ls-goods header {
+  display:flex; align-items:center; gap:8px; padding:8px 14px 7px; color:#fff6dc;
+  background:repeating-linear-gradient(90deg,#d8434e 0 34px,#fff2dc 34px 68px) 0 100%/100% 8px no-repeat,linear-gradient(#7d2437,#a7323f);
+  padding-bottom:14px;
+}
+.ls-goods h2 { margin:0 auto 0 0; font-size:24px; letter-spacing:.01em; text-shadow:0 2px #4a0f1f }
+.ls-purse {
+  display:inline-flex; align-items:center; gap:5px; min-height:36px; padding:0 12px; border-radius:18px; background:#3f0f1f9e;
+  font-size:18px; font-variant-numeric:tabular-nums
+}
+.ls-coin {
+  display:inline-block; width:1.05em; height:1.05em; border-radius:50%; flex:none; border:1.5px solid #94530c;
+  background:radial-gradient(circle at 34% 28%,#fffbd0 0 14%,transparent 15%),radial-gradient(circle,#f7a81c 0 38%,#ffd64a 40% 70%,#f3a417 72%)
+}
+.ls-shop .ls-done { min-height:44px; padding:0 18px; border-radius:16px; background:linear-gradient(#fff4a8,#ffb93a); color:#42230d; font-size:17px; box-shadow:0 3px 0 #5e1b24 }
+.ls-goods nav { display:flex; gap:3px; padding:6px 8px 0; background:#e9d5b1; box-shadow:inset 0 -2px #cfae80 }
+.ls-goods nav button {
+  flex:1 1 0; min-width:0; min-height:54px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:0; padding:2px 0 4px;
+  border-radius:13px 13px 0 0; background:#dcc194
+}
+.ls-goods nav span { font-size:14px; line-height:16px; letter-spacing:-.03em; max-width:100%; overflow:hidden; white-space:nowrap }
+.ls-goods nav [aria-selected=true] { background:#fdf5e4; box-shadow:0 -2px 0 #e2505a }
+.ls-body { flex:1; min-height:0; overflow-y:auto; padding:10px 12px; background:#fdf5e4; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:#d3a873 transparent }
+.ls-tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:9px }
+.ls-tile {
+  display:flex; flex-direction:column; align-items:center; border-radius:16px!important; padding:5px 3px 6px!important; background:#fff!important;
+  box-shadow:0 0 0 1.5px #e3caa0,0 3px 0 #dcc094; transition:transform .12s
+}
+.ls-tile:active { transform:scale(.96) }
+.ls-pic { width:76px; height:70px; display:grid; place-items:center; overflow:hidden; border-radius:12px }
+.ls-tile b { font-size:14px; font-weight:750; text-align:center; line-height:16px; min-height:16px; hyphens:auto }
+.ls-tile em { font-style:normal; font-size:15px; display:inline-flex; align-items:center; gap:4px; color:#7a4708; font-weight:800; margin-top:2px }
+.ls-tile[data-own=true] em { color:#1d7a4d }
+.ls-tile[aria-pressed=true] { box-shadow:0 0 0 3.5px #e2505a,0 4px 0 #b83945; background:#fff7dd!important }
+.ls-row { margin-top:10px }
+.ls-row h3 { margin:0 0 7px; font-size:15px; display:flex; gap:6px; color:#6a4a34 }
+.ls-row h3 button { min-height:44px; padding:0 14px; border-radius:14px; background:#ecdcbd; display:inline-flex; align-items:center; gap:8px }
+.ls-row h3 button::before { content:""; width:18px; height:18px; border-radius:50%; background:var(--dot); border:2px solid #fff; box-shadow:0 0 0 1px #a98b69 }
+.ls-row h3 [aria-pressed=true] { background:#fff; box-shadow:0 0 0 3px #e2505a }
+.ls-paints,.ls-prints { display:flex; flex-wrap:wrap; gap:9px; padding:3px }
+.ls-paints button,.ls-prints button { position:relative; width:46px; height:46px; border-radius:50% }
+.ls-paints button:not(.ls-none) { background:radial-gradient(circle at 34% 28%,#ffffffa6,transparent 36%),radial-gradient(circle at 62% 74%,#0000002e,transparent 62%),var(--paint)!important; box-shadow:0 0 0 2px #fff,0 0 0 3.5px #c9aa80 }
+.ls-prints button { border-radius:14px; width:54px; height:54px; overflow:visible; box-shadow:0 0 0 2px #fff,0 0 0 3.5px #c9aa80 }
+.ls-prints canvas { width:100%; height:100%; border-radius:13px; display:block }
+.ls-shop .ls-none { background:linear-gradient(135deg,#fff 46%,#d9434f 47% 53%,#fff 54%); box-shadow:0 0 0 2px #fff,0 0 0 3.5px #c9aa80 }
+.ls-shop .ls-paints [aria-pressed=true],.ls-shop .ls-prints [aria-pressed=true] { box-shadow:0 0 0 3px #fff,0 0 0 6.5px #e2505a }
+.ls-paints em,.ls-prints em {
+  position:absolute; bottom:-6px; left:50%; transform:translateX(-50%); font-weight:800;font-size:14px;line-height:17px; font-style:normal; font-size:14px; line-height:17px;
+  padding:0 6px; border-radius:9px; background:#fff3c4; color:#6d3d05; border:1px solid #dba845; white-space:nowrap
+}
+.ls-goods footer { display:flex; align-items:center; gap:8px; min-height:58px; padding:6px 12px; background:#e9d5b1; box-shadow:0 -2px #cfae80 }
+.ls-goods footer p { flex:1; min-width:0; margin:0; font-size:15px; line-height:18px; max-height:38px; overflow:hidden }
+.ls-shop .ls-back { min-height:46px; padding:0 13px; border-radius:15px; background:#fff8e8; box-shadow:0 0 0 1.5px #cdab7c }
+.ls-shop .ls-buy {
+  min-height:46px; padding:0 18px; border-radius:16px; font-size:18px; color:#fff; background:linear-gradient(#43b877,#1f8150);
+  box-shadow:0 3px 0 #0f4f30; display:inline-flex; align-items:center; gap:7px; font-variant-numeric:tabular-nums; white-space:nowrap
+}
+.ls-shop .ls-buy[data-short=true] { background:linear-gradient(#a58f7c,#7c6757); box-shadow:0 3px 0 #54443a }
+@media (max-height:420px) {
+  .ls-stage { padding:6px 8px; gap:4px }
+  .ls-goods header { padding:5px 10px 12px }
+  .ls-goods footer { min-height:54px; padding:4px 10px }
+}
+/* Upright: the hero above the goods. */
+@media (orientation:portrait) {
+  .ls-shop { flex-direction:column; padding:max(env(safe-area-inset-top),0px) 0 max(env(safe-area-inset-bottom),0px) }
+  .ls-stage { flex:0 0 38% }
+  .ls-goods nav { overflow-x:auto }
+  .ls-goods nav button { flex:0 0 66px }
+}
+.lf-reduce-motion .ls-shop { animation:none }
+
+/* Little width: only the open department shows its name. */
+@media (max-width:800px) and (orientation:landscape) {
+  .ls-goods nav [aria-selected=false] span { display:none } .ls-goods nav [aria-selected=true] { flex:0 0 74px!important }
+  .ls-goods nav button { min-height:44px; justify-content:center }
+}

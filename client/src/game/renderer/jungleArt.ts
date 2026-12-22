@@ -64,6 +64,18 @@ export function jungleBackdrop(r: Renderer, camera: Camera) {
       const x = 56 + i*491 - camera.x*.43;
       if (x < -180 || x > w+145) continue;
       const s = 97 + (i*37 % 58);
+      // Far ledges carry the plants, so that they stand on something over a gap too.
+      if (bottom < h && jungleGround?.naturalWidth) {
+        const k = jungleGround.naturalWidth/416, deep = Math.max(60, h-bottom+20);
+        c.save();
+        c.beginPath();c.moveTo(x-74,bottom+16);c.quadraticCurveTo(x-60,bottom+2,x-30,bottom+4);c.lineTo(x+58,bottom+3);
+        c.quadraticCurveTo(x+88,bottom+4,x+90,bottom+18);c.quadraticCurveTo(x+66,bottom+deep*.5,x+58,bottom+deep);
+        c.lineTo(x-46,bottom+deep);c.quadraticCurveTo(x-54,bottom+deep*.5,x-74,bottom+16);c.clip();
+        c.drawImage(jungleGround,(i*61%200)*k,0,170*k,96*k,x-78,bottom-2,170,96);
+        c.fillStyle='#3f2415';c.fillRect(x-78,bottom+94,170,deep);
+        c.fillStyle='#8fd8c86b';c.fillRect(x-78,bottom-4,170,deep+8);
+        c.restore();
+      }
       c.globalAlpha = .72;
       if (i%3!==1) stamp(c,plants,foliage[2],x-s*.36,bottom-s+14,s*.72,s);
       c.globalAlpha = 1;

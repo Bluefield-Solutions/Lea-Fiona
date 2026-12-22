@@ -30,7 +30,7 @@ try {
     await capture('title');
     const start = async () => {
       if (await select.isVisible()) await (touch ? select.tap() : select.click());
-      const level = page.locator('[aria-label^="Level 1:"]');
+      const level = page.getByTestId('button-level-0');
       await (touch ? level.tap() : level.click());
       await page.waitForFunction(()=>window.__game?.state==='playing');
     };

@@ -146,7 +146,7 @@ const count=await page.evaluate(()=>{
    const p=g.player;
    if(big)p.powerUp();
    const face=(direction===1?95:98)*32, stop=direction===1?face-p.width:face;
-   p.x=stop-direction*41;p.y=13*32-p.height;p.velX=direction*75;p.velY=0;
+   p.x=stop-direction*41;p.y=g.level.groundRow*32-p.height;p.velX=direction*75;p.velY=0;
    const hit=g.physics.moveEntity(p);
    if(p.x!==stop||p.velX!==0||hit.wallDir!==direction)throw Error('Vaulting box side collision');
  }

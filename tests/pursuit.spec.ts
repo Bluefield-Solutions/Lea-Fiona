@@ -1,15 +1,18 @@
 import { test,expect } from '@playwright/test';
 
-test('both lanes, collapse, recovery and finish work on every route',async({page})=>{
+const CHASES=[0,6,7,11,16,17];
+test('both lanes, collapse, recovery and finish work where there is a chase',async({page})=>{
   test.setTimeout(80000);
   await page.goto('/');await page.waitForFunction(()=>!!(window as any).__game);
-  const failures=await page.evaluate(()=>{
+  const failures=await page.evaluate(worlds=>{
     const g=(window as any).__game, issues:string[]=[];
     g.stop();g.setUiPaused(false);
     for(let i=0;i<20;i++)for(const hero of ['fiona','lea','vio','stephan']){
       g.selectedCharacter=hero;g.currentLevelIndex=i;g.restartCurrentLevel();
       const p=g.player,q=g.pursuit,base=q.row*32;
       const check=(v:boolean,why:string)=>{if(!v)issues.push(g.level.theme+' '+hero+' '+why);};
+      check(q.enabled===worlds.includes(i),'chase');
+      if(!q.enabled)continue;
       for(let j=0;j<q.panels.length;j++){
         check(g.physics.isOneWay(q.left+j,q.row),'bridge');
         check(g.physics.isSolid(q.left+j,q.ground),'floor');
@@ -29,7 +32,7 @@ test('both lanes, collapse, recovery and finish work on every route',async({page
       check(p.score===score,'duplicate');
     }
     return issues;
-  });
+  },CHASES);
   expect(failures).toEqual([]);
 });
 
