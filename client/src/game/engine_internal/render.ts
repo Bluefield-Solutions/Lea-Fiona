@@ -9,23 +9,20 @@ import { column, gate as paintGate, lift, objectTile, put, skinAt, swingRope, tu
 import { aura, bubble, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
 import { drawCreature } from '../renderer/creatures';
-import { cockpit, keyboard, shieldLight, saucer, alienPilot } from '../renderer/cockpit';
-import { lavaPool, ledge, worldBackdrop, worldGround, paintBank, bankTile, worldEnemy } from '../renderer/worldArt';
+import { cockpit, keyboard, shieldLight, saucer } from '../renderer/cockpit';
+import { lavaPool, ledge, worldBackdrop, worldGround, paintBank, bankTile } from '../renderer/worldArt';
 import { bonusGrotto, pool, jungleStar, jungleBrick, poolSurface, jungleLandmarks, jungleTimber, isCliff } from '../renderer/jungleRocks';
-import { Art, jungleObject, jungleGround, paintJungleBank, jungleBackdrop, jungleForeground } from '../renderer/jungleArt';
+import { jungleGround, paintJungleBank, jungleBackdrop, jungleForeground } from '../renderer/jungleArt';
 // All canvas drawing for the active frame. Pulled out of engine.render()
 // so the long per-entity-type switch + theme-ambient dispatch lives in
 // its own file. Reads engine state but does NOT mutate gameplay state.
-import { TILE_SIZE, GameState, TileType, EntityType, SWING_AMP, SWING_DRIVE, SEAGULL_DIVE_SPEED, SEAGULL_SPEED, ROPE_SWING_AMP, ROPE_SWING_DRIVE } from '../constants';
+import { TILE_SIZE, GameState, TileType, SWING_AMP, SWING_DRIVE, ROPE_SWING_AMP, ROPE_SWING_DRIVE } from '../constants';
 import {
-  Coin, SpinningCoin, SpecialCoin, Goomba, Koopa, Boss, Bat, PowerUp, SpikeBall, Hornet, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
-  BombOmb, BombExplosion, PlayerFireball, Spider, Crab, Jellyfish,
-  Kangaroo, DeerBoss, SnakeBoss, Rat, TrashCan, Geyser, RatBoss, Snake, Fireball, Ghost, Fish, Wizard, MagicBolt, PiranhaPlant,
-  BanzaiBill, CharginChuck, BigBoo,
-  Particle, FloatingText,
-  Ape, Seagull, LavaSlime, Yeti, Knight, MiniUFO, BabyDragon, DragonEgg,
-  Coconut, Snowball, UFOLaser,
+  Coin, SpinningCoin, SpecialCoin, Boss, PowerUp, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
+  BombExplosion, PlayerFireball, Geyser, Fireball, MagicBolt, PiranhaPlant, Foe, DragonEgg,
+  Particle, FloatingText, Coconut, Snowball, Missile,
 } from '../entities';
+import { drawAnnouncement, drawChampion, drawFinale, drawFoe, drawMissile, finaleRuns, landingDust } from '../renderer/finale';
 import type { GameEngine } from '../engine';
 import { isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
 import { smoothGroundY, isInHill } from '../terrain';
@@ -141,16 +138,10 @@ function renderSurface(engine: GameEngine): void {
     const screen = engine.camera.projectActor(entity, engine.renderLag, _s);
     const pipeScreen = engine.camera.worldToScreenInto(entity.pipeX, entity.pipeTopY, _s2);
     engine.renderer.enemyPose.sample(entity,engine.clockFrozen?0:engine.renderLag,engine.renderer.stillScenery);
-    if(engine.level.theme==='cave'){
-      const c=engine.renderer.ctx;
-      c.save();c.beginPath();c.rect(screen.x-10,pipeScreen.y-48,entity.width+20,48);c.clip();
-      const drawn=drawCreature(engine.renderer,entity,screen.x,screen.y);
-      c.restore();if(drawn)continue;
-    }
+    // Everything below the rim stays inside the pipe.
     const c=engine.renderer.ctx;
-    c.save();
-    engine.renderer.enemyPose.apply(c,screen.x,screen.y,entity.width,entity.height);
-    engine.renderer.drawPiranhaPlant(screen.x, screen.y, entity.width, entity.height, entity.emergeOffset, entity.frame-engine.renderLag, pipeScreen.y);
+    c.save();c.beginPath();c.rect(screen.x-24,pipeScreen.y-90,entity.width+48,90);c.clip();
+    drawCreature(engine.renderer,entity,screen.x,screen.y);
     c.restore();
   }
 
@@ -492,18 +483,14 @@ function renderWorldLayer(engine: GameEngine): void {
         stampGlow(gc, getGlowDisc(48, 255, 90, 70, 0.42), gcx, gcy, entity.width / 15);
       }
     }
-    if (entity.hitFlash > 0 && !(alien && entity instanceof Boss)) engine.renderer.ctx.filter = 'brightness(0) invert(1)';
 
     const pose=engine.renderer.enemyPose;
-    pose.sample(entity,engine.clockFrozen && engine.isFreezableEnemy(entity)?0:engine.renderLag,engine.renderer.stillScenery);
-    if (alien && entity instanceof Boss) {
-      if(entity.onGround)engine.renderer.drawGroundShadow(screen.x+entity.width/2,screen.y+entity.height,entity.width,.85);
-      engine.renderer.ctx.save();
-      pose.apply(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height);
-      alienPilot(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height,entity.hp,entity.maxHp,entity.direction,entity.hitFlash,entity.frame-engine.renderLag,entity.velY);
-      engine.renderer.ctx.restore();
-    } else if (drawCreature(engine.renderer,entity,screen.x,screen.y)) {
-      // Keep shared hit flashes and warnings below the draw pass.
+    if (entity instanceof Foe) {
+      pose.sample(entity,engine.clockFrozen && engine.isFreezableEnemy(entity)?0:engine.renderLag,engine.renderer.stillScenery);
+      if(entity instanceof Boss)drawChampion(engine,entity,screen.x,screen.y);
+      else drawFoe(engine,entity,screen.x,screen.y);
+      if(!engine.renderer.stillScenery && pose.landing>.12 && entity.width>40)landingDust(engine.renderer.ctx,pose.landing,screen,entity);
+      pose.active=false;
     } else if (entity instanceof Coin) {
       engine.renderer.jungleCoinPhase = entity.x * .019 + entity.y * .006;
       engine.renderer.drawCoin(screen.x, screen.y, entity.width, engine.renderer.poseTime);
@@ -523,20 +510,6 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawSpinningCoin(screen.x, screen.y, entity.width, engine.renderer.time);
     } else if (entity instanceof SpecialCoin) {
       engine.renderer.drawSpecialCoin(screen.x, screen.y, entity.width, entity.height, engine.renderer.time, entity.slotIndex);
-    } else if (entity instanceof Goomba) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawGoomba(screen.x, screen.y, entity.width, entity.height, entity.frame-engine.renderLag, entity.isDead, entity.direction);
-    } else if (entity instanceof Boss) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.ctx.save();
-      pose.apply(engine.renderer.ctx,screen.x,screen.y,entity.width,entity.height);
-      engine.renderer.drawBoss(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame-engine.renderLag, entity.hp, entity.maxHp, entity.isDead, entity.windupTimer);
-      engine.renderer.ctx.restore();
-    } else if (entity instanceof Koopa) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width);
-      engine.renderer.drawKoopa(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.frame, entity.isShell);
-    } else if (entity instanceof Bat) {
-      engine.renderer.drawBat(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.direction);
     } else if (entity instanceof PowerUp) {
       if (entity.kind === 'star') {
         if (!jungleStar(engine.renderer.ctx,screen.x,screen.y,engine.renderer.time)) {
@@ -560,22 +533,6 @@ function renderWorldLayer(engine: GameEngine): void {
       } else {
         engine.renderer.drawCandy(screen.x, screen.y, entity.width, entity.height, engine.renderer.time, entity.emerging);
       }
-    } else if (entity instanceof SpikeBall) {
-      engine.renderer.drawSpikeBall(screen.x, screen.y, entity.width, entity.height, entity.roll, entity.isDead);
-    } else if (entity instanceof Hornet) {
-      engine.renderer.drawHornet(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.diving, engine.renderer.time, entity.isDead);
-    } else if (entity instanceof BanzaiBill) {
-      engine.renderer.drawBanzaiBill(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.isDead, engine.renderer.time);
-    } else if (entity instanceof CharginChuck) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawCharginChuck(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.charging, entity.hitsTaken, entity.stunTimer > 0, entity.isDead, engine.renderer.time);
-    } else if (entity instanceof BigBoo) {
-      engine.renderer.drawBigBoo(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.hidden, engine.renderer.time);
-    } else if (entity instanceof BombOmb) {
-      engine.renderer.drawBombOmb(
-        screen.x, screen.y, entity.width, entity.height,
-        entity.direction, entity.isLit, entity.fuseFraction, engine.renderer.time,
-      );
     } else if (entity instanceof BombExplosion) {
       engine.renderer.drawBombExplosion(
         screen.x, screen.y, entity.width, entity.height, entity.progress,
@@ -584,97 +541,20 @@ function renderWorldLayer(engine: GameEngine): void {
       engine.renderer.drawPlayerFireball(
         screen.x, screen.y, entity.width, entity.height, entity.direction, engine.renderer.time,
       );
-    } else if (entity instanceof Spider) {
-      engine.renderer.drawSpider(screen.x, screen.y, entity.width, entity.height, entity.startY, entity.webLength, entity.frame);
-    } else if (entity instanceof Crab) {
-      engine.renderer.drawCrab(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.isAngry);
-    } else if (entity instanceof Jellyfish) {
-      engine.renderer.drawJellyfish(screen.x, screen.y, entity.width, entity.height, entity.frame);
-    } else if (entity instanceof Kangaroo) {
-      engine.renderer.drawKangaroo(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
-    } else if (entity instanceof Rat) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawRat(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
-    } else if (entity instanceof TrashCan) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawTrashCan(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
     } else if (entity instanceof Geyser) {
       engine.renderer.drawGeyser(screen.x, screen.y, entity.width, entity.height, entity.phase, entity.blastH, engine.renderer.time);
-    } else if (entity instanceof RatBoss) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawRatBoss(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction, entity.velY, entity.onGround, entity.hp, entity.maxHp, entity.rearing);
-    } else if (entity instanceof Snake) {
-      engine.renderer.drawSnake(screen.x, screen.y, entity.width, entity.height, entity.frame, entity.isDead, entity.direction);
     } else if (entity instanceof Fireball) {
       engine.renderer.drawFireball(screen.x, screen.y, entity.width, entity.height, entity.variant, engine.renderer.time, Math.atan2(entity.velY, entity.velX));
-    } else if (entity instanceof Ghost) {
-      engine.renderer.drawGhost(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.variant, engine.renderer.time);
-    } else if (entity instanceof Fish) {
-      engine.renderer.drawFish(screen.x, screen.y, entity.width, entity.height, entity.direction, engine.renderer.time);
-    } else if (entity instanceof Wizard) {
-      engine.renderer.drawWizard(
-        screen.x, screen.y, entity.width, entity.height,
-        entity.direction, entity.frame,
-        entity.castTimer < 30 && entity.active && !entity.isDead,
-        entity.isDead, entity.teleportAlpha,
-      );
     } else if (entity instanceof MagicBolt) {
       engine.renderer.drawMagicBolt(screen.x, screen.y, entity.width, entity.height, entity.frame);
-    } else if (entity instanceof Ape) {
-      engine.renderer.drawApe(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.isDead, engine.renderer.time, entity.windupTimer);
-    } else if (entity instanceof Seagull) {
-      engine.renderer.drawSeagull(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.diving, entity.isDead, engine.renderer.time);
-    } else if (entity instanceof LavaSlime) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawLavaSlime(screen.x, screen.y, entity.width, entity.height, entity.squish, entity.isDead, engine.renderer.time);
-    } else if (entity instanceof Yeti) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawYeti(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.hitsTaken, entity.stunTimer > 0, entity.isDead, engine.renderer.time, entity.windupTimer);
-    } else if (entity instanceof Knight) {
-      engine.renderer.drawKnight(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.hitsTaken, entity.stunTimer > 0, entity.blockFlash > 0, entity.isDead, engine.renderer.time);
     } else if (entity instanceof DragonEgg) {
       engine.renderer.drawDragonEgg(screen.x, screen.y, entity.width, entity.height, entity.cracking, entity.crackTimer, engine.renderer.time);
-    } else if (entity instanceof BabyDragon) {
-      engine.renderer.drawGroundShadow(screen.x + entity.width / 2, screen.y + entity.height, entity.width, entity.isDead ? 0.3 : 1);
-      engine.renderer.drawBabyDragon(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.isDead, entity.hatchPop, engine.renderer.time);
-    } else if (entity instanceof MiniUFO) {
-      engine.renderer.drawMiniUFO(screen.x, screen.y, entity.width, entity.height, entity.direction, entity.isDead, engine.renderer.time);
     } else if (entity instanceof Coconut) {
       engine.renderer.drawCoconut(screen.x, screen.y, entity.width, entity.height, entity.spin);
     } else if (entity instanceof Snowball) {
       engine.renderer.drawSnowball(screen.x, screen.y, entity.width, entity.height, entity.spin);
-    } else if (entity instanceof UFOLaser) {
-      engine.renderer.drawUFOLaser(screen.x, screen.y, entity.width, entity.height, engine.renderer.time);
-    }
-    if(pose.active && !engine.renderer.stillScenery && pose.landing>.12 &&
-        (entity instanceof Boss || entity instanceof DeerBoss || entity instanceof RatBoss ||
-        entity instanceof Yeti || entity instanceof Kangaroo)){
-      const c=engine.renderer.ctx, size=1-pose.landing;
-      c.save();c.globalAlpha=pose.landing*.7;c.fillStyle='#ffedcd';
-      for(let side=-1;side<=1;side+=2)for(let k=0;k<3;k++){
-        const dx=(.38+.08*k)*entity.width+size*(14+9*k);
-        c.beginPath();c.ellipse(screen.x+entity.width/2+side*dx,
-          screen.y+entity.height-size*(8+k*3),5+k,3+k,0,0,Math.PI*2);c.fill();
-      }
-      c.restore();
-    }
-    pose.active=false;
-    if (entity.hitFlash > 0) engine.renderer.ctx.filter = 'none';
-
-    // Telegraphing (Audit D1): schnelle Angreifer holen sichtbar aus. Solange
-    // windupTimer > 0 läuft, schwebt ein pulsierendes Warn-„!" über dem Gegner
-    // — faires Vorwarn-Fenster für Kinder, bevor Sturz/Sprint/Abschuss startet.
-    if ((entity instanceof Goomba || entity instanceof Hornet || entity instanceof Seagull
-         || entity instanceof BanzaiBill || entity instanceof CharginChuck)
-        && !entity.isDead && entity.windupTimer > 0) {
-      drawEnemyTelegraph(engine.renderer.ctx, screen.x+entity.width/2,screen.y,engine.renderer.stillScenery?0:pose.time);
-      const dx=engine.player.x+engine.player.width/2-entity.x-entity.width/2;
-      const dy=engine.player.y+engine.player.height/2-entity.y-entity.height/2;
-      const angle=entity instanceof Hornet?Math.atan2(Math.max(1,dy),dx):
-        entity instanceof Seagull?Math.atan2(SEAGULL_DIVE_SPEED,Math.sign(dx)*SEAGULL_SPEED*1.6):entity.direction<0?Math.PI:0;
-      markAttack(engine,screen.x+entity.width/2,screen.y+entity.height/2,angle,entity.width*.5);
-    }else if(entity instanceof SnakeBoss && entity.animState===1 && !entity.isDead){
-      markAttack(engine,screen.x+entity.width/2,screen.y+entity.height*.76,entity.direction<0?Math.PI:0,entity.width*.45);
+    } else if (entity instanceof Missile) {
+      drawMissile(engine.renderer,entity,screen.x,screen.y);
     }
   }
 
@@ -713,6 +593,7 @@ function renderWorldLayer(engine: GameEngine): void {
       i<=engine.checkpointIndex, engine.renderer.time,
     );
   }
+  drawFinale(engine);
   race(engine);
   wave(engine);
   drawJourney(engine);
@@ -990,25 +871,16 @@ function renderWorldLayer(engine: GameEngine): void {
 
   if (room) return; // weather, sun rays and foreground plants stay outside
   const theme = engine.level.theme;
-  if (theme !== 'jungle') for (const fx of engine.launched) {
+  // Kicked away by the jungle controls: spins off in a high arc.
+  for (const fx of engine.launched) {
     const t=fx.age, r=engine.renderer;
     const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
     r.ctx.save();
     r.ctx.globalAlpha*=Math.min(1,(32-t)/12);
-    if(drawCreature(r,fx.entity,pos.x,pos.y,t*.2*fx.dir)){r.ctx.restore();continue}
-    if (fx.shell) r.drawKoopa(pos.x,pos.y,32,28,fx.dir,t,true);
-    else worldEnemy(r,pos.x,pos.y,32,28,fx.dir,t,false,t*.2*fx.dir);
+    drawCreature(r,fx.entity,pos.x,pos.y,t*.2*fx.dir);
     r.ctx.restore();
   }
   if (theme === 'jungle') {
-    for (const fx of engine.launched) {
-      const t=fx.age, r=engine.renderer;
-      const pos=engine.camera.worldToScreenInto(fx.x+fx.dir*t*8,fx.y-t*8+.22*t*t,_s);
-      r.ctx.save();
-      r.ctx.globalAlpha*=Math.min(1,(32-t)/12);
-      jungleObject(r,fx.shell ? Art.Shell : Art.Boar,pos.x,pos.y,32,28,fx.dir,t*.2*fx.dir);
-      r.ctx.restore();
-    }
     jungleForeground(engine.renderer, engine.camera);
   }
   // Nothing full-screen lies over the play surface: figures, ground and finds
@@ -1054,7 +926,7 @@ function drawCityRain(engine: GameEngine, VW: number, VH: number) {
   const low = engine.renderer.quality === 'low';               // Low-End-Gating
   const dropK = low ? 0.55 : 1;                                // weniger Tropfen auf 'low'
   let intensity = cityRainIntensity(engine);                   // 0..1
-  if (cityBossActive(engine)) intensity = Math.min(1, intensity + 0.25); // P12: Sturm im Finale
+  if (finaleRuns(engine)) intensity = Math.min(1, intensity + 0.25); // P12: Sturm im Finale
   if (intensity < 0.02) return;                                // Regler ganz unten → trocken
   // P6 · Böe: langsam schwankender Wind kippt Winkel & Tempo des Regens.
   const gust = Math.sin(t * 0.012) * 0.5 + Math.sin(t * 0.031 + 1.3) * 0.25; // -0.75..0.75
@@ -1129,17 +1001,6 @@ function drawCityRain(engine: GameEngine, VW: number, VH: number) {
     }
     ctx.restore();
   }
-}
-
-// P12 · Ist die Monsterratte gesichtet (Boss-Kampf aktiv)?
-function cityBossActive(engine: GameEngine): boolean {
-  for (const e of engine.entities) {
-    if (e.type === EntityType.RAT_BOSS) {
-      const b = e as unknown as { sighted?: boolean; isDead?: boolean; dead?: boolean };
-      if (b.sighted && !b.isDead && !b.dead) return true;
-    }
-  }
-  return false;
 }
 
 // P12 · Boss-Arena-Overlay: roter Vignette-Rand + zwei schwenkende Scheinwerfer.
@@ -1280,41 +1141,6 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
 // ---------------------------------------------------------------------------
 // Telegraphing (Audit D1): pulsierendes Warn-„!" über einem schnellen
 // Angreifer, solange er ausholt. (cx, topY) = Kopf-Oberkante-Mitte.
-function markAttack(g:GameEngine,x:number,y:number,angle:number,offset:number){
-  const c=g.renderer.ctx;
-  c.save();c.translate(x,y);c.rotate(angle);
-  const t=g.renderer.stillScenery?0:(g.renderer.enemyPose.time*.4)%5;
-  c.lineCap=c.lineJoin='round';
-  for(let i=0;i<3;i++){
-    const u=offset+7+i*10+t;
-    c.globalAlpha=.96-i*.19;
-    c.beginPath();c.moveTo(u,-4);c.lineTo(u+4,0);c.lineTo(u,4);
-    c.strokeStyle='#632139';c.lineWidth=5;c.stroke();
-    c.strokeStyle='#ffdc70';c.lineWidth=2.5;c.stroke();
-  }
-  c.restore();
-}
-
-function drawEnemyTelegraph(ctx: CanvasRenderingContext2D, cx: number, topY: number, t: number): void {
-  const pulse = 0.55 + 0.45 * Math.sin(t * 0.5);
-  const bob = Math.sin(t * 0.5) * 1.6;
-  const y = topY - 13 + bob;
-  ctx.save();
-  // expandierender Warn-Ring
-  const ringR = 8 + pulse * 5;
-  ctx.strokeStyle = `rgba(255,70,70,${0.5 * (1 - pulse)})`;
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, y, ringR, 0, Math.PI * 2); ctx.stroke();
-  // roter Kreis mit weißem „!"
-  ctx.fillStyle = '#ff3b3b';
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(cx, y, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(cx - 1.1, y - 4, 2.2, 5);
-  ctx.beginPath(); ctx.arc(cx, y + 3.4, 1.3, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------------------
 // Kuschel-Shop: prozedurale Kosmetik-Hüte über dem Kopf der Figur (F1).
 // (cx, topY) = Kopf-Oberkante-Mitte; w = Spielerbreite (Skalierung); facing = ±1.
@@ -1688,11 +1514,12 @@ function renderSurfaceEffects(engine: GameEngine): void {
   const VH = engine.renderer.viewportH;
 
   if (theme === 'vacation') drawVacationStageBanner(engine, VW);
+  drawAnnouncement(engine, VW);
 
   // P12 · Boss-Arena: sobald die Monsterratte gesichtet ist, legt sich eine
   // dramatische Bühne über die Szene (roter Vignette-Rand + schwenkende
   // Scheinwerfer). Unter Regen/Vordergrund gezeichnet.
-  if (theme === 'city' && cityBossActive(engine)) drawCityBossArena(engine, VW, VH);
+  if (theme === 'city' && finaleRuns(engine)) drawCityBossArena(engine, VW, VH);
 
   // Stadt: Blitz-Aufhellung (Screen-Space) — dezenter Schein über der ganzen
   // Szene. Bewusst schwach gehalten, damit die Skyline-Silhouette (Backlight im

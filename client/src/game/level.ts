@@ -129,7 +129,10 @@ import type { HillSpec } from './terrain';
     checkpoint?: { col: number; row: number };
     /** Boss-Tor: solide Barriere-Spalte, die verschwindet, sobald kein Boss
      *  mehr lebt (Boss-Arena). Tiles rowTop..rowBottom in Spalte col. */
-    bossGate?: { col: number; rowTop: number; rowBottom: number };    /**
+    bossGate?: { col: number; rowTop: number; rowBottom: number };
+    /** Ebener Boden vor dem Tor: Spalten left..right, Boden in Zeile row. */
+    arena?: { left: number; right: number; row: number };
+    /**
      * Sonder-Münzen (Task #30). Genau drei versteckte Sammelmünzen pro
      * Level — jede Koordinate ist `"col,row"` (Tile-Position der Münze).
      * Die Reihenfolge im Array entspricht dem persistierten Slot-Index

@@ -53,7 +53,6 @@ export const PLAYER_START_LIVES = 3;
 export const LEVEL_TIME = 450;
 
 export const ENEMY_SPEED = 1.2;
-export const ENEMY_FAST_SPEED = 2.0;
 export const BAT_SPEED = 1.5;
 export const BAT_FLY_AMPLITUDE = 40;
 export const BAT_FLY_SPEED = 0.03;
@@ -208,14 +207,6 @@ export const BOMB_OMB_SPEED = ENEMY_SPEED * 0.85;
 export const BOMB_OMB_FUSE_FRAMES = 90; // 1.5 s
 
 // Stampf-Boss: großer Gegner, der drei Treffer von oben braucht.
-export const BOSS_SPEED = ENEMY_SPEED * 0.65;
-export const BOSS_HP = 3;
-export const BOSS_W = 54;
-export const BOSS_H = 50;
-export const BOSS_HIT_STUN = 34;   // i-frames nach einem Treffer
-export const BOSS_JUMP_FORCE = 10.5;
-export const BOSS_JUMP_INTERVAL = 130; // Frames zwischen Sprüngen (Phase 1)
-export const BOSS_THROW_INTERVAL = 160; // Frames zwischen Projektil-Würfen (Phase 1)
 
 // Greifhaken: schräg-oben in Blickrichtung schießen, am ersten festen Block
 // einhaken und heranziehen.
@@ -263,14 +254,10 @@ export const SPIKE_BALL_ROLL_RATE = 0.18; // radians per frame at full speed
 // player enters HORNET_AGGRO_RANGE, the hornet dives toward them with
 // HORNET_DIVE_SPEED. Stompable from above, contact damages otherwise.
 // ---------------------------------------------------------------------------
-export const HORNET_SPEED = 1.2;
-export const HORNET_AMPLITUDE = 22;
-export const HORNET_FLY_SPEED = 0.05;
 export const HORNET_DIVE_SPEED = 3.2;
 export const HORNET_AGGRO_RANGE = 180;
 // Telegraphing (Audit D1): faires Vorwarn-Fenster (Frames), bevor der schnelle
 // Angriff startet — der Gegner holt sichtbar aus (Aushol-Ruck + Warn-Blitz).
-export const HORNET_WINDUP = 16;
 
 // ---------------------------------------------------------------------------
 // Schmetterlingsumhang (Cape / Glider) ability: while held jump in the
@@ -380,16 +367,12 @@ export const VINE_JUMP_VY = -10.5;        // kräftiger Aufwärts-Bogen (echter 
 export const VINE_JUMP_VX = 7.5;          // fester Vorwärts-Schub Richtung nächstes Seil
 export const VINE_GRAB_COOLDOWN = 14;     // Frames nach Absprung ohne erneutes Greifen
 
-export const PIRANHA_SPEED = 0.8;
 export const PIRANHA_HIDE_TIME = 120;
 export const PIRANHA_SHOW_TIME = 90;
 export const SPIDER_SPEED = 1.8;
 export const SPIDER_DROP_SPEED = 3.5;
 
 export const CRAB_SPEED = 1.0;
-export const JELLYFISH_SPEED = 0.8;
-export const JELLYFISH_FLY_AMPLITUDE = 35;
-export const JELLYFISH_FLY_SPEED = 0.025;
 export const KANGAROO_SPEED = 1.6;
 export const KANGAROO_JUMP_FORCE = -8;
 export const KANGAROO_JUMP_INTERVAL = 90;
@@ -402,13 +385,6 @@ export const DEER_JUMP_INTERVAL = 150;
 // Braunes Reh: identisches Verhalten wie das Eisreh (nur anderes Fell).
 // Reh-Boss (Wald-Finale): großes Eisreh, trabt & springt und braucht drei
 // Kopfsprünge. Mit jedem Treffer etwas flinker (kinderfair, aber ein Highlight).
-export const DEER_BOSS_SPEED = 1.0;
-export const DEER_BOSS_JUMP_FORCE = -8.5;   // negativ = nach oben (wie DEER_JUMP_FORCE)
-export const DEER_BOSS_JUMP_INTERVAL = 105;
-export const DEER_BOSS_HP = 3;
-export const DEER_BOSS_HIT_STUN = 34;       // i-frames nach einem Treffer
-export const DEER_BOSS_W = 60;
-export const DEER_BOSS_H = 58;
 // Wolken-Schaf (Wolkenwelt): gemütlicher, weicher Hüpfer.
 export const SHEEP_SPEED = 1.0;
 export const SHEEP_JUMP_FORCE = -6.5;
@@ -443,15 +419,6 @@ export const GEYSER_WARN = 30;           // Vorwarn-/Telegraph-Frames
 export const GEYSER_ACTIVE = 46;         // aktive (gefährliche) Frames
 export const GEYSER_HEIGHT = 3;          // Kacheln Höhe des Strahls
 // Riesenratten-Boss (optional, überspringbar): drei Kopfsprünge.
-export const RAT_BOSS_SPEED = 1.0;
-export const RAT_BOSS_JUMP_FORCE = -7.5;
-export const RAT_BOSS_JUMP_INTERVAL = 120;
-export const RAT_BOSS_HP = 3;
-export const RAT_BOSS_HIT_STUN = 34;
-export const RAT_BOSS_W = 66;
-export const RAT_BOSS_H = 52;
-export const RAT_BOSS_SIGHT = 210;   // Weltpixel: erster Sichtkontakt löst den Auftritt aus
-export const RAT_BOSS_INTRO = 52;    // Frames Aufbäum-Inszenierung (kein Angriff)
 // Schlangen-Boss (Australien-Finale): kriecht, richtet sich auf (Telegraph),
 // schnellt vor (Lunge) und sackt danach kurz ab (Erholung = verwundbares
 // Fenster für den Kopfsprung). Drei Kopfsprünge besiegen ihn; mit jedem Treffer
@@ -459,16 +426,6 @@ export const RAT_BOSS_INTRO = 52;    // Frames Aufbäum-Inszenierung (kein Angri
 // Alle folgenden Werte sind die PHASE-0-Basis (frisch, hp3); die Klasse staffelt
 // sie pro Treffer (phase 0..2): schneller, kürzerer Telegraph, weitere Lunge,
 // häufigere Angriffe und ein kürzeres (aber faires) Erholungs-Fenster.
-export const SNAKE_BOSS_SPEED = 0.8;           // Kriechtempo (ruhiger Einstieg)
-export const SNAKE_BOSS_LUNGE_SPEED = 3.2;     // Lunge-Tempo (skaliert mit Phase)
-export const SNAKE_BOSS_LUNGE_INTERVAL = 165;  // Frames zwischen Zuschnapp-Attacken
-export const SNAKE_BOSS_WINDUP = 30;           // Aufricht-Telegraph (gut lesbar)
-export const SNAKE_BOSS_LUNGE_FRAMES = 22;     // Dauer/Reichweite der Lunge
-export const SNAKE_BOSS_RECOVER = 42;          // Erholungs-Pause danach (Stomp-Fenster)
-export const SNAKE_BOSS_HP = 3;
-export const SNAKE_BOSS_HIT_STUN = 34;
-export const SNAKE_BOSS_W = 48;
-export const SNAKE_BOSS_H = 54;
 export const SNAKE_SPEED = 2.0;
 // Baby-Drachen (Welt 16): hüpfen aktiv Richtung Spielerin (etwas fordernder),
 // stampfbar, schaden bei Berührung. Ei schlüpft bei Annäherung.
@@ -492,7 +449,6 @@ export const GHOST_FLY_SPEED = 0.028;
 export const BANZAI_BILL_SPEED = 1.5;
 export const BANZAI_BILL_SIZE = 64;
 export const BANZAI_BILL_AGGRO_RANGE = 480;
-export const BANZAI_BILL_WINDUP = 26;   // großes Geschoss deutlich vor-telegraphieren
 
 // Chargin' Chuck — gepanzerter Footballer aus SMW. Schlendert
 // langsam in eine Richtung, sieht er den Spieler in Reichweite,
@@ -500,11 +456,6 @@ export const BANZAI_BILL_WINDUP = 26;   // großes Geschoss deutlich vor-telegra
 // sein Helm den ersten zweimal abfängt; jeder Treffer betäubt ihn
 // kurz, in der Stun-Phase ist er ungefährlich.
 export const CHUCK_WALK_SPEED = 1.0;
-export const CHUCK_CHARGE_SPEED = 3.6;
-export const CHUCK_AGGRO_RANGE = 240;
-export const CHUCK_HITS_TO_KILL = 3;
-export const CHUCK_STUN_FRAMES = 30;
-export const CHUCK_WINDUP = 20;   // kurzes „Anlauf-Scharren" vor dem Sprint
 
 // Big Boo — riesiger Geist aus SMW. Bewegt sich nur, wenn der
 // Spieler NICHT in seine Richtung schaut. Schaut der Spieler hin,
@@ -513,7 +464,6 @@ export const CHUCK_WINDUP = 20;   // kurzes „Anlauf-Scharren" vor dem Sprint
 // Mechanik). Stompbar von oben, sonst normaler Schaden.
 export const BIG_BOO_SPEED = 1.4;
 export const BIG_BOO_SIZE = 56;
-export const BIG_BOO_ACTIVATE_DISTANCE = 360;
 export const FISH_SPEED = 1.2;
 export const FISH_FLY_AMPLITUDE = 24;
 export const FISH_FLY_SPEED = 0.035;
@@ -561,17 +511,13 @@ export enum EntityType {
   KNIGHT = 'knight',
   DEER = 'deer',
   DEER_BROWN = 'deer_brown',
-  DEER_BOSS = 'deer_boss',
   SHEEP = 'sheep',
   TURTLE = 'turtle',
   MOUSE = 'mouse',
-  SNAKE_BOSS = 'snake_boss',
   RAT = 'rat',
   TRASH_CAN = 'trash_can',
   GEYSER = 'geyser',
-  RAT_BOSS = 'rat_boss',
   MINI_UFO = 'mini_ufo',
-  UFO_LASER = 'ufo_laser',
   CAPE = 'cape',
   WINGS = 'wings',
   SHIELD = 'shield',
@@ -608,8 +554,6 @@ export const THEME_NAMES: ThemeName[] = [
 // Theme-spezifische Gegner (Task #18)
 // ---------------------------------------------------------------------------
 // Affe (Jungle): wirft Kokosnüsse im Bogen
-export const APE_THROW_INTERVAL = 120;
-export const APE_AGGRO_RANGE = 320;
 export const COCONUT_SPEED = 3.5;
 export const COCONUT_GRAVITY = 0.4;
 export const COCONUT_LIFETIME = 200;
@@ -618,9 +562,6 @@ export const COCONUT_LIFETIME = 200;
 export const SEAGULL_SPEED = 1.4;
 export const SEAGULL_AMPLITUDE = 18;
 export const SEAGULL_FLY_SPEED = 0.04;
-export const SEAGULL_DIVE_SPEED = 4.5;
-export const SEAGULL_AGGRO_RANGE = 220;
-export const SEAGULL_WINDUP = 15;   // kurzes Innehalten/Steigen vor dem Sturz
 
 // Lava-Slime (Volcano): hüpft langsam
 export const LAVA_SLIME_HOP_INTERVAL = 75;
@@ -629,10 +570,6 @@ export const LAVA_SLIME_SPEED = 0.6;
 
 // Schneeball-Yeti (Ice): rollt Schneebälle
 export const YETI_SPEED = 0.7;
-export const YETI_THROW_INTERVAL = 160;
-export const YETI_AGGRO_RANGE = 320;
-export const YETI_HITS_TO_KILL = 2;
-export const YETI_STUN_FRAMES = 30;
 export const SNOWBALL_SPEED = 2.6;
 export const SNOWBALL_GROW_RATE = 0.04;
 export const SNOWBALL_START_SIZE = 18;
@@ -641,17 +578,8 @@ export const SNOWBALL_LIFETIME = 240;
 
 // Rüstungs-Ritter (Castle): 2 Stomps, seitliches Schild
 export const KNIGHT_SPEED = 0.8;
-export const KNIGHT_HITS_TO_KILL = 2;
-export const KNIGHT_STUN_FRAMES = 30;
-export const KNIGHT_RECOIL_FORCE = 5;
 
 // Mini-UFO (Space): jagt und schießt Laser
-export const MINI_UFO_SPEED = 1.8;
-export const MINI_UFO_HOVER_HEIGHT = 96;
-export const MINI_UFO_LASER_INTERVAL = 130;
-export const MINI_UFO_AGGRO_RANGE = 320;
-export const UFO_LASER_SPEED = 5;
-export const UFO_LASER_LIFETIME = 80;
 
 // --- Spielbarkeit & Fairness (Task #29) ---
 // Dauer der Level-Intro-Karte (1.2 s @ 60 fps).

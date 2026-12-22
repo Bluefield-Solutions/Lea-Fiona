@@ -8,7 +8,8 @@ test('120 Hz draws intermediate positions without extra physics steps', async ({
     g.stop();
     g.startLevelByIndex(0);
     g.setUiPaused(false);
-    g.entities.length = 0;
+    // The boss stays: without it the gate would open and shake the camera.
+    g.entities = g.entities.filter((e: any) => e.maxHp);
     g.input.keys.set('ArrowRight', true);
     g.testStep(24);
     const draws: number[] = [];

@@ -44,6 +44,8 @@ Die fünf wichtigsten Befunde:
 | Paket 1, dritte Runde, Tiefe und Drehung | nicht freigegeben, durch die vierte Runde ergänzt. Drehung durch die Vorderansicht, Rückansicht in der Pirouette, Rundung durch Licht und Schatten. Zeichenzeit je Figur 2,8 bis 4,0 ms statt 2,6 bis 3,1 ms, in der Wende für wenige Bilder 3,7 bis 5,6 ms (Browser ohne Grafikkarte, dreifache Pixeldichte). Alle 128 Ansichten der Welten unverändert |
 | Paket 1, vierte Runde, rundere Bewegung | freigegeben am 22.12.2026 und auf den Arbeitszweig geladen, noch nicht live. Ursache im Spiel selbst behoben: Bei gleichmäßigem Lauf schwankte der Schritt der Figur gegen den Boden zwischen 2,63 und 4,37 px (60 Hz) und zwischen 1,00 und 2,29 px (120 Hz), jetzt immer 3,50 und 1,75 px. Auf einer festen Teststrecke von 420 Bildern sanken die Rucke im Mittel der vier Figuren an den Händen um rund ein Drittel, an Hüfte, Hals, Knien und Füßen um rund ein Viertel. Zeichenzeit je Figur 2,5 bis 3,1 ms (Browser ohne Grafikkarte). Auf einem echten iPhone nicht geprüft |
 | Paket 2, Grafik, Licht, Lesbarkeit | umgesetzt und geprüft, nicht freigegeben. Vergleich: [alle 20 Welten](grafik/welten-vergleich.webp). Graustufentest: vorher lagen 37 von 79 Messwerten unter der Grenze, jetzt bestehen alle 20 Welten (Grenzen: Boden 80, Figur 70, Gegner 65, Fundstücke 70 Prozent der Umrisspunkte heben sich ab). Zeichenzeit je ganzem Bild über alle Welten im Mittel 15,1 ms statt 14,9 ms bei 44 Prozent mehr Bildpunkten, die langsamsten 5 Prozent 25,4 ms statt 22,1 ms (Browser ohne Grafikkarte, Leistungsstufe Mitte). Deutlich langsamer sind Welt 1 (20,5 statt 12,4 ms) und Welt 3 (24,7 statt 12,3 ms). Offen: Nachweis von 60 Bildern je Sekunde auf einem echten iPhone. Gezeichnet statt gemalt bleiben Tastatur und Cockpit-Zubehör in Welt 20. Dateigröße 21,4 MB, Grenze 24, Ziel 20 |
+| Lea als Turnerin (Zusatzwunsch) | umgesetzt und geprüft, nicht freigegeben. Spagatsprung, Rad, Überschlag, Handstand, Salto am Ziel mit Landepose |
+| Paket 3, Gegner und Bosse | umgesetzt und geprüft (alle 16 Pflichtprüfungen grün), nicht freigegeben. Bögen: [Gegner](gegner/gegner.webp), [Bosse](gegner/bosse.webp). Prüfergebnis und Abweichungen in Abschnitt 10 |
 
 Abschnitt 2 beschreibt den Stand vor dieser Umsetzung.
 
@@ -417,3 +419,37 @@ Ohne Antwort gilt jeweils meine Empfehlung.
 - **O3:** Ob die alten Sprites (3,45 MB) noch irgendwo gezeichnet werden.
 - **O4:** Klangqualität. Bewertet ist nur, was vorhanden ist, nicht wie es klingt.
 - **O5:** Ob der Einfrierfehler B2 beim normalen Spielen schon aufgetreten ist.
+
+---
+
+## 10. Zwischenaudit nach Paket 2 und Ergebnis von Paket 3
+
+### 10.1 Befunde des Zwischenaudits [Geprüft]
+
+| Nr. | Befund | Stand |
+|---|---|---|
+| Z1 | Die eingeschobene Mitte jeder Welt war fast leer: für Fiona kein Gegner, Lea 2 bis 3, Vio 5 bis 7, Stephan 10 bis 16, je Welt immer dieselbe Art | behoben: Fiona 5 bis 14, Lea 8 bis 20, Vio 12 bis 25, Stephan 14 bis 30, je Welt bis zu drei Arten |
+| Z2 | Einfache Gegner griffen nur bei Vio und Stephan an | behoben, alle vier Stufen mit eigener Ankündigungszeit |
+| Z3 | Niederlage hieß flachdrücken oder verschwinden | behoben |
+| Z4 | 14 Welten ohne Finale | behoben |
+| Z5 | Gute gemalte Vorlagen lagen ungenutzt (Hai, Kugelfisch, Roboter, Affe) | behoben |
+| Z6 | Siegtexte und Flaggenhinweis wurden nie angezeigt | behoben |
+| Z7 | Derselbe automatische Durchlauf lief nicht zweimal gleich, weil Funken und Gegner sich den Zufall teilten | behoben |
+| Z8 | Das Zeichnen der Figur ist der größte Posten je Bild: Lea 3,6 ms mit Figur gegen 0,9 ms ohne, Fiona 4,2 gegen 1,0 | offen, Paket 5 |
+| Z9 | Die Landschaft wiederholt sich in der Streckenmitte, Leitmechaniken aus Abschnitt 6 fehlen | offen, Paket 4 |
+
+### 10.2 Paket 3 gegen das Ziel
+
+| Bedingung | Ergebnis |
+|---|---|
+| Alle fünf Zustände auf dem Prüfbogen | erfüllt für alle Gegner, die man von oben treffen kann. Stachelkugel und Geist haben bewusst keinen Treffer, Schildkröten zeigen ihn nur außerhalb des Panzers |
+| Kein Angriff ohne Ankündigung | als Test in den Pflichtprüfungen, für die leichteste und die schwerste Stufe |
+| Alle 20 Welten mit Höhepunkt | erfüllt |
+| Jeder Boss mit allen vier Figuren besiegt | 80 von 80 Durchläufen vom Start bis zur Fahne, ohne ein Leben zu verlieren und ohne freigeschalteten Doppelsprung. Mit Handy-Bedienung ebenfalls 80 von 80, dort mit eigens gesuchten Wegen |
+
+### 10.3 Abweichungen vom Plan
+
+- **Welt 11:** Hai statt Krake, weil für den Hai eine fertige gemalte Vorlage vorliegt.
+- **Welt 4:** Als Kristallwächter dient die Kristallschildkröte, ebenfalls eine vorhandene Vorlage.
+- **Dichte (3.8):** steigt in der Tendenz, aber nicht in jedem Schritt. Lea trifft in Welt 1 auf 2,6 Gegner je 100 Spalten, in Welt 13 auf 5,4 und in Welt 20 auf 3,7. Welt 14, 19 und 20 sind bewusst ruhiger.
+- **Schwierigkeit der Bosse:** ein Startwert. Der automatische Spieler weicht besser aus als ein Kind. Ob es Spaß macht und fair wirkt, zeigt nur das echte Spielen.

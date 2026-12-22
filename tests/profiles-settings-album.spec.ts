@@ -290,12 +290,15 @@ test.describe('Profiles, settings, and sticker album', () => {
       const g: any = (window as any).__game;
       // Re-stop after startLevel re-enters the engine state machine.
       g.stop();
+      // The finale is over: the gate in front of the flag is open.
+      g.entities = g.entities.filter((e: any) => !e.maxHp);
+      g.testStep(1);
       const p = g.player;
       p.x = g.level.flagPosition.x + 1;   // overlap the 8-px-wide flag pole
       p.y = g.level.flagPosition.y + 150; // anywhere within the 320-px tall flag rect
       p.velX = 0;
       p.velY = 0;
-      // One frame is enough: runFlagCollision() fires, grants the sticker,
+      // One more frame is enough: runFlagCollision() fires, grants the sticker,
       // and transitions to LEVEL_COMPLETE.
       g.testStep(1);
     });

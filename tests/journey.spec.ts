@@ -23,7 +23,7 @@ test('courses keep safe respawns, crystal rewards and a playable finale for ever
       check(j.rank===rank && p.lives===6-rank,'difficulty');
       check(j.gems.length>=5 && g.checkpoints.length>=3,'missing objectives');
       for(const actor of g.entities) {
-        if(typeof actor.maxHp==='number')check(actor.maxHp===rank+2,'boss');
+        if(typeof actor.maxHp==='number')check(actor.maxHp===[3,3,4,5][rank],'boss');
       }
       for(const cp of g.checkpoints){
         const y=cp.y+cp.poleHeight;
@@ -55,6 +55,8 @@ test('courses keep safe respawns, crystal rewards and a playable finale for ever
       g.testStep(1);
       check(j.collected===j.gems.length && p.lives===7-rank,'reward');
       p.x=l.flagPosition.x-20;p.y=ground*32-p.height;p.velY=0;
+      g.routine.opened=true;
+      g.checkBossGate();
       g.checkFlagCollision();check(g.state==='level_complete','flag');
     }
     return issues;

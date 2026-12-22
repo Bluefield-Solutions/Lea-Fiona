@@ -1,4 +1,4 @@
-import { worldEnemy, worldCoin } from './worldArt';
+import { worldCoin } from './worldArt';
 import { checkpoint, goal, turn } from './objects';
 import { glow } from './vista';
 import { Art, junglePrize } from './jungleArt';
@@ -49,71 +49,7 @@ function drawFireball(this: Renderer, x: number, y: number, w: number, h: number
   throwOrb(this.ctx, variant, x, y, w, h, angle, t);
 }
 
-function drawGhost(this: Renderer, x: number, y: number, w: number, h: number, direction: number, variant: 'castle' | 'space', t: number) {
-  const ctx = this.ctx;
-  const wobble = Math.sin(t * 0.08) * 1.5;
-  const body = variant === 'space' ? 'rgba(180, 220, 255, 0.85)' : 'rgba(245, 245, 250, 0.85)';
-  const eye = '#1a1a2a';
-  ctx.save();
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.arc(x + w / 2, y + h * 0.35, w / 2, Math.PI, 0);
-  ctx.lineTo(x + w, y + h - 2 + wobble);
-  // Wavy bottom.
-  const segs = 4;
-  for (let i = 0; i < segs; i++) {
-    const sx = x + w - (i + 1) * (w / segs);
-    const sy = y + h - 2 + (i % 2 === 0 ? -3 : 3) + wobble;
-    ctx.lineTo(sx, sy);
-  }
-  ctx.lineTo(x, y + h * 0.35);
-  ctx.closePath();
-  ctx.fill();
-  // Eyes — face the direction of travel.
-  const eyeOffset = direction === -1 ? -2 : 2;
-  ctx.fillStyle = eye;
-  ctx.beginPath();
-  ctx.arc(x + w / 2 - 5 + eyeOffset, y + h * 0.4, 2.5, 0, Math.PI * 2);
-  ctx.arc(x + w / 2 + 5 + eyeOffset, y + h * 0.4, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
 
-function drawFish(this: Renderer, x: number, y: number, w: number, h: number, direction: number, t: number) {
-  if (this.currentTheme==='underwater' && worldEnemy(this,x,y,w,h,direction,t)) return;
-  const ctx = this.ctx;
-  const flap = Math.sin(t * 0.25) * 2;
-  const flip = direction === -1 ? -1 : 1;
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
-  ctx.scale(flip, 1);
-  // Body.
-  const grad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-  grad.addColorStop(0, '#ffb84d');
-  grad.addColorStop(1, '#cc6a00');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, w / 2 - 3, h / 2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Tail.
-  ctx.fillStyle = '#cc6a00';
-  ctx.beginPath();
-  ctx.moveTo(-w / 2 + 2, 0);
-  ctx.lineTo(-w / 2 - 4, -h / 2 + flap);
-  ctx.lineTo(-w / 2 - 4, h / 2 - flap);
-  ctx.closePath();
-  ctx.fill();
-  // Eye.
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(w / 2 - 8, -2, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  ctx.arc(w / 2 - 7, -2, 1.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
 
 function drawStar(this: Renderer, x: number, y: number, w: number, h: number, frame: number) {
   if (junglePrize(this,Art.Star,x,y,w,h,frame)) return;
@@ -1028,8 +964,6 @@ function drawSuperStar(this: Renderer, x: number, y: number, w: number, h: numbe
 
 export const itemsMethods = {
   drawFireball,
-  drawGhost,
-  drawFish,
   drawCandy,
   drawStar,
   drawCoin,

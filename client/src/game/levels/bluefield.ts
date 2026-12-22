@@ -122,9 +122,6 @@ export function createBluefieldLevel(): LevelData {
   addBlock('super', 263, ground - 8);  // über hohem Finale-Hügel (peak 3.6)
   addCoinRow(248, 6, ground - 5);
   pushEnemy(EntityType.GOOMBA, 255);
-  // Stampf-Boss als Endgegner: hinter dem finalen Hügel (Ende 276),
-  // direkt vor der Flagge (279).
-  pushEnemy(EntityType.BOSS, 277);
 
   // ── Sanfte blaue Wiesen-Hügel (nur über festem Boden, nie über Lücken) ──
   const terrainHills = [
@@ -138,11 +135,6 @@ export function createBluefieldLevel(): LevelData {
   ];
   for (const h of terrainHills)
     for (let c = h.startCol; c <= h.endCol; c++) set(c, ground, TileType.GROUND);
-
-  // Boss-Tor: solide Barriere-Säule vor der Flagge (col 280). Verschwindet,
-  // sobald der Boss besiegt ist (Engine entfernt die Tiles → Weg zur Flagge frei).
-  const gateCol = 280, gateTop = 0, gateBot = ground - 1;
-  for (let r = gateTop; r <= gateBot; r++) set(gateCol, r, TileType.GROUND);
 
   // Boden-Gegner auf Hügelkurve heben (sonst stecken sie im Hang).
   const groundEnemies = new Set<EntityType>([EntityType.GOOMBA, EntityType.KOOPA, EntityType.BOMB_OMB]);
@@ -183,7 +175,6 @@ export function createBluefieldLevel(): LevelData {
     playerStart: { x: 3 * TILE_SIZE, y: (ground - 2) * TILE_SIZE },
     flagPosition: { x: 282 * TILE_SIZE, y: (ground - 10) * TILE_SIZE },
     checkpoint: { col: 217, row: ground },
-    bossGate: { col: gateCol, rowTop: gateTop, rowBottom: gateBot },
     warpPipes: warpRoom,
     cameraZones: [
       { colStart: 252, colEnd: 269, rowStart: 15, rowEnd: 23, zoom: 1.18 },

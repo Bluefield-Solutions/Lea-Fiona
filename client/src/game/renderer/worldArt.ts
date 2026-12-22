@@ -167,27 +167,11 @@ const bounds=[
   [51,455,314,352],[471,425,308,384],[878,429,350,378],
   [12,844,382,360],[423,894,398,302],[861,844,379,369],
 ];
-export function worldEnemy(r:Renderer,x:number,y:number,w:number,h:number,dir:number,t:number,dead=false,spin=0,skin=r.currentTheme) {
-  const id=themes.indexOf(skin);
-  if(id<0)return false;
+export function worldPortrait(id:number){
   const img=atlas(creatures[Math.floor(id/9)]);
-  if(!img)return false;
-  const [u,v,a,b]=bounds[id], scale=img.width/1254;
-  const m=r.enemyPose;
-  const phase=m.active?m.phase:t*.24;
-  const bounce=id===13 || id===12 ? (1-Math.cos(phase*2))*h*.061:0;
-  const height=h*(dead?.32:1.04);
-  const width=Math.min(w*1.34,Math.max(w*.96,h*a/b));
-  const c=r.ctx;
-  c.save();
-  c.imageSmoothingEnabled=true;
-  if(!dead)m.apply(c,x,y,w,h);
-  c.translate(x+w/2,y+h-height/2-(dead?0:bounce));
-  if(spin)c.rotate(spin);
-  if(dir>0)c.scale(-1,1);
-  paintParts(c,100+id,img,[u*scale,v*scale,a*scale,b*scale],width,height,m,dead||r.quality==='low'?undefined:LOOKS[r.currentTheme as ThemeName]?.rim);
-  c.restore();
-  return true;
+  if(!img)return;
+  const [u,v,a,b]=bounds[id],k=img.width/1254;
+  return {img,rect:[u*k,v*k,a*k,b*k] as [number,number,number,number],ratio:a/b};
 }
 
 const accents=['#d82d79','#11864b','#8642cc','#2997cd','#e65d35','#bf4924',

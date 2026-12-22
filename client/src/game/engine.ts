@@ -2,6 +2,7 @@ import { difficulties, SPAN } from './journey';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
 import { Duel } from './duel';
+import { Routine } from './routine';
 import { Pursuit } from './pursuit';
 import { Melody } from './melody';
 import { smoothGroundY } from './terrain';
@@ -24,10 +25,11 @@ import { Camera } from './camera';
 import { Renderer } from './renderer';
 import { Physics } from './physics';
 import {
-  Player, Goomba, Koopa, Boss,
+  Player, Goomba, Koopa, Boss, Foe,
   Entity, Particle, FloatingText, PlayerFireball,
   MagicBolt, BombOmb, SpecialCoin, MovingPlatform, Spring, Crate, SpinningCoin, Switch, Door, FireBarrier,
 } from './entities';
+import { seedDice } from './entities/enemies';
 import { LEVELS, LevelData, groundRowOf } from './level';
 import { audio } from './audio';
 import { beginGlowFrame } from './gfx/glow';
@@ -223,11 +225,21 @@ export class GameEngine {
   // Active ground-pound shockwaves. Decoupled from particles so they can
   // own their own age/radius and render with a dedicated effect. Public
   // so engine_internal/* can mutate.
-  launched: Array<{ x:number; y:number; dir:number; age:number; entity:Entity; shell:boolean }> = [];
+  launched: Array<{ x:number; y:number; dir:number; age:number; entity:Entity }> = [];
   launchEnemy(e: Entity) {
-    if (!this.player.jungleControls || !(e instanceof Goomba || e instanceof Koopa)) return;
-    this.launched.push({ x:e.x, y:e.y, dir:this.player.direction, age:0, entity:e, shell:e instanceof Koopa });
+    if (!(e instanceof Foe) || e.width>40) return;
+    e.lost = true;
+    this.launched.push({ x:e.x, y:e.y, dir:this.player.direction, age:0, entity:e });
   }
+
+  // One line across the screen: the name of a boss, the end of a finale.
+  notice = { text: '', age: 0, span: 130 };
+  announce(text: string) { this.notice.text = text; this.notice.age = 0; }
+  /** Beats of the level music since the start, counted in frames. */
+  get levelBeat() { return this.levelFrame/60*audio.tempo(this.level.theme)/60; }
+  readonly routine = new Routine();
+  /** Fixed dice for replays; every normal start rolls a new number. */
+  foeSeed?: number;
 
   shockwaves: Array<{ x: number; y: number; age: number; max: number; radius: number }> = [];
   // Flügelschlag-Puffs beim Doppelsprung (Paket 2). Wie shockwaves entkoppelt,
@@ -1219,7 +1231,9 @@ export class GameEngine {
     clearQuestionBlocks(this.level,this.player.poweredHeight,14);
     liftCoinsOffSolids(this.level);
     if (!['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
+    seedDice(this.foeSeed ?? Math.floor(Math.random()*2147483647));
     spawnLevelEntities(this);
+    this.routine.reset(this);
 
     // Sonder-Münzen (Task #30): bereits eingesammelte Slots (per Profil
     // pro Level persistiert) werden NICHT mehr ge-spawned — die Spielerin
@@ -1284,6 +1298,7 @@ export class GameEngine {
     this.superBlockPositions = new Set(this.level.superBlocks || []);
     this.shockwaves = [];
     this.launched = [];
+    this.notice.text = '';
     this.wingFlutters = [];
     this.coinPops = [];
 
@@ -1737,7 +1752,7 @@ export class GameEngine {
       audio.playSfx('stomp');
       let killed = 0;
       for (const e of this.entities) {
-        if (!e.alive) continue;
+        if (!e.alive || (e instanceof Foe && e.isDead)) continue;
         if (isAoeKillable(e)) {
           this.spawnStarParticles(e.x + e.width / 2, e.y + e.height / 2);
           e.alive = false;
@@ -1789,6 +1804,8 @@ export class GameEngine {
           this.riding = null;
           this.player.resetMovement();
           this.warpCooldown = 35;
+          // Nobody walks out of a pipe straight into a snowball.
+          this.player.invincibleTimer = Math.max(this.player.invincibleTimer, 70);
           this.warpFlash = 14;
           audio.playSfx('powerup');
           this.shakeCamera(2.5, 5);
@@ -2083,6 +2100,8 @@ export class GameEngine {
 
     stepEntities(this);
     this.duel.update(this);
+    this.routine.update(this);
+    if (this.notice.text && ++this.notice.age > this.notice.span) this.notice.text = '';
 
     const beforeCarry=body.x;
     // Use the nearby actors already visited for platform contacts as gaze targets.
@@ -2101,7 +2120,7 @@ export class GameEngine {
       }
 
       const dx=(e.x+e.width/2-body.x-body.width/2)*body.direction;
-      if((e instanceof Boss || e.type.endsWith('_boss')) && !('isDead' in e && e.isDead) && Math.abs(dx)<this.camera.width*.62 &&
+      if(e instanceof Boss && !e.isDead && Math.abs(dx)<this.camera.width*.62 &&
          Math.abs(body.y-e.y)<this.camera.height*.55)focus=dx*body.direction;
       if (dx<12 || dx>=nearest) continue;
       const dy=e.y+e.height/2-(body.y+body.height*.24);
@@ -2383,7 +2402,7 @@ export class GameEngine {
   }
 
   /** Boss-Arena: Sobald kein Boss mehr lebt, verschwindet die Barriere-Säule
-   *  vor der Flagge (Tiles → EMPTY) mit Shake/Partikeln/„ZUGANG FREI!". */
+   *  vor der Flagge (Tiles → EMPTY) mit Shake und Staub. */
   private checkBossGate() {
     const gate = this.level.bossGate;
     if (!gate) { this.renderer.bossGateActive = false; return; }
@@ -2391,7 +2410,7 @@ export class GameEngine {
     this.renderer.bossGateTop = gate.rowTop;
     if (this.bossGateOpened) { this.renderer.bossGateActive = false; return; }
     const bossAlive = this.entities.some(e => e instanceof Boss && !e.isDead && e.alive);
-    if (bossAlive) { this.renderer.bossGateActive = true; return; }
+    if (bossAlive || this.routine.running) { this.renderer.bossGateActive = true; return; }
     // Boss besiegt → Barriere entfernen
     this.bossGateOpened = true;
     this.renderer.bossGateActive = false;
@@ -2402,7 +2421,8 @@ export class GameEngine {
     const gy = (gate.rowBottom + 0.5) * TILE_SIZE;
     this.shakeCamera(6, 16);
     this.spawnStompParticles(gx, gy);
-    this.acquireFloatingText(gx - 24, gy - 44, 'ZUGANG FREI!', 1.2);
+    for (let i = 1; i < 5; i++) this.spawnDust(gx, gy - i * 40, i % 2 ? 1 : -1);
+    audio.playSfx('brickBreak', this.panForWorldX(gx));
   }
 
   private placeAtCheckpoint() {

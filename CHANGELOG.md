@@ -3,6 +3,25 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 22.12.2026: Paket 3, Gegner und Bosse (umgesetzt und geprüft, nicht freigegeben)
+- Jeder Gegner hat Ruhe, Ankündigung, Angriff, Treffer und Niederlage. Vor jedem Angriff stehen Ausrufezeichen und Richtungspfeile, je Schwierigkeit 60, 50, 40 oder 32 Bilder lang. Danach folgt eine Pause.
+- Jede Welt hat ein eigenes Verhalten: Krabben graben sich ein, Igelfische blasen sich auf, Bildschirmkäfer tasten mit einem Lichtstrahl, Geister trauen sich nur an, wer wegsieht.
+- Gegner weichen einander aus, erschrecken, wenn neben ihnen einer besiegt wird, halten an Kanten und bewegen sich im Takt der Musik. Besiegte Gegner verabschieden sich mit einer kleinen Bewegung statt zu verschwinden.
+- Finale in allen 20 Welten: 19 Bosse mit Namen und drei Phasen, in Welt 14 eine Kür durch Reifen. Der Ausgang öffnet sich erst danach.
+- Regel für alle Bosse: Zeichen, Angriff, Lücke. In der Lücke sieht der Boss Sterne, nur dann zählt ein Kopfsprung. Einschläge sind vorher auf dem Boden markiert.
+- In der eingeschobenen Streckenmitte jeder Welt stehen jetzt Gegner. Vorher traf Fiona dort auf keinen, Lea auf zwei bis drei.
+- Fionas Bosse brauchen drei statt zwei Treffer, damit sie alle drei Phasen zeigen. In Welt 18 ist der Boss jetzt Pflicht.
+- Behoben: Siegtexte und der Hinweis an der gesperrten Flagge wurden erzeugt, aber nie angezeigt. Beim Verlassen einer Bonusröhre konnte man sofort getroffen werden. Fleischfresserpflanzen kamen beim ersten Mal teils ohne volle Ankündigung.
+- Ein gemeinsamer Zeichenweg statt drei, rund 3.900 Zeilen alter Gegnercode entfernt.
+- Neue Prüfungen: kein Angriff ohne Ankündigung, drei Phasen je Boss, Ausgang bleibt bis zum Finale zu. `tools/enemy-sheet.mjs` zeigt alle Zustände als Bogen.
+
+## 22.12.2026: Lea als Turnerin, ruhigere Bildzeiten (umgesetzt und geprüft, nicht freigegeben)
+- Spagatsprung aus dem Lauf mit gestreckten Beinen.
+- Spezialmove im Stand: Handstand mit Aufschwung über den Spagat, danach Landepose. In Bewegung: Rad oder Überschlag, Hände und Füße bleiben am Boden stehen, wo sie aufsetzen.
+- Am Ziel ein Salto aus dem Stand mit präsentierter Landung.
+- Der Spezialmove löste bei allen Figuren die Schmerzhaltung aus, das ist behoben.
+- Der Boden wird in Vierteln vorbereitet. Die Spitzen beim Zeichnen des Bodens sanken von 300 bis 380 auf höchstens rund 80 je Bild.
+
 ## 22.12.2026: Paket 2, Grafik, Licht, Lesbarkeit (umgesetzt und geprüft, nicht freigegeben)
 - Tiefe: Himmel, Ferne und Nähe sind aus den vorhandenen Weltbildern geschnitten und bewegen sich gegeneinander. Dazu kommen Mittelgrund und Vordergrund je Welt, etwa Korallen, Kristalle, Kronleuchter und Lavendel. In zwei Strandbildern bleibt das Weltbild ein Stück, weil Palmen und Takelage sonst einen Schleier zeigen.
 - Lesbarkeit: Die Hintergründe treten im Dunst zurück, Boden und Figuren stehen klar davor. Figuren und Gegner haben eine feine Lichtkante in der Farbe der Welt, jede Lauffläche eine helle Oberkante. Gefahr trägt Rot mit Warndreieck.

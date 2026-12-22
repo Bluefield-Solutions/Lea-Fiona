@@ -1,25 +1,4 @@
 import { test,expect } from '@playwright/test';
-import { Bat,Goomba } from '../client/src/game/entities/enemies';
-
-test('guards commit after a warning and evasive bats return to their flight path',()=>{
-  const guard=new Goomba(20,0,[0,160]);
-  guard.onGround=true;guard.notice(125,28,1);
-  expect(guard.windupTimer).toBe(0);
-  guard.notice(125,28,3);
-  const warning=guard.windupTimer;
-  expect(warning).toBeGreaterThan(15);
-  for(let i=0;i<warning;i++){guard.update(1);expect(guard.velX).toBe(0);}
-  guard.update(1);expect(guard.charging).toBe(true);
-  for(let i=0;i<20;i++)guard.update(1);
-  expect(guard.charging).toBe(false);
-  const bat=new Bat(80,80),control=new Bat(80,80);
-  bat.activate(10);control.activate(10);bat.evade(10,80);
-  for(let i=0;i<40;i++){
-    bat.update(1);control.update(1);
-    if(i===18)expect(control.y-bat.y).toBeGreaterThan(24);
-  }
-  expect(bat.y).toBeCloseTo(control.y);
-});
 
 test('both lanes, collapse, recovery and finish work on every route',async({page})=>{
   test.setTimeout(80000);

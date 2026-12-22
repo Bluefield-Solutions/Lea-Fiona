@@ -1,14 +1,14 @@
 import {
-  BOMB_OMB_FUSE_FRAMES, Direction, EntityType, FIREBALL_LIFETIME,
+  Direction, EntityType, FIREBALL_LIFETIME,
   FIREBALL_SPEED, GRAVITY, MAGIC_BOLT_AMP, MAGIC_BOLT_FREQ,
   MAGIC_BOLT_LIFETIME, MAGIC_BOLT_SPEED, MAX_FALL_SPEED, PLAYER_FIREBALL_BOUNCE,
   PLAYER_FIREBALL_GRAVITY, PLAYER_FIREBALL_LIFETIME, PLAYER_FIREBALL_SPEED, WIZARD_CAST_INTERVAL,
   WIZARD_TELEPORT_FADE, WIZARD_TELEPORT_INTERVAL, WIZARD_TELEPORT_RANGE,
   COCONUT_GRAVITY, COCONUT_LIFETIME, COCONUT_SPEED,
   SNOWBALL_GROW_RATE, SNOWBALL_LIFETIME, SNOWBALL_MAX_SIZE, SNOWBALL_SPEED, SNOWBALL_START_SIZE,
-  UFO_LASER_LIFETIME, UFO_LASER_SPEED,
 } from '../constants';
 import { Entity } from './base';
+import { Foe, course, notice, dice } from './enemies';
 
 export class Fireball extends Entity {
   lifetime = FIREBALL_LIFETIME;
@@ -32,92 +32,49 @@ export class Fireball extends Entity {
 // MagicBolt aimed at the player, and teleports a short distance from time
 // to time. Stompable like a Goomba.
 
-export class Wizard extends Entity {
-  homeX: number;
-  homeY: number;
-  castTimer = 0;
-  teleportTimer = 0;
-  // 0 = visible. >0 = mid-teleport (fading out / in). Engine reads this
-  // for the alpha. We split the window into out → relocate → in.
-  teleportPhase = 0;
-  isDead = false;
-  deadTimer = 0;
-  // Set true for ONE frame when the wizard fires a bolt; engine spawns the
-  // MagicBolt entity and then resets this flag.
-  castedThisFrame = false;
-  active = false;
-  activateDistance = 360;
-
-  constructor(x: number, y: number) {
-    super(x, y, 32, 40, EntityType.WIZARD);
-    this.homeX = x;
-    this.homeY = y;
-    this.castTimer = WIZARD_CAST_INTERVAL * (0.4 + Math.random() * 0.6);
-    this.teleportTimer = WIZARD_TELEPORT_INTERVAL * (0.5 + Math.random() * 0.5);
+export class Wizard extends Foe {
+  homeX:number;homeY:number;
+  castTimer:number;teleportTimer:number;
+  // 0 = visible, otherwise out → relocate → in.
+  teleportPhase=0;
+  /** True for the one frame in which a bolt leaves the staff. */
+  castedThisFrame=false;
+  activateDistance=360;
+  constructor(x:number,y:number){
+    super(x,y,32,40,EntityType.WIZARD);
+    this.homeX=x;this.homeY=y;this.awake=false;this.worth=2;
+    this.castTimer=Math.round(WIZARD_CAST_INTERVAL*(.5+dice()*.4));
+    this.teleportTimer=WIZARD_TELEPORT_INTERVAL*(.5+dice()*.5);
   }
-
-  activate(playerX: number) {
-    if (!this.active && Math.abs(playerX - this.x) < this.activateDistance) {
-      this.active = true;
-    }
-  }
-
-  update(dt: number) {
+  activate(playerX:number){if(Math.abs(playerX-this.x)<this.activateDistance)this.awake=true;}
+  update(dt:number){
     super.update(dt);
-    this.castedThisFrame = false;
-    if (this.isDead) {
-      this.deadTimer++;
-      if (this.deadTimer > 24) this.alive = false;
-      return;
-    }
-    // Gravity is applied by physics.moveEntity (same as Goomba). The wizard
-    // doesn't walk — velX stays 0 — but gravity pins him to the ground.
-    this.velY = Math.min(MAX_FALL_SPEED, this.velY + GRAVITY);
-
-    if (this.teleportPhase > 0) {
-      this.teleportPhase--;
-      // Mid-window: relocate. teleportPhase counts down from 2*FADE.
-      if (this.teleportPhase === WIZARD_TELEPORT_FADE) {
-        const offset = (Math.random() * 2 - 1) * WIZARD_TELEPORT_RANGE;
-        this.x = this.homeX + offset;
-        this.y = this.homeY;
+    this.castedThisFrame=false;
+    this.ghost=this.teleportPhase>0;
+    if(this.isDead)return;
+    if(this.teleportPhase>0){
+      if(--this.teleportPhase===WIZARD_TELEPORT_FADE){
+        this.x=this.homeX+(dice()*2-1)*WIZARD_TELEPORT_RANGE;
+        this.y=this.homeY;
       }
       return;
     }
-    if (!this.active) return;
-
+    if(!this.awake||this.stagger)return;
+    this.strike=this.castTimer>WIZARD_CAST_INTERVAL-16?1:0;
     this.castTimer--;
-    this.teleportTimer--;
-    if (this.teleportTimer <= 0) {
-      this.teleportPhase = WIZARD_TELEPORT_FADE * 2;
-      this.teleportTimer = WIZARD_TELEPORT_INTERVAL;
+    this.windupTimer=this.castTimer<=notice[course.rank]?Math.max(0,this.castTimer):0;
+    // Never vanishes in the middle of a spell.
+    if(--this.teleportTimer<=0 && !this.windupTimer && !this.strike){
+      this.teleportPhase=WIZARD_TELEPORT_FADE*2;
+      this.teleportTimer=WIZARD_TELEPORT_INTERVAL;
       return;
     }
-    if (this.castTimer <= 0) {
-      this.castedThisFrame = true;
-      this.castTimer = WIZARD_CAST_INTERVAL;
-    }
+    if(this.castTimer<=0){this.castedThisFrame=true;this.castTimer=WIZARD_CAST_INTERVAL;}
   }
-
-  // Engine calls this when a stomp lands on the wizard (or he's killed by
-  // a shockwave / star). Same lifecycle as Goomba — brief death pose then
-  // removal.
-  stomp() {
-    this.isDead = true;
-    this.deadTimer = 0;
-    this.velY = 0;
-  }
-
-  // 0..1 alpha for rendering during the teleport fade.
-  get teleportAlpha(): number {
-    if (this.teleportPhase === 0) return 1;
-    const half = WIZARD_TELEPORT_FADE;
-    if (this.teleportPhase > half) {
-      // Fading OUT: phase goes 2*half → half.
-      return (this.teleportPhase - half) / half;
-    }
-    // Fading IN: phase goes half → 0, alpha 0 → 1.
-    return 1 - this.teleportPhase / half;
+  /** Opacity while teleporting. */
+  get teleportAlpha(){
+    const half=WIZARD_TELEPORT_FADE,t=this.teleportPhase;
+    return t===0||this.isDead?1:t>half?(t-half)/half:1-t/half;
   }
 }
 
@@ -275,16 +232,19 @@ export class Snowball extends Entity {
 
 // Vom Mini-UFO abgefeuerter Laser — fällt senkrecht herab. Stirbt beim
 // Auftreffen auf Boden (siehe entity_step.ts).
-export class UFOLaser extends Entity {
-  lifetime = UFO_LASER_LIFETIME;
-
-  constructor(x: number, y: number) {
-    super(x, y, 6, 22, EntityType.UFO_LASER);
-    this.velY = UFO_LASER_SPEED;
+/** What the finale bosses throw. The looks are painted in renderer/shots.ts. */
+export type Look='coconut'|'snow'|'crystal'|'rock'|'pillow'|'bolt'|'spark'|'trash'|'case'|'leaf'|'pearl'|'gear';
+export class Missile extends Entity {
+  spin=0;lifetime=260;
+  constructor(x:number,y:number,readonly look:Look,vx:number,vy:number,readonly weight=.34,size=22){
+    super(x-size/2,y-size/2,size,size,EntityType.COCONUT);
+    this.velX=vx;this.velY=vy;this.direction=vx<0?Direction.LEFT:Direction.RIGHT;
   }
-
-  update(_dt: number) {
-    this.lifetime--;
-    if (this.lifetime <= 0) this.alive = false;
+  update(dt:number){
+    super.update(dt);
+    this.velY=Math.min(12,this.velY+this.weight);
+    this.x+=this.velX;this.y+=this.velY;
+    this.spin+=.04*this.velX+.05;
+    if(--this.lifetime<=0)this.alive=false;
   }
 }

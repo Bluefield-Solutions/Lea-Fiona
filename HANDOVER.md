@@ -36,7 +36,15 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `tools/hero-parts.py` | schneidet eine Figur aus ihren gemalten Posen, erzeugt `attached_assets/rig-*.webp` und `renderer/rig-*.ts` (Python mit pillow, numpy, opencv) |
 | `tools/hero-sheet.mjs` | Bogen mit allen Zuständen einer Figur, auch zwei Builds untereinander (`npm run figur:bogen -- lea bogen.png vorher.html nachher.html`) |
 | `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, nur noch für die Plüschformen und als Ersatz, bis die Bilder geladen sind |
-| `client/src/game/renderer/creatures.ts` | Gegner aus Bildbögen |
+| `client/src/game/entities/enemies.ts` | alle kleinen Gegner auf der gemeinsamen Klasse `Foe`: Ankündigungszeit (`notice`), Pause (`respite`), Verhalten (`habit`), Rüstung, Abschied. `dice()` ist der eigene Zufall der Gegner |
+| `client/src/game/engine_internal/habits.ts` | was ein Gegner je Verhalten tut, dazu Ausweichen und Erschrecken |
+| `client/src/game/entities/champion.ts` | **ein Eintrag je Boss**: Name, Bild, Größe, Tempo, Angriffe je Phase |
+| `client/src/game/engine_internal/fight.ts` | Ablauf aller Bosskämpfe: Zeichen, Angriff, Lücke |
+| `client/src/game/engine_internal/foe_contact.ts` | was bei Berührung von Figur und Gegner passiert |
+| `client/src/game/encounters.ts` | Gegner in der Streckenmitte und Bühne des Finales |
+| `client/src/game/routine.ts` | Kür mit Reifen in Welt 14 |
+| `client/src/game/renderer/creatures.ts`, `finale.ts` | Zeichnen aller Gegner, Bosse, Ankündigungen und Bodenmarken |
+| `tools/enemy-sheet.mjs` | Bogen mit allen Zuständen: `node tools/enemy-sheet.mjs bogen.png 6,10 lea`, Bosse mit `--bosse` |
 | `client/src/game/renderer/look.ts` | **ein Eintrag je Welt**: Dunst, Ruhe des Hintergrunds, Kantenfarbe, Lichtkante, Wetter, Kulissenteile. Wer eine Welt anders aussehen lassen will, fängt hier an |
 | `client/src/game/renderer/vista.ts` | Himmel, Ferne und Nähe aus dem gemalten Bild, dazu Mittelgrund, Lampen und Vordergrund. Das fertige Bild liegt in Bildschirmauflösung bereit und wird nur neu gemalt, wenn sich die Ebenen gegeneinander verschoben haben |
 | `client/src/game/renderer/ground.ts`, `jungleRocks.ts` | Boden mit heller Oberkante, Plattformen, Wasser, Lava |
@@ -58,7 +66,9 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 - Neue Hintergründe oder hellere Kulissen immer mit `npm run qa -- contrast` prüfen.
 - Kein `ctx.filter` je Bild und keine Verläufe je Kachel. Einmal auf eine Fläche malen, danach nur kopieren.
 - Kollisionsmaße und Bewegungswerte der Figuren nicht für die Optik ändern. `movement-tests` und `gait.spec.ts` wachen darüber.
-- Wer ein Level ändert, sucht die Wege neu, sonst schlägt `world-playthrough` fehl.
+- Zufall, der das Verhalten von Gegnern bestimmt, kommt aus `dice()`, nie aus `Math.random()`. Sonst verschieben Funken und Pollen jeden Kampf, und kein Durchlauf ist wiederholbar.
+- Hornissen, Quallen und kleine Raumschiffe sind auf Wunsch entfernt. Alte Leveldaten nennen sie noch, sie werden nicht erzeugt.
+- Wer ein Level, einen Gegner oder einen Boss ändert, sucht die Wege neu, sonst schlägt `world-playthrough` fehl.
 - Tests greifen auf `data-testid` zu, nie auf Beschriftungen.
 - Bilder werden eingebettet. Obergrenze der HTML-Datei 24 MB, Ziel 20 MB.
 - `unlockAllWorlds` in `storage.ts` bleibt bis zur Freigabe an und wird in Paket 6 umgestellt.

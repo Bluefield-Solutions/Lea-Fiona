@@ -92,6 +92,8 @@ test('gate bosses stay on the hero side of their gate', async ({ page }) => {
       if (!gate) continue;
       gates++;
       const boss = g.entities.find((e: any) => typeof e.maxHp === 'number');
+      // The gym ends with a routine instead of a fight.
+      if (!boss) { if (!g.routine.running) out.push(g.level.theme + ' without finale'); continue; }
       for (let t = 0; t < 600; t++) {
         // Stay close enough to keep the boss awake, but out of reach.
         Object.assign(g.player, { x: (gate.col - 13) * 32, y: 150, velX: 0, velY: 0, invincibleTimer: 99 });
@@ -101,5 +103,5 @@ test('gate bosses stay on the hero side of their gate', async ({ page }) => {
     }
     return { out, gates };
   });
-  expect(escaped).toEqual({ out: [], gates: 3 });
+  expect(escaped).toEqual({ out: [], gates: 20 });
 });

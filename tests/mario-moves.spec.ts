@@ -464,6 +464,9 @@ test.describe('Mario-feel movement regressions', () => {
     // Spieler an die Flagge teleportieren und LEVEL_COMPLETE auslösen.
     const result = await page.evaluate(() => {
       const g: any = (window as any).__game;
+      // The finale is over: the gate in front of the flag is open.
+      g.entities = g.entities.filter((e: any) => !e.maxHp);
+      g.testStep(1);
       g.player.x = g.level.flagPosition.x;
       g.player.y = g.level.flagPosition.y;
       g.testStep(2); // Flag-Touch + setTimeBonus

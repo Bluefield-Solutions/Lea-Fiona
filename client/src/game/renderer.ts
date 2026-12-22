@@ -17,8 +17,7 @@ import { tilesPlushMethods } from './renderer/tiles-plush.ts';
 import { tilesTrampolineMethods } from './renderer/tiles-trampoline.ts';
 import { tilesForestMethods } from './renderer/tiles-forest.ts';
 import { playerMethods } from './renderer/player.ts';
-import { enemiesCoreMethods } from './renderer/enemies-core.ts';
-import { enemiesExtraMethods } from './renderer/enemies-extra.ts';
+import { hazardMethods } from './renderer/hazards.ts';
 import { itemsMethods } from './renderer/items.ts';
 import { effectsMethods } from './renderer/effects.ts';
 import { hudMethods } from './renderer/hud.ts';
@@ -304,8 +303,7 @@ export interface Renderer
     Methods<typeof tilesTrampolineMethods>,
     Methods<typeof tilesForestMethods>,
     Methods<typeof playerMethods>,
-    Methods<typeof enemiesCoreMethods>,
-    Methods<typeof enemiesExtraMethods>,
+    Methods<typeof hazardMethods>,
     Methods<typeof itemsMethods>,
     Methods<typeof effectsMethods>,
     Methods<typeof hudMethods>,
@@ -327,8 +325,7 @@ Object.assign(
   tilesTrampolineMethods,
   tilesForestMethods,
   playerMethods,
-  enemiesCoreMethods,
-  enemiesExtraMethods,
+  hazardMethods,
   itemsMethods,
   effectsMethods,
   hudMethods,

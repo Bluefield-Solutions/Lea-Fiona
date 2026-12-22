@@ -5,19 +5,23 @@
 // injected pickups, no changed stats.
 (() => {
   const BOSS = 360;
+  // Height of a full jump, tick by tick.
+  const RISE = [0, -11, -22, -33, -44, -54, -64, -74, -83, -91, -100, -107, -114, -121, -126, -131, -136, -140, -143, -145, -148, -150, -151, -152, -153, -153, -153, -153, -152, -150, -148, -144, -139, -134, -127, -119, -111, -101, -90, -78, -66, -54, -42, -30, -18, -6, 0];
   class RouteBot {
     constructor(g, { world, hero, plan = [], boss = [6, 80, 12], form = 'normal', seed = 456 + world, mobile = false }) {
       this.g = g; this.world = world; this.hero = hero; this.plan = plan; this.boss = boss; this.mobile = mobile;
-      this.random = seed;
+      this.random = seed; this.went = 0; this.rank = ['fiona', 'lea', 'vio', 'stephan'].indexOf(hero);
       this.t = 0; this.j = 0; this.hold = 0; this.delay = 0; this.prev = -10; this.pause = 0;
       this.best = 0; this.bestAt = 0; this.fail = '';
       this.native = Math.random;
       Math.random = () => ((this.random = (Math.imul(this.random, 1664525) + 1013904223) >>> 0) / 4294967296);
       if (mobile) g.input.resetTouchState();
       g.input.keys.clear();
-      g.setCharacter(hero); g.startLevelByIndex(world); g.testStep(16);
+      g.foeSeed = seed; g.setCharacter(hero); g.startLevelByIndex(world); g.testStep(16);
       // Optional outfit pass: inject only the first pickup.
       const p = g.player;
+      // A new player has not earned the second jump yet.
+      p.doubleJumpUnlocked = false;
       if (form === 'feuer') p.applyFire();
       if (form === 'umhang') p.applyCape();
       if (form.startsWith('gross')) p.powerUp();
@@ -29,25 +33,98 @@
     rival() {
       const g = this.g, p = g.player;
       if (!g.level.bossGate || g.bossGateOpened) return null;
-      return g.entities.find(e => typeof e.maxHp === 'number' && e.alive && !e.isDead && Math.abs(e.x - p.x) < BOSS) || null;
+      // The gym ends with hoops instead of a fight.
+      if (g.routine?.running && p.x > g.level.arena.left * 32 - 60) {
+        const open = g.routine.hoops.filter(h => !h.points && g.level.arena.row * 32 - h.y < 180);
+        return open.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] || null;
+      }
+      return g.entities.find(e => typeof e.maxHp === 'number' && e.alive && !e.isDead && (Math.abs(e.x - p.x) < BOSS || g.level.arena && p.x > g.level.arena.left * 32 - 20)) || null;
     }
     // True when the bot stands at a decision point and has no jump left.
     get hungry() {
       const p = this.g.player;
       return !this.fail && !this.won && this.j >= this.plan.length && p.onGround && this.t - this.prev > 6 && this.hold <= 0 && !this.rival();
     }
+    // Looks 54 ticks ahead for a handful of moves and takes the one that
+    // stays clear longest. Sees only what a player sees too: things in the
+    // air, marks on the floor, the way a boss is facing.
+    dodge(b, keys) {
+      const g = this.g, p = g.player, a = g.level.arena, floor = a.row * 32, H = 54;
+      const lo = a.left * 32 - 20, hi = a.right * 32 - 8, w = p.width, h = p.height, [lead, near] = this.boss;
+      const shots = g.entities.filter(e => 'look' in e && e.alive).map(e => ({ x: e.x, y: e.y, w: e.width, h: e.height, vx: e.velX, vy: e.velY, g: e.weight }));
+      const want = b.width / 2 + 105 + near, calm = b.act === 'pace' || b.act === 'gap' || b.act === 'intro';
+      const jumpMark = (b.move === 'leap' || b.move === 'dive' || b.move === 'burrow') && !calm ? b.marks[b.marks.length - 1] : null;
+      const charge = b.move === 'charge' && !calm, start = b.act === 'ready' ? b.clock : 0;
+      const speed = 4.1 + .35 * this.rank + .4 * b.phase;
+      const hits = (l, t, r, d, m = 4) => (px, py) => px + w > l - m && px < r + m && py + h > t - m && py < d + m;
+      const frames = [];
+      for (let t = 1; t <= H; t++) {
+        const list = [];
+        for (const s of shots) {
+          s.vy = Math.min(12, s.vy + s.g); s.x += s.vx; s.y += s.vy;
+          if (s.y < floor) list.push(hits(s.x, s.y, s.x + s.w, s.y + s.h));
+        }
+        if (jumpMark) {
+          const left = jumpMark.t - t;
+          if (left < 15 && left > -3) list.push(hits(jumpMark.x - b.width * .4, 0, jumpMark.x + b.width * .4, floor));
+        }
+        if (!b.ghost && !b.passing && !(jumpMark && t > start)) {
+          const run = charge ? Math.max(0, t - start - (b.who.air ? 20 : 0)) * speed * b.direction : calm ? b.velX * t : 0;
+          const x = Math.max(a.left * 32, Math.min(a.right * 32 - b.width, b.x + run));
+          list.push(hits(x + b.width * .12, (charge && t > start ? floor - b.height : b.y) + b.height * .3, x + b.width * .88, floor));
+          // Never stand right in front of the muzzle.
+          if (!calm && (b.move === 'shot' || b.move === 'split') && b.shots < 1) { const m = b.x + b.width / 2; list.push(hits(b.direction > 0 ? m : m - 150, floor - 50, b.direction > 0 ? m + 150 : m, floor)); }
+        }
+        for (const wave of g.duel.waves) {
+          const r = wave.radius + t * 4.6;
+          if (wave.radius >= 0 && t < 12) for (const d of [-1, 1]) list.push(hits(g.duel.x + d * r - 12, floor - 26, g.duel.x + d * r + 12, floor));
+        }
+        frames.push(list);
+      }
+      let best = null;
+      for (const dir of [0, -1, 1]) for (const at of [-1, 0, 5, 10, 16, 23]) {
+        let x = p.x, y = p.y, vx = p.velX, k = -1, clear = H;
+        if (!p.onGround) { k = 0; while (k < RISE.length - 2 && RISE[k + 1] - RISE[k] < p.velY - .6) k++; }
+        const base = k >= 0 ? p.y - RISE[k] : p.y;
+        if (at >= 0 && !p.onGround) continue;
+        for (let t = 0; t < H; t++) {
+          vx = dir ? Math.max(-6.8, Math.min(6.8, vx + dir * (vx * dir < 0 ? 1.8 : .9))) : vx * .8;
+          x = Math.min(hi, x + vx);
+          if (at === t) k = 0;
+          if (k >= 0) { k++; y = k < RISE.length ? base + RISE[k] : floor - h; if (y >= floor - h) { y = floor - h; k = -1; } }
+          if (frames[t].some(f => f(x, y))) { clear = t; break; }
+        }
+        const gap = Math.abs(x + w / 2 - b.x - b.width / 2);
+        // Room to both sides is worth something: corners are traps.
+        const score = clear * 50 - Math.abs(gap - want) * .5 - (at >= 0 ? 60 + at : 0) - Math.max(0, 90 - Math.min(x - lo, hi - x)) * .6 - Math.max(0, lo - x) * 3 - (dir ? 3 : 0) + (dir && dir === this.went ? 8 : 0);
+        if (!best || score > best.score) best = { score, dir, at };
+      }
+      this.went = best.dir;
+      if (best.dir) { keys.set(best.dir > 0 ? 'ArrowRight' : 'ArrowLeft', true); keys.set('Shift', true); }
+      if (best.at === 0 || p.velY < 0) keys.set('ArrowUp', true);
+    }
     tick() {
       const g = this.g, p = g.player, keys = g.input.keys, t = this.t;
       keys.clear();
       const b = this.rival();
-      if (b) {
+      if (b && 'points' in b) {
+        const dx = b.x - p.x - p.width / 2, dir = Math.sign(dx) || 1;
+        // Take a run-up, then through the ring.
+        if (Math.abs(dx) < 60 && p.onGround && Math.abs(p.velX) < 1) this.away = 26;
+        if (this.away-- > 0) keys.set(dir > 0 ? 'ArrowLeft' : 'ArrowRight', true);
+        else keys.set(dir > 0 ? 'ArrowRight' : 'ArrowLeft', true);
+        if (p.onGround && Math.abs(dx) < 120 && t % 3 || p.velY < 0) keys.set('ArrowUp', true);
+        else if (p.velY > 1 && p.y + p.height / 2 > b.y + 20 && t % 6 === 0) keys.set('ArrowUp', true);
+      } else if (b && b.act === 'gap' && b.dizzy > 12) {
+        // It sees stars: run up and jump on its head.
         const [lead, near, beat] = this.boss;
         const delta = b.x + b.width / 2 - p.x - p.width / 2 + lead * b.velX - 4 * p.velX;
         if (Math.abs(delta) > 5) keys.set(delta > 0 ? 'ArrowRight' : 'ArrowLeft', true);
         if (Math.abs(delta) > near) keys.set('Shift', true);
         if ((p.onGround && t % beat < beat - 2) || p.velY < 0) keys.set('ArrowUp', true);
         if (p.velY > 2 && p.y + p.height > b.y + 8 && t % 8 === 0) keys.set('ArrowUp', true);
-        if (t % 12 === 0) keys.set('q', true);
+      } else if (b) {
+        this.dodge(b, keys);
       } else {
         const next = this.plan[this.j];
         let dir = 1;

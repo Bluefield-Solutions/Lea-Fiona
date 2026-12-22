@@ -126,7 +126,7 @@ export function keyboard(g:GameEngine,start:number,end:number) {
   const boss=g.entities.find(e=>e.type==='boss'&&e.alive);
   if(boss && 'maxHp' in boss && g.renderer.bossGateActive){
     const x=(arena+4+(g.level.journey?.length??0))*T;
-    label(c,x-cam.x,-153,boss.maxHp+' Kopfsprünge öffnen das Tor','#76fcfd');
+    label(c,x-cam.x,-153,'Sterne über dem Kopf? Dann drauf!','#76fcfd');
   }
   c.restore();
 }
@@ -148,7 +148,7 @@ export function saucer(c:C,x:number,y:number,r:number,t:number) {
   c.restore();
 }
 
-export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,maxHp:number,direction:number,flash:number,frame:number,vy:number) {
+export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,direction:number,flash:number,frame:number,vy:number) {
   if(!pilot?.naturalWidth)return;
   // Original photo: crown y=171, foot y=783. Feelers and tail are decorative.
   const scale=h/(783-171);
@@ -177,11 +177,5 @@ export function alienPilot(c:C,x:number,y:number,w:number,h:number,hp:number,max
   piece(395,166,110,80,278,166,sway);
   piece(0,164,397,636,0,0,0);
   c.restore();
-  if(hp>0)for(let i=0;i<maxHp;i++){
-    const dx=(i-(maxHp-1)/2)*15,dy=-783*scale-8;
-    oval(c,dx,dy,5.6,5.6,'#160d3b');
-    oval(c,dx,dy,4.4,4.4,i<hp?'#ff4884':'#494563');
-    oval(c,dx-1,dy-1.6,1.8,1.1,i<hp?'#ffc9df':'#8c8aae');
-  }
   c.restore();
 }

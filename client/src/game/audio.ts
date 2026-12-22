@@ -3,7 +3,7 @@ import { getSettings, isMuted, setMuted, updateSettings } from './storage';
 import { AUDIO_SAMPLES } from './audio-samples';
 import { MUSIC_LOOPS } from './audio-music';
 
-type Sfx =
+export type Sfx =
   | 'jump'
   | 'doubleJump'
   | 'land'
@@ -952,6 +952,7 @@ class AudioEngine {
     const loop=this.currentTheme===theme && this.musicLoopSource?.buffer;
     return loop ? loop.duration/16 : 60/THEMES[theme].bpm;
   }
+  tempo(theme:ThemeName){return THEMES[theme].bpm;}
   beat(theme:ThemeName,frame:number){
     const time=this.currentTheme===theme && this.ctx?.state==='running' ?
       this.ctx.currentTime-this.beatStart : frame/60;

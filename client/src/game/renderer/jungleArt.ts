@@ -109,25 +109,21 @@ export function jungleForeground(r: Renderer, camera: Camera) {
   c.restore();
 }
 
-export function jungleObject(r: Renderer, art: Art, x: number,y: number,w: number,h: number,
-  facing = -1, angle = 0, c = r.ctx) {
+export function junglePortrait(id:number){
+  if(!objects?.naturalWidth)return;
+  const [u,v,a,b]=props[id],k=objects.naturalWidth/1254;
+  return {img:objects,rect:[u*k,v*k,a*k,b*k] as Rect,ratio:a/b};
+}
+
+export function jungleObject(_r: Renderer, art: Art, x: number,y: number,w: number,h: number,
+  facing = -1, angle = 0, c = _r.ctx) {
   if (!objects?.naturalWidth) return false;
   c.save();
   c.imageSmoothingEnabled = true;
-  const m=r.enemyPose;
-  const puppet=art<=Art.Flower && m.active;
-  if(puppet)m.apply(c,x,y,w,h);
   c.translate(x+w/2,y+h/2);
-  if(puppet && art===Art.Shell)c.rotate(m.phase*facing);
   if(facing>0)c.scale(-1,1);
-  if(puppet){
-    const scale=objects.naturalWidth/1254;
-    const [u,v,a,b]=props[art];
-    paintParts(c,120+art,objects,[u*scale,v*scale,a*scale,b*scale],w,h,m,r.quality==='low'?undefined:LOOKS[r.currentTheme as ThemeName]?.rim);
-  }else{
-    if(angle)c.rotate(angle);
-    stamp(c,objects,props[art],-w/2,-h/2,w,h);
-  }
+  if(angle)c.rotate(angle);
+  stamp(c,objects,props[art],-w/2,-h/2,w,h);
   c.restore();
   return true;
 }

@@ -1,4 +1,5 @@
 import type { EnemyPose } from '../enemyMotion';
+import { drawFace, type Mood } from './creatureFaces';
 
 type Ctx=CanvasRenderingContext2D;
 type Joint='foot'|'wing'|'tail'|'fin'|'claw'|'jaw'|'ear'|'hand'|'coil';
@@ -113,11 +114,12 @@ const lay=(c:Ctx,cv:HTMLCanvasElement,x:number,y:number,w:number,h:number)=>{
   const a=rimPad/size;
   c.drawImage(cv,x-w*a,y-h*a-.5,w*(1+2*a),h*(1+2*a));
 };
-export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:number,h:number,m:EnemyPose,rim?:string){
+export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:number,h:number,m:EnemyPose,rim?:string,mood:Mood='calm',lid=0){
   const plan=plans[id];
   if(!m.active || !plan){
     if(rim)lay(c,rimOf(source,id+'/'+rect[0]+'/'+rect[1],rim,w,q=>q.drawImage(source,...rect,0,0,100,100)),-w/2,-h/2,w,h);
     c.drawImage(source,...rect,-w/2,-h/2,w,h);
+    if(lid>.03||mood!=='calm'){c.save();c.translate(-w/2,-h/2);drawFace(c,id,w,h,lid,mood,m.time);c.restore();}
     return;
   }
   let rig=rigs.get(id);
@@ -139,17 +141,18 @@ export function paintParts(c:Ctx,id:number,source:HTMLImageElement,rect:Rect,w:n
         raise=Math.max(0,sign*Math.cos(m.phase))*m.gait*h*.055;
         break;
       case 'wing':a=m.flap+.48*m.drive;break;
-      case 'fin':a=Math.sin(m.time*.25);break;
+      case 'fin':a=Math.sin(m.time*.25)+m.sway;break;
       case 'claw':a=.64*Math.sin(m.phase*2+sign)+m.drive;break;
       case 'hand':a=Math.sin(m.time*.17)*.45+m.drive;break;
-      case 'ear':a=.5*m.step+Math.sin(m.time*.24)*.39;break;
-      case 'tail':a=Math.sin(m.time*.14)+.46*m.step;break;
+      case 'ear':a=.5*m.step+Math.sin(m.time*.24)*.39+m.sway*2.2;break;
+      case 'tail':a=Math.sin(m.time*.14)+.46*m.step+m.sway*1.8;break;
       case 'jaw':a=.53+.48*Math.sin(m.time*.24);break;
-      case 'coil':a=Math.sin(m.time*.12)+1.2*m.drive;break;
+      case 'coil':a=Math.sin(m.time*.12)+1.2*m.drive+m.sway;break;
     }
     c.save();c.translate(x,y-raise);c.rotate(a*amount*sign);
     part(canvas,-x,-y);c.restore();
   }
+  if(pass)drawFace(c,id,w,h,lid,mood,m.time);
   }
   c.restore();
 }

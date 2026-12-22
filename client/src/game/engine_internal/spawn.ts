@@ -5,36 +5,34 @@ import { difficulties } from '../journey';
 // its own file and reads top-to-bottom.
 import { EntityType, TILE_SIZE, Direction } from '../constants';
 import {
-  Goomba, Koopa, Boss, Bat, Coin, PiranhaPlant, Spider, Crab, Jellyfish,
-  Kangaroo, Deer, BrownDeer, DeerBoss, Sheep, Turtle, Mouse, SnakeBoss, Rat, TrashCan, Geyser, RatBoss, Snake, Fireball, Ghost, Fish, Wizard, BombOmb, SpikeBall,
-  Hornet, BanzaiBill, CharginChuck, BigBoo,
-  Ape, Seagull, LavaSlime, Yeti, Knight, MiniUFO, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
+  Goomba, Koopa, Boss, Bat, Coin, PiranhaPlant, Spider, Crab, Kangaroo, Deer, BrownDeer, Sheep, Turtle, Mouse,
+  Rat, TrashCan, Geyser, Snake, Fireball, Ghost, Fish, Wizard, BombOmb, SpikeBall, BanzaiBill, CharginChuck, BigBoo,
+  Ape, Seagull, LavaSlime, Yeti, Knight, MovingPlatform, Spring, Crate, Switch, Door, FireBarrier,
   PowerUp, BabyDragon, DragonEgg,
 } from '../entities';
+import { Foe, respite } from '../entities/enemies';
+import { champions } from '../entities/champion';
+import { nativeHabit } from './habits';
 import type { GameEngine } from '../engine';
 
 export function spawnLevelEntities(engine: GameEngine): void {
   const theme = engine.level.theme;
-  // Auf Wunsch entfernte Gegnertypen: Hornissen (Hornet), Quallen (Jellyfish)
-  // und Raumschiffe (MiniUFO, u.a. in Welt 10). Werden in JEDEM Level beim
-  // Laden übersprungen — die Leveldaten selbst bleiben unangetastet.
-  const REMOVED_ENEMY_TYPES = new Set<EntityType>([
-    EntityType.HORNET, EntityType.JELLYFISH, EntityType.MINI_UFO,
-  ]);
+  // Hornets, jellyfish and small saucers were taken out on request. Old level
+  // data still names some of them; no case below creates them.
   for (const spawn of engine.level.entities) {
-    if (REMOVED_ENEMY_TYPES.has(spawn.type)) continue;
     switch (spawn.type) {
       case EntityType.GOOMBA:
-        engine.entities.push(new Goomba(spawn.x, spawn.y, spawn.patrol));
+        {
+        const native = new Goomba(spawn.x, spawn.y, spawn.patrol);
+        native.habit = nativeHabit(theme);
+        engine.entities.push(native);
+      }
         break;
       case EntityType.DEER:
         engine.entities.push(new Deer(spawn.x, spawn.y));
         break;
       case EntityType.DEER_BROWN:
         engine.entities.push(new BrownDeer(spawn.x, spawn.y));
-        break;
-      case EntityType.DEER_BOSS:
-        engine.entities.push(new DeerBoss(spawn.x, spawn.y));
         break;
       case EntityType.SHEEP:
         engine.entities.push(new Sheep(spawn.x, spawn.y));
@@ -45,9 +43,6 @@ export function spawnLevelEntities(engine: GameEngine): void {
       case EntityType.MOUSE:
         engine.entities.push(new Mouse(spawn.x, spawn.y));
         break;
-      case EntityType.SNAKE_BOSS:
-        engine.entities.push(new SnakeBoss(spawn.x, spawn.y));
-        break;
       case EntityType.RAT:
         engine.entities.push(new Rat(spawn.x, spawn.y));
         break;
@@ -56,9 +51,6 @@ export function spawnLevelEntities(engine: GameEngine): void {
         break;
       case EntityType.GEYSER:
         engine.entities.push(new Geyser(spawn.x, spawn.y));
-        break;
-      case EntityType.RAT_BOSS:
-        engine.entities.push(new RatBoss(spawn.x, spawn.y));
         break;
       case EntityType.DRAGON_EGG:
         engine.entities.push(new DragonEgg(spawn.x, spawn.y));
@@ -88,32 +80,14 @@ export function spawnLevelEntities(engine: GameEngine): void {
         engine.entities.push(new Koopa(spawn.x, spawn.y));
         break;
       case EntityType.BOSS: {
-        const boss = new Boss(spawn.x, spawn.y);
-        if (theme === 'alien') {
-          // Only the clay body counts. Keep the centre of the patrol unchanged.
-          boss.x+=9; boss.width=64; boss.height=112;
-          boss.y=spawn.y+3*TILE_SIZE-boss.height;
-        } else if (theme === 'dragon') {
-          // Der Drachen-Boss wird als großes Sprite gezeichnet. Damit der
-          // Kopfsprung auf den SICHTBAREN Kopf zählt (und nicht nur auf die
-          // kleine Standard-Box an den Füßen), bekommt er eine hohe Trefferbox,
-          // die die gezeichnete Figur abdeckt. Füße bleiben am Boden.
-          const newH = 92, newW = 58;
-          boss.y -= (newH - boss.height);
-          boss.height = newH;
-          boss.width = newW;
-        } else {
-          // Spawn rows address one tile, the boss is taller. Sunk into the floor
-          // the collision solver pushed it sideways, straight through the gate:
-          // the flag stayed locked and the world could not be finished.
-          boss.y = spawn.y + TILE_SIZE - boss.height;
-        }
-        engine.entities.push(boss);
+        // Spawn: middle of the arena, feet on the floor.
+        const who = champions[theme];
+        if (who) engine.entities.push(new Boss(spawn.x, spawn.y, who));
         break;
       }
       case EntityType.BAT: {
         const bat = new Bat(spawn.x, spawn.y);
-        if (theme === 'plush') bat.gentle = true;   // sanfter Flatter-Dino fürs Kinderlevel
+        if (theme === 'plush') bat.calm();   // sanfter Flatter-Dino fürs Kinderlevel
         engine.entities.push(bat);
         break;
       }
@@ -129,12 +103,9 @@ export function spawnLevelEntities(engine: GameEngine): void {
       case EntityType.CRAB:
         engine.entities.push(new Crab(spawn.x, spawn.y));
         break;
-      case EntityType.JELLYFISH:
-        engine.entities.push(new Jellyfish(spawn.x, spawn.y));
-        break;
       case EntityType.KANGAROO: {
         const k = new Kangaroo(spawn.x, spawn.y);
-        if (theme === 'plush') k.gentle = true;   // sanfter Hüpf-Dino fürs Kinderlevel
+        if (theme === 'plush') k.calm();   // sanfter Hüpf-Dino fürs Kinderlevel
         engine.entities.push(k);
         break;
       }
@@ -171,9 +142,6 @@ export function spawnLevelEntities(engine: GameEngine): void {
       case EntityType.SPIKE_BALL:
         engine.entities.push(new SpikeBall(spawn.x, spawn.y));
         break;
-      case EntityType.HORNET:
-        engine.entities.push(new Hornet(spawn.x, spawn.y));
-        break;
       case EntityType.BANZAI_BILL: {
         // Spawn-Richtung steckt im optionalen `dir`-Property der
         // Level-Definition. Default: nach links (klassisches SMW).
@@ -202,9 +170,6 @@ export function spawnLevelEntities(engine: GameEngine): void {
         break;
       case EntityType.KNIGHT:
         engine.entities.push(new Knight(spawn.x, spawn.y));
-        break;
-      case EntityType.MINI_UFO:
-        engine.entities.push(new MiniUFO(spawn.x, spawn.y));
         break;
       case EntityType.SPRING_STONE: {
         // Oberkante bündig auf die angegebene Boden-/Ziel-Kante setzen.
@@ -243,10 +208,14 @@ export function spawnLevelEntities(engine: GameEngine): void {
     }
   }
 
-  const hp=difficulties[engine.selectedCharacter].bossHits;
+  const rank=engine.level.journey?.rank??0;
   for(const actor of engine.entities){
-    if(actor instanceof Boss || actor instanceof RatBoss || actor instanceof SnakeBoss || actor instanceof DeerBoss)
-      actor.hp=actor.maxHp=hp;
+    if(actor instanceof Boss)actor.hp=actor.maxHp=difficulties[engine.selectedCharacter].bossHits;
+    // Not everybody starts on the same foot.
+    if(actor instanceof Foe && !(actor instanceof Boss)){
+      actor.frame=Math.floor(Math.abs(actor.x*.7))%90;
+      actor.rest=respite[rank]>>2;
+    }
   }
 
   // Bewegliche Plattformen aus der Level-Spec erzeugen: jede pendelt um

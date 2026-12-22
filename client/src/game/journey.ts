@@ -1,8 +1,9 @@
 import { EntityType as E, TileType as T, TILE_SIZE as U, type ThemeName } from './constants';
 import type { LevelData } from './level';
+import { addFinale, populate } from './encounters';
 
 export const difficulties = {
-  fiona:   { label:'Leicht',      rank:0, lives:6, bossHits:2 },
+  fiona:   { label:'Leicht',      rank:0, lives:6, bossHits:3 },
   lea:     { label:'Mittel',      rank:1, lives:5, bossHits:3 },
   vio:     { label:'Schwer',      rank:2, lives:4, bossHits:4 },
   stephan: { label:'Profi',       rank:3, lives:3, bossHits:5 },
@@ -252,10 +253,7 @@ function buildSection(l:LevelData,j:Journey,section:Section,index:number,g:numbe
     tile(1,1,theme==='underwater'?T.SEAWEED:T.DECORATION_PROP);
     tile(40,1,T.DECORATION_PROP);
   }
-  const threat=rank===3 || (rank===2 && index%2===0);
-  if(threat && theme!=='alien'){
-    l.entities.push({type:E.GOOMBA,x:(base+37)*U,y:g*U-28,patrol:[(base+35)*U,(base+37)*U]});
-  } else if(index%3===0)coins(36,1,3,1);
+  if(index%3===0)coins(36,1,3,1);
   if(rank>=1 && (rank>=3 || index%(4-rank)===0)) {
     if(theme==='alien')l.keyboardKeys!.push((base+37)*U);
     else item(theme==='underwater'?E.FISH:theme==='beach'||theme==='vacation'?E.SEAGULL:
@@ -282,6 +280,11 @@ export function extendWorld(l:LevelData,hero:Hero):LevelData {
     if(journey.checkpoints.every(p=>Math.abs(p.col-col)>=spacing))
       journey.checkpoints.push({col,row:ground});
   }
+  addFinale(l,journey,ground,(at,n)=>{
+    insert(l,at,n,ground);
+    for(const c of journey.checkpoints)if(c.col>=at)c.col+=n;
+  });
   journey.checkpoints.sort((a,b)=>a.col-b.col);
+  populate(l,journey,SPAN,ground);
   return l;
 }

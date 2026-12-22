@@ -73,7 +73,9 @@ export function edge(c:Ctx,theme:ThemeName,x0:number,x1:number,yAt:(x:number)=>n
     }
     line(7.4,1.6,look.line,.34);
   }else{
-    line(7,9,look.edge,.13);line(5.4,2.6,look.line,.5);line(1.3,2.6,look.edge,.96);
+    line(7,9,look.edge,.13);
+    // White clouds in front of white clouds: a stronger line, closer to the edge.
+    if(look===LOOKS.sky)line(4.1,2.6,look.line,.8);else line(5.4,2.6,look.line,.5);line(1.3,2.6,look.edge,.96);
     for(let x=from(a0+6,9);x<Math.min(b0-6,viewB);x+=9){
       const a=hash(x),y=yAt(x);
       if(a<.52)continue;

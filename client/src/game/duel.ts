@@ -1,13 +1,11 @@
 import { audio } from './audio';
 import type { GameEngine } from './engine';
-import type { Boss, DeerBoss, RatBoss, SnakeBoss } from './entities/enemies';
-
-type Rival=Boss|DeerBoss|RatBoss|SnakeBoss;
+import type { Boss } from './entities/champion';
 
 // On a phase change the arena answers a stomp. Telegraph first, then
 // sweep the floor. A successful dodge plays the next note of the chord.
 export class Duel {
-  rival:Rival|null=null;
+  rival:Boss|null=null;
   phase=1; wait=0; span=0; x=0; y=0;
   readonly waves=[{radius:-1,hit:false},{radius:-1,hit:false}];
   private pending=false;
@@ -17,7 +15,7 @@ export class Duel {
     this.rival=null;this.phase=1;this.wait=this.countdown=0;this.pending=false;
     for(const w of this.waves)w.radius=-1;
   }
-  observe(g:GameEngine,e:Rival){
+  observe(g:GameEngine,e:Boss){
     if(e.isDead || !e.alive){
       if(this.rival===e)this.reset();
       return;
@@ -49,7 +47,7 @@ export class Duel {
     }else if(this.countdown && --this.countdown===0)this.fire(g,1);
     if(!this.active)return;
     const dx=p.x+p.width/2-this.x, dy=this.y-p.y-p.height;
-    const speed=e.type==='deer_boss'?4:e.type==='snake_boss'?5.4:4.7;
+    const speed=4.7;
     for(const w of this.waves){
       if(w.radius<0)continue;
       w.radius+=speed;
