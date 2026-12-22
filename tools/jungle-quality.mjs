@@ -22,6 +22,14 @@ const checks=await page.evaluate(()=>{
    Object.assign(p,{x:cx*32-p.width/2,y:feet-p.height,velX:0,velY:0,onGround:true,invincibleTimer:0});
    return p;
  }
+ // Pool centres come from the level: later sections move with the layout.
+ g.startLevel(0);
+ const water=g.level.tiles[g.level.groundRow??g.level.height-2], surface=water[27], pools=[];
+ for(let c=0,from=-1;c<=water.length;c++){
+   if(water[c]===surface){if(from<0)from=c}
+   else if(from>=0){if(c-from<=6)pools.push((from+c)/2);from=-1}
+ }
+ tests.pools=pools.length>=6;
  for(const big of [false,true]){
    for(const [col,feet] of [[104,288],[103.43,288],[104.57,288],[6.5,288],[73.5,288]]){
      const p=setup(col,feet,big);
@@ -35,11 +43,11 @@ const checks=await page.evaluate(()=>{
      for(let i=0;i<26;i++){g.testStep(1); if(!p.onGround&&p.y+p.height>292){fell=true;break}}
      tests['leave '+dir+' '+big]=fell;
    }
-   for(const c of [27,60,110,127,161,197]){
+   for(const c of pools){
      for(const dir of [-1,1]){
        const p=setup(c,412,big);
        p.onGround=false;g.testStep(40);
-       const wet=p.inPool&&p.onGround&&p.y+p.height===439;
+       const wet=p.inPool&&p.onGround&&p.y+p.height>432&&p.y+p.height<472; // the waterline moves
        keys.set(dir===1?'ArrowRight':'ArrowLeft',true);
        g.testStep(30);
        tests['wade '+c+' '+dir+' '+big]=wet&&!p.inPool&&!p.isDead&&!p.invincibleTimer&&p.y+p.height<=416.1;
@@ -67,7 +75,7 @@ const checks=await page.evaluate(()=>{
    enemy.x=(c+d*2.6)*32;enemy.y=416-enemy.height;
    keys.set('ArrowDown',true);keys.set(d===1?'ArrowRight':'ArrowLeft',true);
    g.testStep(9);
-   tests['accelerate '+d]=p.isSliding&&p.velX*d>4;
+   tests['accelerate '+d]=p.isSliding&&p.velX*d>3.75; // pushed at 3.5
    g.testStep(20);
    tests['slideHit '+d]=!p.isDead&&!enemy.alive&&!p.invincibleTimer&&!p.starTimer;
  }

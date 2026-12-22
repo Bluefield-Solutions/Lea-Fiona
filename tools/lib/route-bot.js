@@ -6,7 +6,7 @@
 (() => {
   const BOSS = 360;
   class RouteBot {
-    constructor(g, { world, hero, plan = [], boss = [6, 80, 12], seed = 456 + world, mobile = false }) {
+    constructor(g, { world, hero, plan = [], boss = [6, 80, 12], form = 'normal', seed = 456 + world, mobile = false }) {
       this.g = g; this.world = world; this.hero = hero; this.plan = plan; this.boss = boss; this.mobile = mobile;
       this.random = seed;
       this.t = 0; this.j = 0; this.hold = 0; this.delay = 0; this.prev = -10; this.pause = 0;
@@ -16,7 +16,13 @@
       if (mobile) g.input.resetTouchState();
       g.input.keys.clear();
       g.setCharacter(hero); g.startLevelByIndex(world); g.testStep(16);
-      this.lives = g.player.lives;
+      // Optional outfit pass: inject only the first pickup.
+      const p = g.player;
+      if (form === 'feuer') p.applyFire();
+      if (form === 'umhang') p.applyCape();
+      if (form.startsWith('gross')) p.powerUp();
+      if (form.toLowerCase().includes('stern')) p.applyStar();
+      if (p.character !== hero || p.isPoweredUp !== ['feuer', 'umhang', 'gross', 'grossStern'].includes(form)) this.fail = 'wrong start';
     }
     release() { Math.random = this.native; this.g.input.keys.clear(); if (this.mobile) this.g.input.resetTouchState(); }
     get won() { return this.g.state === 'level_complete'; }
@@ -74,6 +80,7 @@
       this.t++;
       if (!Number.isFinite(p.x + p.y + g.camera.x + g.camera.y)) this.fail = 'invalid movement';
       else if (this.won) return;
+      else if (p.height !== (p.isDucking ? (p.isPoweredUp ? 63 : 60) : (p.isPoweredUp ? 94 : 80)) || p.width !== (p.isPoweredUp ? 61 : 52)) this.fail = 'shape';
       else if (p.isDead) this.fail = 'dead';
       else if (p.x < oldX - 64 && !g.inBonusRoom) this.fail = 'rescue';
       else if (p.y > 32 * ((l.groundRow ?? l.height - 2) + 3)) this.fail = 'drop';
