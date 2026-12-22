@@ -266,6 +266,7 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
   const anchor=r.heroAnchor,center=tween(neck,crown,.48);
   anchor.active=!r.playerFlipAngle && !wheel;
+  anchor.tilt=anchor.handY=0;
   anchor.headX=(center.x*Math.cos(angle)-center.y*Math.sin(angle))*scale*r.heroFacing;
   anchor.neckY=height-hop+worldY(neck)*scale;
   anchor.crownY=height-hop+worldY(crown)*scale;

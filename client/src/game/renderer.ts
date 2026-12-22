@@ -63,7 +63,7 @@ export class Renderer {
   poseTime = 0;
   readonly enemyPose=new EnemyPose();
   heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
-  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
+  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0, tilt:0, handX:0, handY:0 };
   heroFacing=1;
   stillScenery = false;
   cachedGrade = true;

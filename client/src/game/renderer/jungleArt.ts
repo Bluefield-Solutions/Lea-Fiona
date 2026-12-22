@@ -1,5 +1,6 @@
 import { paintParts } from './creatureParts';
 import { drawRig } from './heroRig';
+import { canPaint, drawPainted } from './heroPaint';
 import monkeyUrl from '@assets/plush-monkey.webp';
 import pandaUrl from '@assets/plush-panda.webp';
 import elephantUrl from '@assets/plush-elephant.webp';
@@ -199,7 +200,8 @@ export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boole
   if(dead){
     r.ctx.translate(w*.5,h);r.ctx.rotate(-.9);r.ctx.translate(-w*.5,-h);
   }
-  drawRig(r,row,id,portrait,w,h,progress,powered,idleFace);
+  if(canPaint(id))drawPainted(r,row,id,w,h,progress,powered);
+  else drawRig(r,row,id,portrait,w,h,progress,powered,idleFace);
   return true;
 }
 

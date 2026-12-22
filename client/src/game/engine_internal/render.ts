@@ -775,7 +775,8 @@ function renderWorldLayer(engine: GameEngine): void {
     if (engine.player.grappleActive) {
       const gctx = engine.renderer.ctx;
       const pw = engine.player.width, ph = engine.player.height;
-      const gpx = playerScreen.x + pw / 2, gpy = playerScreen.y + ph * 0.4;
+      const held=engine.renderer.heroAnchor;
+      const gpx = playerScreen.x + pw / 2 + (held.handY ? held.handX : 0), gpy = playerScreen.y + (held.handY || ph * 0.4);
       const gScratch = { x: 0, y: 0 };
       const gs = engine.camera.worldToScreenInto(engine.player.grappleX, engine.player.grappleY, gScratch);
       const prog = Math.min(1, engine.player.grappleAnim / 3);
@@ -817,6 +818,7 @@ function renderWorldLayer(engine: GameEngine): void {
     engine.renderer.heroPose=hero.motion.sample(engine.renderLag);
     engine.renderer.heroFacing=hero.direction;
     engine.renderer.heroAnchor.active=false;
+    engine.renderer.heroAnchor.handY=0;
     const standing=hero.isPoweredUp?hero.poweredHeight:hero.normalHeight;
     engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
       hero.x+hero.footInset,hero.y+hero.height-standing,hero.width-2*hero.footInset,standing);
@@ -924,6 +926,13 @@ function renderWorldLayer(engine: GameEngine): void {
     const anchor=engine.renderer.heroAnchor;
     const showWearables=!engine.player.isDead && !engine.renderer.playerFlipAngle &&
       engine.player.superMoveTimer<=0;
+    // Hat and glasses turn with the head, around its middle.
+    const withHead = (cx:number, draw:()=>void) => {
+      const c=engine.renderer.ctx, y=playerScreen.y+anchor.eyeY;
+      c.save();
+      if(anchor.active && anchor.tilt){c.translate(cx,y);c.rotate(anchor.tilt);c.translate(-cx,-y);}
+      draw();c.restore();
+    };
     if (engine.player.cosmetic && showWearables) {
       const pw = engine.player.width, ph = engine.player.height;
       const facing = engine.player.direction >= 0 ? 1 : -1;
@@ -933,7 +942,7 @@ function renderWorldLayer(engine: GameEngine): void {
       // Sanfte Idle-Wippe synchron zur Figur.
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticHat(engine.renderer.ctx, engine.player.cosmetic, cx, anchor.active ? playerScreen.y+anchor.crownY : headTop + bob, pw, facing);
+      withHead(cx, () => drawCosmeticHat(engine.renderer.ctx, engine.player.cosmetic!, cx, anchor.active ? playerScreen.y+anchor.crownY : headTop + bob, pw, facing));
     }
 
     // Boutique (E3): angelegte Brille als Gesichts-Overlay über den Augen.
@@ -945,7 +954,7 @@ function renderWorldLayer(engine: GameEngine): void {
       const cx = playerScreen.x + pw / 2 + (anchor.active ? anchor.headX : 0);
       const bob = engine.player.onGround && !engine.player.isRunning
         ? Math.sin(engine.renderer.time * 0.08) * 0.6 : 0;
-      drawCosmeticGlasses(engine.renderer.ctx, engine.player.cosmeticGlasses, cx, anchor.active ? playerScreen.y+anchor.eyeY : eyeY + bob, pw, facing);
+      withHead(cx, () => drawCosmeticGlasses(engine.renderer.ctx, engine.player.cosmeticGlasses!, cx, anchor.active ? playerScreen.y+anchor.eyeY : eyeY + bob, pw, facing));
     }
 
     // Boutique (E3): angelegtes Hals-Accessoire (Schal/Kette) am Hals.

@@ -12,6 +12,7 @@
     "test": "playwright test",
     "qa": "node tools/qa.mjs",
     "qa:bild": "node tools/visual-check.mjs",
+    "figur:bogen": "node tools/hero-sheet.mjs",
     "qa:routen": "node tools/record-routes.mjs"
   },
   "dependencies": {

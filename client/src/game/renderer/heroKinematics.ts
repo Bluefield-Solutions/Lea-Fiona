@@ -8,7 +8,7 @@ export const tween=(a:Point,b:Point,t:number)=>({x:mix(a.x,b.x,t),y:mix(a.y,b.y,
 
 // The two links keep their lengths, even with a fully tucked knee. Keep a
 // little flex at extension to avoid an abrupt reversal of joint velocity.
-function hinge(root:Point,goal:Point,len:number,bend:number) {
+export function hinge(root:Point,goal:Point,len:number,bend:number) {
   const dx=goal.x-root.x,dy=goal.y-root.y;
   const dist=Math.hypot(dx,dy);
   const reach=clamp(dist,.12*len,1.995*len);
@@ -24,7 +24,7 @@ function curve(a:number,b:number,u:number,v:number,t:number) {
   return a+t*(u+t*(3*(b-a)-2*u-v+t*(2*(a-b)+u+v)));
 }
 
-const smooth=(t:number)=>clamp(t)**2*(3-2*clamp(t));
+export const smooth=(t:number)=>clamp(t)**2*(3-2*clamp(t));
 const rad=Math.PI/180;
 
 // Sagittal-plane angles, measured from the downward vertical. A free leg
@@ -48,7 +48,7 @@ function sample(track:number[],phase:number){
   return curve(a,b,(b-before)*.5,(after-a)*.5,u-i)*rad;
 }
 
-export function stepAt(cycle:number,period:number,pace:number) {
+export function stepAt(cycle:number,period:number,pace:number,sprint=jog) {
   const phase=cycle-Math.floor(cycle);
   const distance=(phase>.5?phase-1:phase)*period;
   const run=smooth((pace-.16)/.65);
@@ -56,9 +56,9 @@ export function stepAt(cycle:number,period:number,pace:number) {
   // distant ankle target used to pull both knees nearly straight.
   const contact=mix(9.1,7,run);
   const free=smooth((Math.abs(distance)-contact*.72)/(contact*.92));
-  const thigh=mix(sample(walk.thigh,phase),sample(jog.thigh,phase),run);
-  const shin=mix(sample(walk.shin,phase),sample(jog.shin,phase),run);
-  const roll=mix(sample(walk.shoe,phase),sample(jog.shoe,phase),run)*free;
+  const thigh=mix(sample(walk.thigh,phase),sample(sprint.thigh,phase),run);
+  const shin=mix(sample(walk.shin,phase),sample(sprint.shin,phase),run);
+  const roll=mix(sample(walk.shoe,phase),sample(sprint.shoe,phase),run)*free;
   return {thigh,shin,roll,free,distance};
 }
 
@@ -79,7 +79,7 @@ export type Signature=ReturnType<typeof signature>;
 
 // A hand holds one point on the rope for half a cycle. Traversing the
 // same path in reverse on descent keeps both hands in sync with the rope.
-function hold(phase:number) {
+export function hold(phase:number) {
   const f=phase-Math.floor(phase);
   return f<.5 ? (f-.25)*44 : curve(11,-11,22,22,(f-.5)*2);
 }

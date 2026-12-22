@@ -28,6 +28,8 @@ async function open(html) {
   await page.evaluate(() => {
     const g = window.__game;
     g.stop();
+    // The game switches effects off on a busy machine. That is not a change of the picture.
+    Object.defineProperty(g, 'lowFx', { get: () => false, set() {} });
     window.shoot = async ({ world, at, hero, look }) => {
       let seed = 7;
       Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

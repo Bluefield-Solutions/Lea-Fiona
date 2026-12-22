@@ -3,6 +3,14 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 22.12.2026: Paket 1, Lea neu (umgesetzt und geprüft, Freigabe offen, noch nicht veröffentlicht)
+- Lea besteht jetzt vollständig aus ihrer gemalten Vorlage: Arme, Beine, Haare und Kleidung biegen sich weich, keine Gelenkstücke mehr.
+- Neuer Lauf mit voller Streckung und Flugphase, fünfphasiger Sprung, eigene Haltungen für Bremsen, Rutschen, Ducken, Wand, Ranke, Klettern, Schwimmen, Stampfer, Gleiten, Greifen und Treffer.
+- Fünf Gesichter: Lächeln, Freude, Lachen, Schreck, Blinzeln.
+- Turnkostüm (Stern) aus den eigenen neun Posen, mit Pferdeschwanz.
+- Hut und Brille drehen sich mit dem Kopf, das Greifseil beginnt an der Hand.
+- Kollision und Bewegungswerte unverändert.
+
 ## 22.12.2026: Paket 0, Fundament (umgesetzt und geprüft, noch nicht veröffentlicht)
 - Alle zehn Röhren führen wieder in ihren Bonusraum und zurück.
 - Welt 16 ist wieder zu schaffen: Der Boss steckte im Boden und wurde hinter die Bosssperre geschoben, das Ziel blieb verschlossen.

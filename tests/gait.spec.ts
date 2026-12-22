@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { HeroMotion, styles, strideDistance } from '../client/src/game/heroMotion';
 import { legs, signature } from '../client/src/game/renderer/heroKinematics';
+import { bones, posture } from '../client/src/game/renderer/heroPosture';
 import { advanceEnemy, EnemyPose } from '../client/src/game/enemyMotion';
 import { Entity } from '../client/src/game/entities/base';
 import { EntityType } from '../client/src/game/constants';
@@ -67,4 +68,46 @@ test('enemy feet follow distance in either direction and pause at rest',()=>{
   expect(back-still).toBeCloseTo(forward-initial,8);
   m.sample(e,.5,false);
   expect(m.phase).toBeCloseTo((back+still)*.5,8);
+});
+
+// Same demands on the painted heroes: the planted shoe follows the ground,
+// nothing sinks in, both feet leave the floor at a sprint and no joint jumps.
+test('painted heroes run without sliding, sinking or snapping',()=>{
+  for(const pace of [.18,.52,1]){
+    const m=new HeroMotion().current;
+    m.pace=pace;m.gait=1;
+    const period=strideDistance(styles.lea.period,pace);
+    let slide=0,sink=0,flight=0,jump=0,before:number[]=[];
+    for(let i=0;i<=400;i++){
+      m.cycle=i/400;
+      const p=posture(m,styles.lea,0,signature(m,0,false,0,false));
+      if(m.cycle*period<4)slide=Math.max(slide,Math.abs(p.near.tip.x+m.cycle*period));
+      const low=Math.max(p.near.tip.y,p.far.tip.y)+bones.sole;
+      sink=Math.max(sink,low);
+      flight=Math.max(flight,-low);
+      const now=[p.hip.y,p.near.tip.x,p.near.tip.y,p.far.tip.x,p.far.tip.y,p.near.joint.x,p.near.joint.y];
+      if(i)now.forEach((v,j)=>{jump=Math.max(jump,Math.abs(v-before[j]));});
+      before=now;
+    }
+    expect(slide).toBeLessThan(.6);
+    expect(sink).toBeLessThan(.05);
+    if(pace===1)expect(flight).toBeGreaterThan(3);
+    expect(jump).toBeLessThan(1.3);
+  }
+});
+
+test('painted heroes blend continuously through a whole jump and into the landing',()=>{
+  const m=new HeroMotion().current;
+  let before:number[]|undefined,worst=0;
+  const steps=300;
+  for(let i=0;i<=steps;i++){
+    const t=i/steps, v=-11+22*t;
+    m.air=Math.min(1,t*12);m.leap=t<.6?1:Math.max(0,1-(t-.6)*8);m.vertical=v;
+    m.brace=Math.max(0,(t-.9)*10);
+    const p=posture(m,styles.lea,0,signature(m,0,false,0,false));
+    const now=[p.tilt*20,p.near.tip.x,p.near.tip.y,p.far.tip.x,p.far.tip.y];
+    if(before)now.forEach((v,j)=>{worst=Math.max(worst,Math.abs(v-before![j]));});
+    before=now;
+  }
+  expect(worst).toBeLessThan(1.4);
 });
