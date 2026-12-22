@@ -63,7 +63,9 @@ export class Renderer {
   poseTime = 0;
   readonly enemyPose=new EnemyPose();
   heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
-  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0, tilt:0, handX:0, handY:0 };
+  /** Wings on the hero's back, drawn behind the figure and moved by it. */
+  heroMantle: ((c: CanvasRenderingContext2D, w: number, h: number) => void) | null = null;
+  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0, tilt:0, turn:1, handX:0, handY:0 };
   heroFacing=1;
   stillScenery = false;
   cachedGrade = true;

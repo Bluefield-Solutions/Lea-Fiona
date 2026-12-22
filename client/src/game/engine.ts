@@ -823,6 +823,7 @@ export class GameEngine {
     else console.error(error);
   }
 
+  private timeSlip = 0;
   private runFrame(timestamp: number) {
 
     // P0 (Touch-Profil): Bei offenem Menü/Modal (uiPaused) oder verstecktem Tab
@@ -836,7 +837,17 @@ export class GameEngine {
       return;
     }
 
-    const delta = timestamp - this.lastTimestamp;
+    // Browsers round their time stamps, so equal frames look unequal. Close to
+    // a common refresh rate its exact length counts, the rest is made up later.
+    let delta = timestamp - this.lastTimestamp;
+    for (const hz of [60, 120, 90]) {
+      const even = 1000 / hz;
+      if (Math.abs(delta - even) < 1.2 && Math.abs(this.timeSlip + delta - even) < 6) {
+        this.timeSlip += delta - even;
+        delta = even;
+        break;
+      }
+    }
     this.lastTimestamp = timestamp;
     // Assist-Modus (AP 1.7): Spieltempo skaliert die akkumulierte Spielzeit
     // nur im laufenden Spiel. <1 → die Welt aktualisiert seltener (Zeitlupe),
@@ -1022,6 +1033,8 @@ export class GameEngine {
         break;
       case GameState.LEVEL_COMPLETE:
         this.renderer.time++;
+        this.landAtGoal();
+        this.player.motion.celebrate();
         // Tick die Zeit-Bonus-Animation: jede Frame drainen wir
         // `timeBonusDrainPerFrame` Einheiten Restzeit, jede gedraintе
         // Einheit gibt TIME_BONUS_PER_TIME Punkte und alle paar Ticks
@@ -1370,6 +1383,21 @@ export class GameEngine {
         return prev<=row*TILE_SIZE ? row*TILE_SIZE-feet : 0;
     }
     return 0;
+  }
+
+  /** Wer die Flagge im Sprung berührt, kommt erst herunter und jubelt am Boden. */
+  private landAtGoal() {
+    const p=this.player;
+    p.capturePosition();
+    if(p.onGround || this.bonusRoom)return;
+    p.velX=0;p.velY=Math.min(12,Math.max(1,p.velY+.88));
+    const feet=p.y+p.height;
+    const floor=this.landingPreview(p.x+p.width/2,feet) || groundRowOf(this.level)*TILE_SIZE-feet;
+    if(floor>p.velY)p.y+=p.velY;
+    else {
+      if(floor>0)p.y+=floor;
+      p.velY=0;p.onGround=true;
+    }
   }
 
   readonly duel=new Duel();
@@ -2445,6 +2473,9 @@ export class GameEngine {
     this.renderLag = lag;
     cam.x += (this.previousX - x) * lag;
     cam.y += (this.previousY - y) * lag;
+    // The view rests on the pixels of the device. Ground and hero then share
+    // every step: nothing trembles against the other and nothing shimmers.
+    cam.alignTo(this.renderScaleX, this.renderScaleY);
     try {
       runRender(this);
     } finally {
@@ -2521,8 +2552,12 @@ export class GameEngine {
     // 2D-Bild. Nur aktiv, wenn eingeschaltet UND WebGL2 verfügbar.
     // P0: Post-Pass nur im laufenden Spiel — nicht auf Titel/Pause/Overlays
     // (spart den teuren Per-Frame-Full-Canvas-Upload dort komplett).
-    if (this.postEnabled && this.post && this.post.available && this.state === GameState.PLAYING) {
-      this.post.render(this.canvas);
+    // Beim Jubel am Ziel läuft er weiter. Sonst verschwindet seine Fläche,
+    // sie würde das 2D-Bild darunter mit einem alten Bild verdecken.
+    if (this.postEnabled && this.post && this.post.available) {
+      const live = this.state === GameState.PLAYING || this.state === GameState.LEVEL_COMPLETE;
+      this.post.show(live);
+      if (live) this.post.render(this.canvas);
     }
   }
 

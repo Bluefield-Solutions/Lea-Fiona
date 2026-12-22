@@ -330,6 +330,7 @@ export class Player extends Entity {
     if (this.dropThroughTimer > 0) { this.dropThroughTimer--; if (this.dropThroughTimer === 0) this.dropThrough = false; }
     if (this.isDead) {
       this.deathTimer++;
+      this.motion.collapse();
       this.velY += GRAVITY * 0.5;
       this.y += this.velY;
       return;

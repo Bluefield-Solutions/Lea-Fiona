@@ -197,11 +197,15 @@ export function jungleHero(r:Renderer,row:number,w:number,h:number,powered:boole
   const portrait=suit ? starForms[row] : plush ? (fire?elephant:powered?panda:monkey)
     : row===2 ? dad : heroes;
   if(!portrait?.naturalWidth)return false;
-  if(dead){
+  const painted=canPaint(id);
+  if(dead && !painted){
     r.ctx.translate(w*.5,h);r.ctx.rotate(-.9);r.ctx.translate(-w*.5,-h);
   }
-  if(canPaint(id))drawPainted(r,row,id,w,h,progress,powered);
-  else drawRig(r,row,id,portrait,w,h,progress,powered,idleFace);
+  if(painted)drawPainted(r,row,id,w,h,progress,powered);
+  else {
+    r.heroMantle?.(r.ctx,w,h);
+    drawRig(r,row,id,portrait,w,h,progress,powered,idleFace);
+  }
   return true;
 }
 

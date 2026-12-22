@@ -125,10 +125,11 @@ function drawPlayer(
   if (direction < 0) ctx.scale(-1, 1);
   ctx.translate(-width / 2, -height / 2);
 
-  if (cape) drawButterflyMantle(ctx,width,height,this.time,gliding,velX);
+  this.heroMantle = cape ? (c,w,h) => drawButterflyMantle(c,w,h,this.time,gliding,velX) : null;
   if (hasFire && this.currentTheme!=='plush') drawFireSpark(ctx,width,height,this.time);
   jungleHero(this, jungleRow, width, height, isPoweredUp, starTimer, hasFire,
     superMoveTimer > 0 ? Math.max(0, 1 - (superMoveTimer + this.time - this.poseTime) / Math.max(1, superMoveTotal)) : 0);
+  this.heroMantle = null;
 
   ctx.restore();
 

@@ -1,6 +1,7 @@
 import { clamp, mix, styles } from '../heroMotion';
 import { hinge, polar, signature, tau, tween, type Point, type Signature } from './heroKinematics';
-import { bones, posture, reach, type Arm, type Chain } from './heroPosture';
+import { bones, skeleton, type Arm, type Chain, type HandShape } from './heroPosture';
+import { columns, facing, forms, lookup, quarter, roundPart, scratch, turned, views, wrap, type Depth, type Round, type View } from './heroTurn';
 import type { Renderer } from '../renderer';
 import leaUrl from '@assets/rig-lea.webp';
 import gymUrl from '@assets/rig-lea-gym.webp';
@@ -26,7 +27,7 @@ type Ctx=CanvasRenderingContext2D;
 type Pose=NonNullable<Renderer['heroPose']>;
 type Part={at:number[];x:number;y?:number;marks?:number[];turn?:number;spine?:number;waist?:number;root?:number[];flow?:number[];hang?:number[]};
 type Table=Record<string,Part>;
-type Paint={unit:number;crown:number;toe:number;img:HTMLImageElement;table:Table;near?:HTMLCanvasElement;far?:HTMLCanvasElement;rim?:HTMLCanvasElement};
+type Paint={unit:number;crown:number;toe:number;img:HTMLImageElement;table:Table;near?:HTMLCanvasElement;far?:HTMLCanvasElement;rim?:HTMLCanvasElement;bare?:HTMLCanvasElement;cap?:HTMLCanvasElement;nape?:HTMLCanvasElement};
 function load(url:string,table:Table,unit:number,crown=117,toe=7.4):Paint|null{
   if(typeof Image==='undefined')return null;
   const img=new Image();img.src=url;
@@ -42,12 +43,34 @@ function copy(img:CanvasImageSource,w:number,h:number){
   const c=cv.getContext('2d')!;c.drawImage(img,0,0);
   return [cv,c] as const;
 }
-function prepare(p:Paint){
+function prepare(p:Paint,id:number){
   const w=p.img.naturalWidth,h=p.img.naturalHeight;
-  p.near=copy(p.img,w,h)[0];
+  const [near,n]=copy(p.img,w,h);
+  p.near=near;
+  // Every part gets its form: light where it faces the sky, shade where it
+  // turns away. Arms and legs are only shaded sideways, so no joint shows.
+  for(const name of ['head','neck','shirt','hips','skirt','arm','leg','shoe','fist','hold','palm']){
+    const part=p.table[name];
+    if(!part)continue;
+    const [x,y,a,b]=part.at, long=name==='arm'||name==='leg', far=clamp(a*.2,4,name==='head'?8:11);
+    const [cut,q]=copy(p.img,1,1), [soft,z]=copy(p.img,1,1);
+    for(const [d,color,mode,alpha] of [[-far,'#8f5a72','multiply',.8],[far*.8,'#fff4d6','soft-light',.75]] as const){
+      cut.width=a;cut.height=b;soft.width=Math.ceil(a/4);soft.height=Math.ceil(b/4);
+      q.drawImage(p.img,x,y,a,b,0,0,a,b);
+      q.globalCompositeOperation='destination-out';
+      q.drawImage(p.img,x,y,a,b,d,long?0:d*(d<0?.4:.9),a,b);
+      q.globalCompositeOperation='source-in';q.fillStyle=color;q.fillRect(0,0,a,b);
+      // Small and large again: that makes the edge of the shade soft.
+      z.imageSmoothingQuality='high';z.drawImage(cut,0,0,soft.width,soft.height);
+      n.save();n.beginPath();n.rect(x,y,a,b);n.clip();
+      n.globalCompositeOperation=mode;n.globalAlpha=alpha;n.imageSmoothingQuality='high';
+      n.drawImage(soft,x,y,soft.width*4,soft.height*4);n.restore();
+    }
+  }
+  n.globalCompositeOperation='destination-in';n.drawImage(p.img,0,0);
   // The far side keeps its own colours, only cooler and out of the light.
-  const [far,c]=copy(p.img,w,h);
-  c.globalCompositeOperation='multiply';c.fillStyle='#c8b6c4';c.fillRect(0,0,w,h);
+  const [far,c]=copy(near,w,h);
+  c.globalCompositeOperation='multiply';c.fillStyle='#dccfd8';c.fillRect(0,0,w,h);
   c.globalCompositeOperation='destination-in';c.drawImage(p.img,0,0);
   p.far=far;
   // A light edge on the upper left of each part, baked once.
@@ -61,6 +84,45 @@ function prepare(p:Paint){
     r.drawImage(cut,x,y);
   }
   p.rim=rim;
+  // Crown and cook's cap stand on the middle of the head, so they turn apart.
+  const cap=forms[id].cap;
+  if(cap){
+    const [x,y,a,b]=p.table.head.at, {cut}=cap;
+    const [hat,d]=copy(p.img,1,1), [bare,e]=copy(p.img,1,1);
+    for(const [cv,q] of [[hat,d],[bare,e]] as const){
+      cv.width=a;cv.height=b;q.drawImage(near,x,y,a,b,0,0,a,b);
+      q.globalCompositeOperation=q===d?'destination-in':'destination-out';
+      q.beginPath();for(let i=0;i<cut.length;i+=2)q.lineTo(cut[i],cut[i+1]);q.fill();
+    }
+    p.cap=hat;p.bare=bare;
+  }
+  // The back of the head: painted strands from the parting to the temple,
+  // stretched column by column over a ball and mirrored.
+  const [hx,hy,hw,hh]=p.table.head.at, {back,head}=forms[id];
+  const [plain,q]=copy(p.img,1,1);
+  plain.width=hw;plain.height=hh;
+  if(p.bare)q.drawImage(p.bare,0,0);else q.drawImage(p.img,hx,hy,hw,hh,0,0,hw,hh);
+  const alpha=q.getImageData(0,0,hw,hh).data, wide=head.front[head.front.length-1], tall=Math.round(hh*(cap?.72:.9));
+  const [ball,e]=copy(p.img,1,1);
+  ball.width=wide*2;ball.height=tall;
+  for(let i=0;i<wide;i++){
+    const u=(i+.5)/wide, x=Math.round(mix(back[0],back[2],u)), low=mix(back[1],back[3],u);
+    let top=0;while(top<low-6 && alpha[(top*hw+x)*4+3]<215)top++;
+    const half=tall/2*Math.sqrt(1-u*u);
+    for(const at of [wide+i,wide-1-i])e.drawImage(plain,x,top+1,1,low-top-1,at,tall/2-half,1.3,half*2);
+  }
+  e.globalCompositeOperation='source-atop';
+  const bowl=e.createRadialGradient(wide*.8,tall*.25,4,wide,tall*.45,wide*1.2);
+  bowl.addColorStop(0,'rgba(255,225,170,.16)');bowl.addColorStop(.5,'rgba(40,15,20,0)');bowl.addColorStop(1,'rgba(40,15,20,.42)');
+  e.fillStyle=bowl;e.fillRect(0,0,wide*2,tall);
+  if(p.table.hair){
+    // It melts into the long hair below.
+    e.globalCompositeOperation='destination-in';
+    const fade=e.createLinearGradient(0,tall*.68,0,tall*.98);
+    fade.addColorStop(0,'#000');fade.addColorStop(1,'rgba(0,0,0,0)');
+    e.fillStyle=fade;e.fillRect(0,0,wide*2,tall);
+  }
+  p.nape=ball;
 }
 
 function flat(c:Ctx,img:HTMLCanvasElement,p:Part,k=K){
@@ -78,6 +140,7 @@ function strip(c:Ctx,img:HTMLCanvasElement,p:Part,a:number,b:number,from:Point,a
   c.restore();
 }
 
+const smooth=(v:number)=>{const t=clamp(v);return t*t*(3-2*t);};
 const direction=(a:Point,b:Point)=>Math.atan2(b.x-a.x,b.y-a.y);
 function shorter(a:number,b:number){const d=(b-a)%tau;return a+(d>Math.PI?d-tau:d<-Math.PI?d+tau:d);}
 
@@ -107,13 +170,16 @@ function limb(c:Ctx,img:HTMLCanvasElement,p:Part,q:{root:Point;joint:Point;tip:P
   return a2;
 }
 
-function shoe(c:Ctx,img:HTMLCanvasElement,t:Table,q:Chain){
-  c.save();c.translate(q.tip.x,q.tip.y);c.rotate(q.roll);
-  flat(c,img,t.shoe,.268);c.restore();
+function shoe(c:Ctx,img:HTMLCanvasElement,t:Table,q:Chain&Depth,g:number){
+  const p=t.shoe, k=.268*q.size;
+  c.save();c.translate(q.tip.x,q.tip.y);c.rotate(q.roll*g);
+  // Seen from the front a shoe is short, and it points at the viewer.
+  c.translate(-(p.at[2]/2-p.x)*k*.55*(1-g),0);c.scale(mix(.6,1,g),mix(1.06,1,g));
+  flat(c,img,p,k);c.restore();
 }
 // A held thing hangs in the fist with its own inertia. The candy sweeps a
 // circle in a star jump and in the special move.
-function held(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm,angle:number,still:boolean){
+function held(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm,angle:number,still:boolean,g:number){
   const at=polar(q.tip,angle,2.4), turn=tau*s.progress**2*(3-2*s.progress)+s.apex*.7;
   c.save();c.translate(at.x,at.y);
   c.rotate(.12+(angle-.9)*.3+m.cloth*.25+turn*(s.row===3?2:1));
@@ -122,190 +188,409 @@ function held(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm,angle
     c.beginPath();c.arc(0,0,17,-3.45,-1.9);c.stroke();
     c.fillStyle='#fff3c9';c.beginPath();c.arc(-16.2,5,1.35,0,tau);c.fill();
   }
-  flat(c,img,t.prop);
+  c.scale(mix(.72,1,g),1);flat(c,img,t.prop);
   c.restore();
 }
 // The case hangs level and lags behind the hand. The special move winds it
 // back and swings it through.
-function briefcase(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm){
+function briefcase(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm,g:number){
   const angle=direction(q.joint,q.tip), at=polar(q.tip,angle,4.4);
   c.save();c.translate(at.x,at.y);
   c.rotate(.16*m.cloth-angle*.3-.95*s.action*Math.sin(tau*(s.progress-.09))+.2*s.accent);
-  flat(c,img,t.prop);c.restore();
+  c.scale(mix(.42,1,g),1);flat(c,img,t.prop);c.restore();
 }
 // Carrying hand: it lets go of the prop for ropes, walls and water.
 const carries=(m:Pose)=>Math.max(m.grip,m.climb,m.swim,m.wall,m.push,m.reach)<.35;
 
 // The hem follows the thighs: it rises over a lifted knee and swings behind.
-function skirt(c:Ctx,img:HTMLCanvasElement,p:Part,m:Pose,front:number,rear:number,time:number,still:boolean){
-  const [x,y,w,h]=p.at, n=14, waist=p.waist!, long=1.2;
-  const float=clamp(m.vertical/11,-.25,.8)*m.air+m.dive*.5;
+function skirt(c:Ctx,img:HTMLCanvasElement,p:Part,m:Pose,front:number,rear:number,time:number,still:boolean,form:Round,g:number){
+  const {from,to}=columns(form,p.x,g), place=(u:number)=>lookup(u,from,to);
+  const [x,y,w,h]=p.at, n=18, waist=p.waist!, long=1.2;
+  const float=clamp(m.vertical/11,-.25,.8)*m.air+m.dive*.5+m.twirl*.9;
   for(let i=0;i<n;i++){
-    const a=w*i/n, b=Math.min(w,w*(i+1)/n+1), u=(a+b)/2-p.x, v=u/(w/2);
+    const a=w*i/n, b=Math.min(w,w*(i+1)/n+1), u=(a+b)/2-p.x, v=u/(w/2), left=place(a), right=place(b);
     const lift=clamp(v>0?front*v*.62:rear*-v*.5,0,.6);
     const wave=still?0:Math.sin(time*.09+v*2.6)*(.012+.05*m.gait*m.pace);
     const tall=long*(1-lift-Math.abs(v)*.16*float+wave);
     const wide=1+.07*float+.05*m.gait*m.pace;
-    c.drawImage(img,x+a,y,b-a,h,(a-p.x)*K*wide,(waist*(1-tall)-p.y!)*K,(b-a)*K*wide,h*K*tall);
+    c.drawImage(img,x+a,y,b-a,h,left*K*wide,(waist*(1-tall)-p.y!)*K,(right-left)*K*wide,h*K*tall);
   }
 }
 
-function drawArm(c:Ctx,img:HTMLCanvasElement,t:Table,q:Arm){
-  const angle=limb(c,img,t.arm,q,.262,3.8);
+function drawArm(c:Ctx,img:HTMLCanvasElement,t:Table,q:Arm&Depth,g:number){
+  const angle=limb(c,img,t.arm,q,.262*q.size,3.8);
   c.save();c.translate(q.tip.x,q.tip.y);
-  const back=q.hand==='palm' && Math.sin(angle)<0;
   c.rotate(-angle);
-  if(back)c.scale(-1,1);
-  c.rotate(t[q.hand].turn ?? 0);
-  flat(c,img,t[q.hand],.27);
+  const alpha=c.globalAlpha, wrist=Math.sin(angle);
+  // One of two pictures is always solid, so the hand never turns glassy.
+  const show=(name:HandShape,share:number,grow=1)=>{
+    if(share<.02)return;
+    const turn=name==='palm'?(wrist<0?-1:1)*clamp(Math.abs(wrist)*3,.6,1):1;
+    c.save();c.globalAlpha=alpha*Math.min(1,share*2);
+    c.scale(turn*mix(.84,1,g)*grow,grow);c.rotate(t[name].turn ?? 0);
+    flat(c,img,t[name],.27*q.size);c.restore();
+  };
+  if(q.hand)show(q.hand,1);
+  else{
+    show('fist',(1-q.over)*(1-q.open));show('fist2',q.over*(1-q.open));
+    show('palm',q.open,mix(.78,1,q.open));
+  }
   c.restore();
 }
 
 export function canPaint(id:number){return !!paints[id]?.img.naturalWidth;}
 
+// The figure is painted on a sheet of its own first. Shadows of the head, the
+// arms and the clothes then fall on the body only, and a fading hero fades as
+// one picture instead of showing every part through the next.
+const shade=(c:Ctx,alpha:number,draw:()=>void)=>{
+  c.save();c.globalCompositeOperation='source-atop';c.strokeStyle='#35122c';c.lineCap=c.lineJoin='round';
+  c.globalAlpha=alpha;draw();c.restore();
+};
+function limbShade(c:Ctx,q:{root:Point;joint:Point;tip:Point},dx:number,dy:number,wide:number,from=0){
+  const a=tween(q.root,q.joint,from);
+  for(const w of [wide+3,wide]){
+    c.lineWidth=w;c.beginPath();c.moveTo(a.x+dx,a.y+dy);
+    c.quadraticCurveTo(q.joint.x+dx,q.joint.y+dy,q.tip.x+dx,q.tip.y+dy);c.stroke();
+  }
+}
+
 export function drawPainted(r:Renderer,row:number,id:number,width:number,height:number,progress:number,powered:boolean){
-  const p=paints[id]!, t=p.table, c=r.ctx, m=r.heroPose!, style=styles[(['lea','fiona','stephan','vio'] as const)[row]];
-  if(!p.near)prepare(p);
+  const p=paints[id]!, t=p.table, screen=r.ctx, m=r.heroPose!, style=styles[(['lea','fiona','stephan','vio'] as const)[row]];
+  if(!p.near)prepare(p,id);
   K=p.unit;
-  const near=p.near!, far=p.far!;
   const time=r.poseTime, still=r.stillScenery;
   const breath=still?0:Math.sin(time*.053);
   const s=signature(m,row,id>=4,progress,powered);
-  const body=posture(m,style,breath,s,p.toe);
-  const {hip,tilt}=body;
-  const slope=Math.atan(m.slope)*(1-m.air)*(1-m.climb);
+  const bonesNow=skeleton(m,style,s,breath,time,still,{toe:p.toe,spine:t.shirt.spine!*K});
+  const {slope,head:headTilt}=bonesNow;
   const wheel=row===0 && (powered||id===4) && progress>0;
-  const hop=height*.21*s.hop;
-  // The spine is a curve: the pelvis lags, the chest leads.
-  const pelvis=(tilt-slope*(1-m.slide)*.5)*.45, chest=tilt*1.18-slope*(1-m.slide)*.84;
-  const spine=t.shirt.spine!*K-m.load*1.1+breath*.32*(1-m.gait)-Math.max(0,m.spring)*.22+m.air*.5*(1-m.brace);
-  const mid=polar(hip,Math.PI-pelvis,spine*.5), neck=polar(mid,Math.PI-chest,spine*.5);
-  const nod=.09*m.gait*m.pace*Math.sin((m.cycle*2+.18)*tau);
-  const headTilt=tilt*.36-slope*.58-.14*m.idle-.1*m.delight+m.load*.16+m.pitch+m.glance*.16-m.hurt*.2-m.impact*.2
-    +nod*.55-m.brake*.06-m.swim*.55+m.dive*.22-m.grip*.18+(still?0:.02*Math.sin(time*.031));
-  const crown=polar(neck,Math.PI-headTilt,p.crown*K);
+  // The head goes first in a turn, and at rest it looks around a little.
+  const swap=.5+.5*facing(m.yaw), body=quarter*facing(m.yaw)+m.spin, seen=views(body);
+  const rest=(1-m.gait)*(1-m.air);
+  const look=(still?0:.17*Math.sin(time*.0127)*Math.sin(time*.0071+1)*rest)+.2*Math.sin(m.beat)*(m.dance*.6+m.cheer)
+    -.1*Math.sin(m.cycle*tau)*m.gait*m.pace;
+  const gaze=quarter*(facing(m.yaw,1.6)+look*(1-Math.min(1,Math.abs(m.yaw)*2)))+m.spin;
+  const twist=Math.sin(m.cycle*tau+.06)*m.gait*(.09+.15*m.pace);
+  const main=turned(bonesNow,swap,seen[0],m.twirl*9);
+  const nod=Math.sin(wrap(gaze))/Math.sin(quarter), turn=(nod<0?-1:1)*(.8+.2*Math.min(1,Math.abs(nod)));
+
+  const hop=height*.21*s.hop+m.cheer*13*Math.abs(Math.sin(m.beat));
+  const at=(v:Point)=>({x:v.x*seen[0].side,y:v.y});
+  const neck=at(main.neck), crown=polar(neck,Math.PI-headTilt*nod,p.crown*K);
   const worldY=(q:Point)=>Math.cos(slope)*q.y+Math.sin(slope)*q.x;
   const clearance=r.lowCeiling?height:mix(87,64,m.crouch)*m.size;
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
+  const bend=wheel?0:m.stretch*(1-m.tuck)*(1-m.faint), tallness=1+bend, slim=1-bend*.7;
   const anchor=r.heroAnchor, middle=tween(neck,crown,.48);
+  const over=(q:Point)=>{                       // somersault around the belt
+    const y=q.y+38;
+    return {x:q.x*Math.cos(m.flip)-y*Math.sin(m.flip),y:q.x*Math.sin(m.flip)+y*Math.cos(m.flip)-38};
+  };
+  const top=over(middle), half=Math.abs(crown.y-neck.y);
   anchor.active=!r.playerFlipAngle && !wheel;
-  anchor.headX=(middle.x*Math.cos(slope)-middle.y*Math.sin(slope))*scale*r.heroFacing;
-  anchor.neckY=height-hop+worldY(neck)*scale;
-  anchor.crownY=height-hop+worldY(crown)*scale;
-  anchor.eyeY=mix(anchor.crownY,anchor.neckY,.56);
-  anchor.tilt=(headTilt+slope)*r.heroFacing;
+  anchor.headX=(top.x*Math.cos(slope)-top.y*Math.sin(slope))*scale*slim*r.heroFacing;
+  anchor.eyeY=height-hop+worldY(top)*scale*tallness-.08*half*scale;
+  anchor.neckY=anchor.eyeY+.56*half*scale;
+  anchor.crownY=anchor.eyeY-.44*half*scale;
+  anchor.turn=turn;
+  anchor.tilt=(headTilt*nod+slope+m.flip)*r.heroFacing;
+  anchor.handX=main.farArm.tip.x*seen[0].side*scale*r.heroFacing;
+  anchor.handY=m.reach>.2 ? height+main.farArm.tip.y*scale : 0;
 
-  c.save();c.translate(width/2,height-hop);
-  if(wheel){
-    const roll=tau*2*progress**2*(3-2*progress), invert=Math.max(0,-Math.cos(roll));
-    c.translate(0,-height*.5-invert*5*scale);c.rotate(roll);c.translate(0,height*.5);
+  // The sheet shares the pixel grid of the screen, so nothing gets blurred.
+  // Upright it only spans the figure, in a somersault the full circle.
+  const T=screen.getTransform(), round=wheel||m.flip!==0||r.playerFlipAngle!==0;
+  const [x0,x1,y0,y1]=round?[-92,92,-134,54]:[-62,62,-116,15];
+  let left=Infinity,right=-Infinity,upper=Infinity,lower=-Infinity;
+  for(const u of [x0,x1])for(const v of [y0,y1]){
+    const x=width/2+u*scale, y=height-hop+v*scale, px=T.a*x+T.c*y+T.e, py=T.b*x+T.d*y+T.f;
+    left=Math.min(left,px);right=Math.max(right,px);upper=Math.min(upper,py);lower=Math.max(lower,py);
   }
-  c.scale(scale,scale);c.rotate(slope);
-  c.imageSmoothingEnabled=true;
+  left=Math.floor(left);upper=Math.floor(upper);
+  const broad=Math.ceil(right-left)+1, tall=Math.ceil(lower-upper)+1;
+  const place=(c:Ctx)=>{
+    c.save();c.translate(width/2,height-hop);
+    if(wheel){
+      const roll=tau*2*progress**2*(3-2*progress), invert=Math.max(0,-Math.cos(roll));
+      c.translate(0,-height*.5-invert*5*scale);c.rotate(roll);c.translate(0,height*.5);
+    }
+    c.scale(scale*slim,scale*tallness);c.rotate(slope);
+    if(m.flip){c.translate(0,-38);c.rotate(m.flip);c.translate(0,38);}
+  };
+  // Wings grow from the back: one is seen from the side, both from the front.
+  const mantle=()=>{
+    if(!r.heroMantle)return;
+    const back=tween(main.hip,main.neck,.62), g=clamp(Math.abs(main.r));
+    place(screen);screen.scale(seen[0].side,1);
+    screen.translate(back.x-2*main.r,back.y);screen.rotate(main.chest+m.slide*1.9);
+    for(const wide of [mix(.85,1,g),-.85*(1-g)]){
+      if(Math.abs(wide)<.05)continue;
+      screen.save();screen.scale(wide,1);screen.translate(-52*.44,-80*.46);
+      r.heroMantle(screen,52,80);screen.restore();
+    }
+    screen.restore();
+  };
+  if(!seen[0].back)mantle();
+  for(const view of seen){
+    if(view.alpha<.02)continue;
+    const [sheet,c]=scratch('sheet',broad,tall);
+    c.setTransform(T.a,T.b,T.c,T.d,T.e-left,T.f-upper);
+    c.imageSmoothingEnabled=true;
+    place(c);
+    c.save();c.scale(view.side,1);
+    figure(c,r,{p,id,row,m,s,view,q:view===seen[0]?main:turned(bonesNow,swap,view,m.twirl*9),gaze:gaze*view.side,twist,headTilt,time,still});
+    c.restore();
+    // Daylight from above: warm on the head, cooler towards the shoes.
+    c.globalCompositeOperation='source-atop';
+    const light=c.createLinearGradient(-14,-80,10,0);
+    light.addColorStop(0,'rgba(255,240,205,.13)');light.addColorStop(.4,'rgba(255,240,205,0)');
+    light.addColorStop(.55,'rgba(38,20,66,0)');light.addColorStop(1,'rgba(38,20,66,.2)');
+    c.fillStyle=light;c.fillRect(-46,-98,92,102);
+    c.restore();
+    screen.save();screen.setTransform(1,0,0,1,0,0);screen.globalAlpha*=view.alpha;
+    screen.drawImage(sheet,0,0,broad,tall,left,upper,broad,tall);
+    screen.restore();
+  }
+  if(seen[0].back)mantle();
+}
 
-  // Shoulders sit on the chest and turn against the hips.
-  const twist=Math.sin(m.cycle*tau+.06)*m.gait*(.6+1.5*m.pace)-m.twist*.6;
-  const across=(x:number,y:number)=>{const b=polar(neck,Math.PI-chest,-y);return {x:b.x+Math.cos(chest)*x,y:b.y+Math.sin(chest)*x};};
-  const lift=m.grip*4+s.wheel*3+m.idle*1.6;
-  const nearArm=reach(m,across(-5.6+twist,4.1-lift),1,style,s,body.flight);
-  const farArm=reach(m,across(5.4-twist,4.6-lift),-1,style,s,body.flight);
+type Scene={p:Paint;id:number;row:number;m:Pose;s:Signature;view:View;q:ReturnType<typeof turned>;
+  gaze:number;twist:number;headTilt:number;time:number;still:boolean};
 
-  anchor.handX=farArm.tip.x*scale*r.heroFacing;
-  anchor.handY=m.reach>.2 ? height+farArm.tip.y*scale : 0;
-
-  if(t.hair)hair(c,near,t,m,neck,headTilt,time,still);
-  c.save();c.translate(neck.x,neck.y);c.rotate(headTilt*.7+chest*.3);
-  if(t.strand && chest-headTilt<.5)flat(c,near,t.strand);
+// One picture of the figure. The canvas is mirrored for the other side, so in
+// here the hero always looks to the right, to the front or away.
+function figure(c:Ctx,r:Renderer,{p,id,row,m,s,view,q,gaze,twist,headTilt,time,still}:Scene){
+  const t=p.table, near=p.near!, far=p.far!, form=forms[id];
+  const {hip,mid,neck,pelvis,chest,nearArm,farArm,back}={...q,back:view.back};
+  const g=clamp(Math.abs(q.r)), front=view.angle/quarter;
+  const tilt=headTilt*Math.sin(gaze)/Math.sin(quarter);
+  // Two faces are never mixed: right at the front the closed eyes and the
+  // round head carry the change of the picture.
+  const heads=views(gaze).filter((v,i)=>!i||v.back||v.angle>quarter), away=heads[0].back;
+  // The side turned away is cooler and out of the light.
+  const dark=clamp(q.r)**2*(3-2*clamp(q.r));
+  const dim=(draw:(img:HTMLCanvasElement)=>void)=>{
+    if(dark<.98)draw(near);
+    if(dark>.02){const a=c.globalAlpha;c.globalAlpha=a*dark;draw(far);c.globalAlpha=a;}
+  };
+  const mane=()=>{
+    if(!t.hair)return;
+    // From the front the hair is seen on both sides of the neck.
+    const lead=heads[0], sway=clamp(Math.sin(lead.angle)/Math.sin(quarter),-.2,1.25);
+    if(!away){                                  // behind the ear, under the strands
+      c.save();c.translate(neck.x,neck.y);c.rotate(tilt);c.fillStyle=row===3?'#17110f':'#7a4124';
+      c.beginPath();c.ellipse(-8.5*lead.side*sway,-13,5,6.5,0,0,tau);c.fill();c.restore();
+    }
+    for(const wide of away?(id===4?[1]:[-1,1]):[-clamp(1.15-sway*1.5),1]){
+      if(Math.abs(wide)<.05)continue;
+      c.save();c.translate(neck.x-(away&&id!==4?wide*6.5:0),0);c.scale(away?wide:lead.side*wide,1);c.translate(-neck.x,0);
+      hair(c,near,t,m,neck,headTilt*sway,time,still,away?0:sway,away);
+      c.restore();
+    }
+    if(away)return;
+    // Hair fills the gap between ear and neck, however far the ends fly.
+    c.save();c.translate(neck.x,neck.y);c.rotate(tilt);c.fillStyle=row===3?'#17110f':'#4c2213';
+    c.beginPath();c.ellipse(-2.4*lead.side*sway,-5.5,5.6,8,.15*lead.side*sway,0,tau);c.fill();c.restore();
+  };
+  if(!away)mane();
+  c.save();c.translate(neck.x,neck.y);c.rotate(tilt*.7+chest*.3);
+  if(t.strand && g>.75 && !back && (headTilt*1.0>-.5+q.chest))flat(c,near,t.strand);
   c.restore();
-  const carry=t.prop && carries(m), bag=row===2;
+  // Whoever carries something keeps it in the same hand. Only in a change of
+  // direction it moves over to the other one.
+  const carry=t.prop && carries(m), bag=row===2, kept=smooth((q.own-.3)/.4);
+  const carried=(arm:Arm&Depth,share:number)=>{
+    if(!carry||share<.02)return;
+    if(share>.5)arm.hand='hold';
+    c.save();c.globalAlpha*=share;
+    if(bag){
+      // The case stands on the ground, never in it.
+      const y=mix(Math.min(arm.tip.y,-21.5),arm.tip.y,m.air);
+      if(y<arm.tip.y && g>.95)Object.assign(arm,hinge(arm.root,{x:arm.tip.x,y},bones.arm,-1));
+      briefcase(c,near,t,m,s,arm,g);
+    }else held(c,near,t,m,s,arm,direction(arm.joint,arm.tip),still,g);
+    c.restore();
+  };
+  // On the run the carried thing is held up, or the other fist would hide it
+  // for a moment at every step.
   if(carry&&!bag){
-    farArm.hand='hold';
-    held(c,near,t,m,s,farArm,direction(farArm.joint,farArm.tip),still);
+    const up=m.gait*(1-m.air)*kept*g;
+    if(up>.01){
+      const {root,tip}=farArm, len=Math.hypot(farArm.joint.x-root.x,farArm.joint.y-root.y);
+      Object.assign(farArm,hinge(root,{x:tip.x+4.5*up,y:tip.y-8*up},len,-1));
+    }
   }
-  drawArm(c,far,t,farArm);
-  if(t.bow){
+  const reachFar=()=>{
+    carried(farArm,bag?1-kept:kept);
+    dim(img=>drawArm(c,img,t,farArm,g));
+  };
+  const reachNear=()=>{
+    carried(nearArm,bag?kept:1-kept);
+    if(!back)shade(c,.12,()=>limbShade(c,nearArm,1.2,2.2,6,.2));
+    drawArm(c,near,t,nearArm,g);
+  };
+  // From the front both arms hang before the trunk, from behind neither does.
+  const open=!back && front<.34, shut=back && Math.PI-view.angle<.3;
+  if(!open)reachFar();
+  if(shut)reachNear();
+  if(t.bow && !back){
     const [u,v]=t.bow.hang!;
-    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);c.translate(u*K,v*K);
-    c.rotate(m.cloth*.35+(still?0:Math.sin(time*.08)*.05));flat(c,near,t.bow);
+    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);c.translate(u*K*q.r,v*K);
+    c.rotate(m.cloth*.35+(still?0:Math.sin(time*.08)*.05));c.scale(mix(.6,1,g),1);flat(c,near,t.bow);
     c.restore();
   }
-  limb(c,far,t.leg,body.far);shoe(c,far,t,body.far);
-  c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);
-  if(t.hips)flat(c,near,t.hips);c.restore();
-  limb(c,near,t.leg,body.near);shoe(c,near,t,body.near);
-  if(t.skirt){
-    const swing=[body.near,body.far].map(q=>Math.sin(direction(q.root,q.joint)-pelvis));
-    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis*.8+m.cloth*.1);
-    skirt(c,near,t.skirt,m,Math.max(...swing),Math.max(...swing.map(v=>-v)),time,still);
+  // The leg in front covers the other one.
+  const farLeg=()=>{dim(img=>{limb(c,img,t.leg,q.far,K*q.far.size);shoe(c,img,t,q.far,g);});};
+  const nearLeg=()=>{
+    if(g>.5)shade(c,.1,()=>limbShade(c,q.near,-1.3,1.2,8.4,.35));
+    limb(c,near,t.leg,q.near,K*q.near.size);shoe(c,near,t,q.near,g);
+  };
+  const crossed=front<.34 && q.far.depth>q.near.depth;
+  if(crossed)nearLeg();else farLeg();
+  if(t.hips){
+    const [x,y,w,h]=t.hips.at, [cut,d]=scratch('hipsIn',w,h);
+    d.drawImage(near,x,y,w,h,0,0,w,h);
+    const b=roundPart('hips',cut,w,h,form.hips!,t.hips.x,q.r,back);
+    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);
+    c.drawImage(b.img,0,0,b.w,h,-b.half*K,-t.hips.y!*K,b.w*K,h*K);c.restore();
+  }
+  if(crossed)farLeg();else nearLeg();
+  if(t.skirt && !(back&&row===3)){
+    const swing=[q.near,q.far].map(v=>Math.sin(direction(v.root,v.joint)-pelvis));
+    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis*.8+m.cloth*.1*q.r);
+    skirt(c,near,t.skirt,m,Math.max(...swing),Math.max(...swing.map(v=>-v)),time,still,form.skirt!,Math.min(1.1,q.r));
     c.restore();
   }
-  c.save();c.translate(neck.x,neck.y);c.rotate(headTilt*.5+chest*.5);
+  c.save();c.translate(neck.x,neck.y);c.rotate(tilt*.5+chest*.5);
   flat(c,near,t.neck);c.restore();
-  shirt(c,near,p.rim!,t.shirt,hip,mid,neck,pelvis,chest,r.heroLight);
-  c.save();c.translate(neck.x,neck.y);c.rotate(headTilt);
-  flat(c,near,t.head);
-  if(!still||m.hurt>.3)face(c,near,t,m,time,s.wheel);
-  if(r.heroLight>.05){c.globalAlpha*=r.heroLight*.8;flat(c,p.rim!,t.head);}
-  c.restore();
-  if(carry&&bag){
-    // The case stands on the ground, never in it.
-    const y=mix(Math.min(nearArm.tip.y,-21.5),nearArm.tip.y,m.air);
-    if(y<nearArm.tip.y)Object.assign(nearArm,hinge(nearArm.root,{x:nearArm.tip.x,y},bones.arm,-1));
-    nearArm.hand='hold';briefcase(c,near,t,m,s,nearArm);
+  // The hem of the shirt darkens the waistband below it.
+  if(!t.skirt)shade(c,.09,()=>{
+    const y=(t.shirt.at[3]-t.shirt.y!)*K, wide=t.shirt.at[2]*K*.4;
+    c.translate(hip.x,hip.y);c.rotate(pelvis);
+    for(const w of [5,2.6]){c.lineWidth=w;c.beginPath();c.moveTo(-wide,y);c.lineTo(wide,y);c.stroke();}
+  });
+  {
+    const [x,y,w,h]=t.shirt.at, [cut,d]=scratch('shirtIn',w,h);
+    d.drawImage(near,x,y,w,h,0,0,w,h);
+    if(r.heroLight>.05){d.globalAlpha=r.heroLight*.83;d.drawImage(p.rim!,x,y,w,h,0,0,w,h);}
+    const b=roundPart('shirt',cut,w,h,form.shirt,t.shirt.x,Math.min(1.35,q.r)+twist,back);
+    shirt(c,b.img,{...t.shirt,at:[0,0,b.w,h],x:b.half},hip,mid,neck,pelvis,chest);
   }
-  drawArm(c,near,t,nearArm);
-  c.restore();
+  if(open)reachFar();
+  // The head throws a soft shadow on neck and chest.
+  shade(c,.1,()=>{
+    const chin=polar(neck,Math.PI-tilt,9);
+    c.fillStyle='#35122c';
+    for(const k of [1,.78]){c.beginPath();c.ellipse(chin.x+g,chin.y+4,13*k,11.5*k,tilt,0,tau);c.fill();}
+  });
+  if(away&&id!==4)mane();
+  for(const v of heads)if(v.alpha>=.02){
+    c.save();c.translate(neck.x,neck.y);c.rotate(tilt);c.scale(v.side,1);c.globalAlpha*=v.alpha;
+    skull(c,r,p,id,row,m,s,v,time,still);c.restore();
+  }
+  if(away&&id===4)mane();                       // the ponytail hangs over the head
+  if(t.bow && back){
+    c.save();c.translate(hip.x,hip.y+t.bow.hang![1]*K);c.rotate(m.cloth*.35);c.scale(.9,1);flat(c,near,t.bow);c.restore();
+  }
+  if(!shut)reachNear();
+}
+
+// Head with face, turned to the viewer or away.
+function skull(c:Ctx,r:Renderer,p:Paint,id:number,row:number,m:Pose,s:Signature,v:View,time:number,still:boolean){
+  const t=p.table, {cap,head}=forms[id], [x,y,w,h]=t.head.at, ax=t.head.x, ay=t.head.y!;
+  const g=Math.min(1.45,v.angle/quarter), [pic,d]=scratch('headIn',w,h);
+  const plain=p.bare;
+  if(plain)d.drawImage(plain,0,0);else d.drawImage(p.near!,x,y,w,h,0,0,w,h);
+  if(!v.back){
+    d.save();d.translate(ax,ay);
+    if(!still||m.hurt>.3||m.faint>.3)face(d,p.near!,t,m,time,s.wheel,row);
+    d.restore();
+  }
+  if(r.heroLight>.05&&!plain){d.globalAlpha=r.heroLight*.8;d.drawImage(p.rim!,x,y,w,h,0,0,w,h);}
+  const wide=head.front[head.front.length-1];
+  if(v.back){
+    const ball=p.nape!, crown=-h*(cap?.79:.985)*K, ears=forms[id].ears;
+    if(ears)for(const side of [-1,1]){
+      c.save();c.scale(side,1);
+      c.drawImage(p.near!,x+ears[0],y+ears[1],ears[2]-ears[0],ears[3]-ears[1],-(wide+4)*K,(ears[1]-ay)*K,(ears[2]-ears[0])*K,(ears[3]-ears[1])*K);
+      c.restore();
+    }
+    // The parting wanders while the head turns.
+    const part=wide*(1-.45*Math.sin(v.angle));
+    c.drawImage(ball,0,0,wide,ball.height,-wide*K,crown,part*K+.1,ball.height*K);
+    c.drawImage(ball,wide,0,wide,ball.height,(part-wide)*K,crown,(2*wide-part)*K,ball.height*K);
+  }else{
+    if(cap && g<.9){
+      // Hair under the cap, which slides away from its painted place.
+      const shift=mix(0,(head.at[0]+head.at[head.at.length-1])/2-ax,g);
+      c.fillStyle=row===3?'#1d1513':'#8a4a26';
+      c.beginPath();c.ellipse(shift*K,-h*.5*K,wide*.84*K,h*.265*K,0,0,tau);c.fill();
+    }
+    const b=roundPart('head',pic,w,h,head,ax,g,false);
+    c.save();
+    if(g<.7){
+      // The hair that lay behind the ear now forms the rim of a round head.
+      const loose=1+.9*Math.max(0,g/.7)**3, first=head.at[0], last=head.at[head.at.length-1];
+      c.beginPath();c.ellipse(((first+last)/2-ax)*K*g*.5,-h*.5*K,wide*1.02*loose*K,h*.505*loose*K,0,Math.PI,tau);
+      c.lineTo(60,20);c.lineTo(-60,20);c.clip();
+    }
+    c.drawImage(b.img,0,0,b.w,h,-b.half*K,-ay*K,b.w*K,h*K);
+    c.restore();
+  }
+  if(cap){
+    const side=v.back?0:g;
+    c.save();c.translate(mix(0,cap.x-ax,side)*K,(cap.y-ay)*K);c.rotate(cap.tilt*(1-side));
+    c.drawImage(p.cap!,-cap.x*K,-cap.y*K,w*K,h*K);c.restore();
+  }
 }
 
 // The strongest feeling wins and fades over the resting face, so that two
 // expressions never mix.
-function face(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,time:number,stunt:number){
+function face(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,time:number,stunt:number,row:number){
   const quick=(v:number)=>clamp(v*3.2-.6);
   const phase=time%197, second=phase>=14 && time%591<197 ? phase-14 : 99;
   const lids=Math.max(phase<8?Math.sin(phase*Math.PI/8):0, second<8?Math.sin(second*Math.PI/8):0);
-  const falling=m.air*(1-m.glide)*(1-m.swim)*(1-m.dive)*clamp((m.vertical-6)/4);
+  const falling=m.air*m.plunge*(1-m.glide)*(1-m.swim)*(1-m.dive);
   const feelings:[string,number][]=[
-    ['fright',Math.max(quick(m.hurt),quick(m.recoil),quick(m.balance*.8),falling*.95,quick(m.impact*.8))],
-    ['laugh',Math.max(quick(m.delight*(1-m.gait)*(1-m.air)),quick(m.idle),m.dive,quick(m.slide*.9))],
+    ['fright',Math.max(quick(m.hurt),quick(m.recoil),quick(m.balance*.8),falling*.95,quick(m.impact*.8),quick(m.faint))],
+    ['laugh',Math.max(quick(m.delight*(1-m.gait)*(1-m.air)),quick(m.idle),m.dive,quick(m.slide*.9),quick(m.cheer),quick(m.greet),quick(m.bounce*m.air))],
     ['blink',Math.max(quick(m.load*.75),lids)],
-    ['joy',Math.max(stunt,quick(m.delight),m.leap*m.air,m.glide,m.grip,clamp((m.pace-.6)*4)*m.gait)],
+    ['joy',Math.max(stunt,quick(m.delight),m.leap*m.air,m.glide,m.twirl,m.tuck,quick(m.dance*(row===2?0:1)),m.grip,clamp((m.pace-.6)*4)*m.gait)],
   ];
   const [name,k]=feelings.find(f=>f[1]>.04) ?? ['',0];
   if(!k||!t[name])return;
   const alpha=c.globalAlpha;
-  c.globalAlpha=alpha*k;flat(c,img,t[name]);c.globalAlpha=alpha;
+  c.globalAlpha=alpha*k;flat(c,img,t[name],1);c.globalAlpha=alpha;
 }
 
-function shirt(c:Ctx,img:HTMLCanvasElement,rim:HTMLCanvasElement,p:Part,hip:Point,mid:Point,neck:Point,pelvis:number,chest:number,light:number){
+function shirt(c:Ctx,img:HTMLCanvasElement,p:Part,hip:Point,mid:Point,neck:Point,pelvis:number,chest:number){
   const n=clamp(Math.ceil(Math.abs(chest-pelvis)*11)+2,3,9),h=p.at[3], total=p.y!, low={x:hip.x,y:hip.y};
   const top=polar(neck,Math.PI-chest,(total-p.spine!)*K);
   const at=(u:number)=>({x:(1-u)**2*top.x+2*u*(1-u)*mid.x+u*u*low.x,y:(1-u)**2*top.y+2*u*(1-u)*mid.y+u*u*low.y});
-  for(const [pic,alpha] of [[img,1],[rim,light*.83]] as const){
-    if(alpha<.05)continue;
-    c.save();c.globalAlpha*=alpha;
-    for(let i=0;i<n;i++){
-      const u=i/n*h/total, v=(i+1)/n*h/total, a=at(u), b=at(v);
-      const angle=direction(a,b), fold=Math.abs(shorter(angle,direction(b,at(v+h/total/n)))-angle);
-      strip(c,pic,p,h*i/n,h*(i+1)/n,a,angle,Math.hypot(b.x-a.x,b.y-a.y),K,alpha===1?.5+fold*12:0);
-    }
-    c.restore();
+  for(let i=0;i<n;i++){
+    const u=i/n*h/total, v=(i+1)/n*h/total, a=at(u), b=at(v);
+    const angle=direction(a,b), fold=Math.abs(shorter(angle,direction(b,at(v+h/total/n)))-angle);
+    strip(c,img,p,h*i/n,h*(i+1)/n,a,angle,Math.hypot(b.x-a.x,b.y-a.y),K,.5+fold*12);
   }
 }
 
 // Long hair as one ribbon that hangs from the back of the head. Speed bends it
 // back, a fall lifts it, and a slow wave runs through it.
-function hair(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,neck:Point,tilt:number,time:number,still:boolean){
+function hair(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,neck:Point,tilt:number,time:number,still:boolean,g=1,away=false){
   const p=t.hair, n=9, h=p.at[3], step=h/n*K;
-  const u=p.root![0]*K, v=p.root![1]*K, flow=p.flow!;
+  const u=(away?p.x-p.at[2]/2:p.root![0]*g)*K, v=p.root![1]*K, flow=p.flow!;
   const at={x:neck.x+u*Math.cos(tilt)-v*Math.sin(tilt),y:neck.y+u*Math.sin(tilt)+v*Math.cos(tilt)};
   const fall=clamp(m.vertical/12,-.35,1)*m.air*.75+m.dive*.4;
-  const pull=clamp(m.hair*1.15+fall,-.5,1.25);
+  // Root, middle and tips follow one after the other.
+  const chain=(u:number)=>clamp((u<.5?mix(m.hair,m.cloth,u*2):mix(m.cloth,m.tress,u*2-1))*1.15+fall,-.7,1.4);
   for(let i=0;i<n;i++){
     const s=(i+.5)/n, f=s*(flow.length-1), j=Math.floor(f);
     const base=mix(flow[j],flow[j+1],f-j);
     const wave=still?0:Math.sin(time*.07-s*3.4)*(.035+.05*m.gait*m.pace)*s;
+    const pull=chain(s);
     // The head carries the root, gravity takes over towards the tips.
-    const angle=base-tilt*(1-s*.75)-pull*s**1.25*1.05-wave;
+    const angle=base*g-tilt*(1-s*.75)-pull*s**1.25*1.05*g-wave;
     strip(c,img,p,h*i/n,h*(i+1)/n,at,angle,step,K,1.4+Math.abs(pull)*1.8);
     const next=polar(at,angle,step);at.x=next.x;at.y=next.y;
   }

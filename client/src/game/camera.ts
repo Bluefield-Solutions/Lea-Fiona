@@ -15,6 +15,8 @@ export class Camera {
   private shakeLength = 1;
   private lastShakeX = 0;
   private lastShakeY = 0;
+  private shakeX = 0;
+  private shakeY = 0;
   // Platform-snapping anchor: the vertical world position the camera centres
   // on. Tracks the player's standing height; holds steady mid-jump.
   private groundAnchorY = 0;
@@ -154,22 +156,28 @@ export class Camera {
     }
   }
 
-  // Moving sprites retain subpixel precision. Tiles keep their shared pixel grid.
+  // Moving sprites retain subpixel precision on the shared view.
   projectActor(actor: Entity, lag: number, out: { x: number; y: number }) {
     const dx = actor.renderFromCenter - (actor.x + actor.width / 2);
     const dy = actor.renderFromFeet - (actor.y + actor.height);
     // New spawns (NaN) and teleports must appear at the destination immediately.
     const blend = Math.abs(dx) < TILE_SIZE && Math.abs(dy) < TILE_SIZE;
-    out.x = actor.x - this.x + this.lastShakeX + (blend ? dx * lag : 0);
-    out.y = actor.y - this.y + this.lastShakeY + (blend ? dy * lag : 0);
+    out.x = actor.x - this.x + this.shakeX + (blend ? dx * lag : 0);
+    out.y = actor.y - this.y + this.shakeY + (blend ? dy * lag : 0);
     return out;
   }
 
+  // Moves the view and its shake onto the pixel grid of the device. The engine
+  // calls it once per frame and restores the exact coordinates afterwards.
+  alignTo(scaleX: number, scaleY: number) {
+    this.x = Math.round(this.x * scaleX) / scaleX;
+    this.y = Math.round(this.y * scaleY) / scaleY;
+    this.shakeX = Math.round(this.lastShakeX * scaleX) / scaleX;
+    this.shakeY = Math.round(this.lastShakeY * scaleY) / scaleY;
+  }
+
   worldToScreen(wx: number, wy: number): { x: number; y: number } {
-    return {
-      x: Math.round(wx - this.x + this.lastShakeX),
-      y: Math.round(wy - this.y + this.lastShakeY),
-    };
+    return { x: wx - this.x + this.shakeX, y: wy - this.y + this.shakeY };
   }
 
   /**
@@ -178,8 +186,8 @@ export class Camera {
    * pass. Returns `out` for chaining.
    */
   worldToScreenInto(wx: number, wy: number, out: { x: number; y: number }): { x: number; y: number } {
-    out.x = Math.round(wx - this.x + this.lastShakeX);
-    out.y = Math.round(wy - this.y + this.lastShakeY);
+    out.x = wx - this.x + this.shakeX;
+    out.y = wy - this.y + this.shakeY;
     return out;
   }
 

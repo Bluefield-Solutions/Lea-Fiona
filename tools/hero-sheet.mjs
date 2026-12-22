@@ -13,21 +13,35 @@ const zoom = +(process.env.ZOOM || 2.4), only = (process.env.ONLY || '').split('
 const look = process.env.LOOK || '', columns = +(process.env.COLUMNS || 10);
 
 const states = [];
-const add = (group, label, pose, extra = {}) => { if (!only.length || only.includes(group)) states.push({ label, pose, extra }); };
+const add = (group, label, pose, extra = {}) => { if (!only.length || only.includes(group)) states.push({ label, pose: { nearStep: pose.gait ?? 0, farStep: pose.gait ?? 0, loft: pose.air ?? 0, ...pose }, extra }); };
 add('stand', 'Stehen', {});
 add('stand', 'Strecken', { idle: 1 });
 add('stand', 'Blinzeln', {}, { time: 4 });
 add('stand', 'Freude', { delight: 1 });
+add('stand', 'Winken', { greet: 1, wave: .5 });
+for (const [i, b] of [.4, 1.57, 3.4, 4.7].entries()) add('stand', `Tanz ${i + 1}`, { dance: 1, beat: b });
+add('stand', 'Jubel tief', { cheer: 1, beat: 0 });
+add('stand', 'Jubel hoch', { cheer: 1, beat: 1.57 });
 add('stand', 'Kante', { balance: 1, glance: 1 });
 add('stand', 'Schieben', { push: 1, lean: .1 });
 for (let i = 0; i < 8; i++) add('walk', `Gehen ${i + 1}`, { cycle: i / 8, gait: .95, pace: .28, lean: .06, hair: .16, twist: Math.cos((i / 8 + .024) * Math.PI * 2) * .9 });
-for (let i = 0; i < 10; i++) add('run', `Lauf ${i + 1}`, { cycle: i / 10, gait: 1, pace: 1, lean: .21, hair: .58, cloth: .5, twist: Math.cos((i / 10 + .024) * Math.PI * 2) });
+for (let i = 0; i < 10; i++) add('run', `Lauf ${i + 1}`, { cycle: i / 10, gait: 1, pace: 1, lean: .21, hair: .58, cloth: .55, tress: .5, twist: Math.cos((i / 10 + .024) * Math.PI * 2) });
 add('jump', 'Absprung', { air: .55, leap: 1, vertical: -10, spring: -2.6, hair: .1, lean: .1 });
 add('jump', 'Steigen', { air: 1, leap: 1, vertical: -7, hair: -.1, lean: .1 });
 add('jump', 'Scheitel', { air: 1, leap: 1, vertical: -1, hair: .1, lean: .1 });
 add('jump', 'Fallen', { air: 1, leap: .1, vertical: 5, hair: .4, lean: .08 });
 add('jump', 'Tief fallen', { air: 1, leap: 0, vertical: 11, hair: .55, lean: .08 });
 add('jump', 'Vor Boden', { air: 1, leap: 0, vertical: 10, brace: 1, hair: .5, lean: .1 });
+add('jump', 'Stand: Absprung', { air: .55, high: 1, vertical: -10, hair: .1 });
+add('jump', 'Stand: Steigen', { air: 1, high: 1, vertical: -7, hair: -.1 });
+add('jump', 'Stand: Scheitel', { air: 1, high: 1, vertical: -1, hair: .1 });
+add('jump', 'Stand: Fallen', { air: 1, high: 1, vertical: 5, hair: .4 });
+add('jump', 'Faust: Steigen', { air: 1, fist: 1, vertical: -7, lean: .1 });
+add('jump', 'Faust: Scheitel', { air: 1, fist: 1, vertical: -1, lean: .1 });
+add('jump', 'Trick 1', { air: 1, vertical: -5, trick: .25 });
+add('jump', 'Trick 2', { air: 1, vertical: -2, trick: .5 });
+add('jump', 'Trick 3', { air: 1, vertical: 1, trick: .75 });
+add('jump', 'Abprall', { air: 1, bounce: 1, vertical: -5 });
 add('jump', 'Landung', { load: .85, spring: 3.5, hair: -.2, lean: .2 });
 add('jump', 'Nachfedern', { load: .35, spring: -1.5, hair: .1, lean: .08 });
 add('action', 'Bremsen', { brake: 1, lean: .16, hair: -.3, pace: .6 });
@@ -41,8 +55,15 @@ add('action', 'Stampfer', { dive: 1, air: 1, vertical: 14, hair: -.5 });
 add('action', 'Gleiten', { glide: 1, air: 1, vertical: 1.5, hair: .5 });
 add('action', 'Greifen', { reach: 1, air: 1, vertical: -1 });
 add('action', 'Treffer', { hurt: 1, air: .6, vertical: -3, lean: -.18 });
+add('action', 'Besiegt', { faint: 1, air: 1, flip: -1.1 });
+add('action', 'Umdrehen 1', { yaw: 2.2, turn: .7 });
+add('action', 'Umdrehen 2', { yaw: .9, turn: .5 });
 add('action', 'Anprall', { recoil: 1, lean: -.23 });
 for (const p of [.15, .35, .5, .65, .85]) add('power', `Spezial ${p * 100}`, {}, { move: p });
+
+for (let i = 0; i <= 8; i++) add('turn', `Wende ${i + 1}`, { yaw: Math.PI * (1 - i / 8), turn: .5 * Math.sin(i / 8 * Math.PI) });
+for (let i = 0; i <= 8; i++) add('turn', `Laufwende ${i + 1}`, { yaw: Math.PI * (1 - i / 8), cycle: i / 24, gait: .8, pace: .7, lean: .15, hair: .2, cloth: .3, tress: .3 });
+for (let i = 1; i <= 9; i++) add('turn', `Kreis ${i * 36}`, { air: 1, twirl: 1, spin: i / 10 * Math.PI * 2 });
 
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const page = await browser.newPage({ viewport: { width: 900, height: 480 } });
@@ -69,6 +90,8 @@ for (const html of builds) {
         c.fillStyle = '#12303a'; c.font = '8px sans-serif'; c.fillText(s.label, x + 4, floor + 9);
         const big = look === 'gross' || look === 'feuer';
         r.heroPose = Object.assign(new rest(), { size: big ? 1.175 : 1 }, s.pose);
+        if (s.pose.trick) Object.assign(r.heroPose, hero === 'fiona' || hero === 'vio'
+          ? { twirl: 1, spin: s.pose.trick * Math.PI * 2 } : { tuck: 1, flip: s.pose.trick * Math.PI * 2 });
         r.time = r.poseTime = s.extra.time ?? 60;
         const w = big ? 61 : 52, h = big ? 94 : 80, total = 100;
         const lift = s.pose.air ? 6 : s.pose.grip ? 4 : 0;

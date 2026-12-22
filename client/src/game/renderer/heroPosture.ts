@@ -1,4 +1,4 @@
-import { mix, strideDistance, styles } from '../heroMotion';
+import { clamp, mix, strideDistance, styles } from '../heroMotion';
 import { hinge, hold, polar, smooth, stepAt, tau, tween, type Point, type Pose, type Signature } from './heroKinematics';
 
 // Posture of the painted heroes. Feet on the ground are solved from the foot
@@ -27,9 +27,27 @@ const keys:Record<'takeoff'|'rise'|'apex'|'fall'|'drop'|'ready',Key>={
   ready:  {front:[42,6,-16],  back:[6,-30,14],   frontArm:[72,14],  backArm:[-70,14],  tilt:.12},
 };
 
+// From a stand: straight up with both arms, knees under the body at the top.
+const upright:typeof keys={
+  takeoff:{front:[6,-14,58],  back:[-12,-20,62], frontArm:[114,18], backArm:[-122,16], tilt:-.06},
+  rise:   {front:[22,-26,46], back:[-14,-38,66], frontArm:[122,14], backArm:[-146,10], tilt:-.05},
+  apex:   {front:[74,-34,18], back:[44,-62,36],  frontArm:[128,20], backArm:[-118,22], tilt:.06},
+  fall:   {front:[46,-14,4],  back:[14,-46,30],  frontArm:[132,8],  backArm:[-126,10], tilt:0},
+  drop:   {front:[54,2,-14],  back:[4,-46,34],   frontArm:[138,8],  backArm:[-138,8],  tilt:-.03},
+  ready:  keys.ready,
+};
+// The other running jump: fist to the sky, front knee high, rear leg long.
+const fist:typeof keys={
+  takeoff:{front:[84,-34,14], back:[-28,-26,56], frontArm:[128,26], backArm:[-40,46],  tilt:.06},
+  rise:   {front:[104,-34,14],back:[-40,-48,78], frontArm:[122,8],  backArm:[-34,74],  tilt:.02},
+  apex:   {front:[98,-46,10], back:[-46,-66,82], frontArm:[124,8],  backArm:[-30,82],  tilt:.03},
+  fall:   {front:[76,-22,2],  back:[-12,-66,56], frontArm:[118,12], backArm:[-74,34],  tilt:.03},
+  drop:   keys.drop,ready:keys.ready,
+};
+
 // Weights along the arc of a jump. They always add up to one.
 function flight(m:Pose){
-  const v=m.vertical, up=smooth((-v-6)/4), down=smooth((v-2)/4), deep=smooth((v-7)/4);
+  const v=m.vertical, up=smooth((-v-6)/4), down=smooth((v-.5)/7), deep=smooth((v-7)/6);
   const early=(1-smooth((m.air-.4)/.6))*up;
   const top=smooth((v+6)/5)*(1-down);
   const w={takeoff:early,rise:Math.max(0,1-early-top-down),apex:top,fall:down*(1-deep),drop:deep,ready:0};
@@ -38,54 +56,89 @@ function flight(m:Pose){
   w.ready=m.brace;
   return w;
 }
-function blend(w:ReturnType<typeof flight>,read:(k:Key)=>number){
+function blend(w:ReturnType<typeof flight>,m:Pose,read:(k:Key)=>number){
   let n=0;
-  for(const k of Object.keys(w) as (keyof typeof w)[])if(w[k])n+=w[k]*read(keys[k]);
+  for(const k of Object.keys(w) as (keyof typeof w)[])if(w[k]){
+    const run=mix(read(keys[k]),read(fist[k]),m.fist);
+    n+=w[k]*mix(run,read(upright[k]),m.high);
+  }
   return n;
 }
 
+// A leg that never snaps straight: close to its full length both bones give a
+// little, so the knee opens and closes in one soft curve.
+function knee(root:Point,goal:Point,len:number){
+  const dx=goal.x-root.x, dy=goal.y-root.y, d=Math.max(.24*len,Math.hypot(dx,dy));
+  const room=len*len-d*d*.25, arc=Math.sqrt((room+Math.sqrt(room*room+430))*.5);
+  const u=dx/d, v=dy/d;
+  return {joint:{x:root.x+u*d*.5+v*arc,y:root.y+v*d*.5-u*arc},tip:{x:root.x+u*d,y:root.y+v*d},len:Math.hypot(d*.5,arc)};
+}
+// Every value of the stride is averaged over a short stretch of it. Planted
+// feet keep following the ground, but touchdown and push-off lose their edges.
+const taps=[-3,-2,-1,0,1,2,3].map(k=>({at:k*.0125,w:Math.exp(-k*k/4.2)}));
+const total=taps.reduce((n,t)=>n+t.w,0);
+
 export type Chain={root:Point;joint:Point;tip:Point;roll:number};
 
-export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature,toe=7.4){
+export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature,toe=7.4,shift=0){
   const L=bones.thigh, w=flight(m);
   const period=strideDistance(style.period,m.pace);
-  const gait=m.gait*(1-m.brake)*(1-m.slide)*(1-m.turn*.7);
+  const calm=(1-m.brake)*(1-m.slide)*(1-m.turn*.7), gait=m.gait*calm;
   const run=smooth((m.pace-.16)/.65);
   const crouch=m.crouch*(1-m.slide);
   const beat=Math.cos((m.cycle-.03)*tau*2);
-  const bounce=mix(-.5,2.1,run)*beat*gait*style.spring;
+  const bounce=mix(.1,1.9,run)*beat*gait*mix(1,style.spring,.6);
   const idle=(1-m.gait)*(1-m.air)*(1-m.crouch)*(1-m.slide);
   const squash=Math.max(0,m.spring)*.75+Math.min(0,m.spring)*.55;
   const hip:Point={
-    x:.9*m.twist-m.drive*1.2-m.recoil*2.4-3*m.balance-3.4*crouch-6*m.slide-5*m.brake-3.6*m.wall-6*m.swim-1.5*m.load,
+    x:.9*m.twist+1.5*m.surge+shift-m.drive*1.2-m.recoil*2.4-3*m.balance-3.4*crouch-6*m.slide-5*m.brake-3.6*m.wall-6*m.swim-1.5*m.load,
     y:-(2*L+bones.sole-.6)-breath*.22*idle+bounce+squash+1.6*m.turn+4.6*m.brake+m.load*6.2+m.drive*1.3
-      +m.recoil*2+m.coast*2.4+m.balance*1.5+crouch*12.2+m.slide*15+m.dive*9+m.impact*1.6+s.wheel*2+m.push*2.2+1.3*run*gait,
+      +m.recoil*2+m.coast*2.4+m.balance*1.5+crouch*12.2+m.slide*15+m.dive*9+m.impact*1.6+s.wheel*2+m.push*2.2+mix(1.25,1.5,run)*gait
+      +Math.abs(m.surge)*.9+Math.abs(shift)*.25,
   };
   if(s.row===2){hip.x+=2*s.action*s.swing;hip.y+=3*s.action*s.swing;}
+  // At rest the weight is on one leg, and it changes sides in a dance.
+  const sway=Math.sin(m.beat), dip=.5-.5*Math.cos(m.beat*2);
+  if(s.row<2){hip.x+=2.1*sway*m.dance;hip.y+=(1+1.7*dip)*m.dance;}
+  else hip.x-=1.2*m.dance;
+  const jump=Math.abs(Math.sin(m.beat)), squat=(1-jump)**3;
+  hip.y+=m.cheer*squat*5.5+m.bounce*m.air*-1;
   hip.y=Math.min(-8.5,hip.y);
   // The trunk leads. Positive leans towards the running direction.
-  const airTilt=blend(w,k=>k.tilt);
-  let tilt=m.lean*(1+.35*run*gait);
+  const airTilt=blend(w,m,k=>k.tilt);
+  let tilt=m.lean*(1+(s.row>1?1.15:.8)*run*gait)-.045*idle-shift*.022
+    +.07*(m.surge+Math.sqrt(m.surge*m.surge+.12)-.35)*.5;
   tilt=mix(tilt,airTilt+m.lean*.35,m.air);
   tilt+=crouch*.72-m.slide*1.12-m.brake*.52+m.swim*1.16+m.push*.2+m.load*.24-m.recoil*.1-m.hurt*.24;
   tilt=mix(tilt,-.16,m.dive);tilt=mix(tilt,.44,m.glide);tilt=mix(tilt,-.2,m.wall);
   tilt=mix(tilt,-.08,m.grip);tilt=mix(tilt,.05,m.climb);tilt=mix(tilt,-.1,m.idle*.8);
   tilt+=s.accent*-.12*(1-m.air*.5);
+  tilt=mix(tilt,.62,m.tuck);tilt=mix(tilt,-.03,m.twirl);
+  tilt+=(s.row===0?.09*sway:s.row===1?-.07*sway:s.row===2?.05:-.03)*m.dance+m.cheer*(squat*.2-.06)-m.greet*.05;
+  tilt=mix(tilt,-.5,m.faint);
 
-  const activity=Math.max(m.air,m.climb,m.swim,m.grip,m.slide,m.wall,m.dive,m.glide,s.action,m.brake,m.hurt*.6);
+  const activity=Math.max(m.air,m.climb,m.swim,m.grip,m.slide,m.wall,m.dive,m.glide,s.action,m.brake,m.hurt*.6,m.tuck,m.twirl,m.cheer*jump,m.faint);
   function leg(side:number):Chain{
-    const foot=stepAt(m.cycle+(side<0?.5:0),period,m.pace,sprint);
-    const front=m.lead*side>0;
-    const stride=gait*(1-.45*crouch), free=foot.free*stride;
+    // Which knee leads may change in the middle of a move, so it is a blend.
+    const lead=.5+.5*clamp(m.lead*side,-1,1), by=(a:number,b:number)=>mix(b,a,lead);
+    const stride=(side>0?m.nearStep:m.farStep)*calm*(1-.45*crouch);
     const offset=-side*(2.7-2*gait)+.9*gait*Math.sin((m.cycle-.49)*tau)*side;
     const root={x:hip.x+offset,y:hip.y};
-    const sx=root.x+L*(Math.sin(foot.thigh)+Math.sin(foot.shin));
-    const sy=root.y+L*(Math.cos(foot.thigh)+Math.cos(foot.shin));
-    let x=mix(-4.6*side,-foot.distance,stride)+free*(sx+foot.distance);
-    let roll=foot.roll*stride;
-    if(foot.distance<0)roll-=.16*stride*smooth((-foot.distance-2)/5)*(1-foot.free);
     const lift=(r:number)=>Math.max(0,Math.sin(r)*(r>0?toe:-5)+bones.sole*(Math.cos(r)-1));
-    let y=Math.min(mix(-bones.sole,sy,free),-bones.sole-lift(roll));
+    let run_x=0,run_y=0,run_roll=0,off=0;
+    for(const t of taps){
+      const foot=stepAt(m.cycle+t.at+(side<0?.5:0),period,m.pace,sprint), w=t.w/total;
+      const sx=root.x+L*(Math.sin(foot.thigh)+Math.sin(foot.shin)), sy=root.y+L*(Math.cos(foot.thigh)+Math.cos(foot.shin));
+      let r=foot.roll;
+      if(foot.distance<0)r-=.16*smooth((-foot.distance-2)/5)*(1-foot.free);
+      run_x+=w*mix(-foot.distance,sx,foot.free);run_roll+=w*r;off+=w*foot.free;
+      run_y+=w*Math.min(mix(-bones.sole,sy,foot.free),-bones.sole-lift(r));
+    }
+    const free=off*stride, stand=-4.6*side;
+    let x=mix(stand,run_x,stride), roll=run_roll*stride;
+    // Coming to rest or setting off, a foot is lifted over and never dragged.
+    const over=4*stride*(1-stride)*Math.min(4.2,Math.abs(run_x-stand)*.36)*(1-m.air);
+    let y=Math.min(mix(-bones.sole,run_y,stride)-over,-bones.sole-lift(roll));
     x=mix(x,-side*8.6,m.coast);
     x=mix(x,-side*8.5,m.load*(1-gait));
     x+=2.6*crouch-m.balance*(side>0?3:6);
@@ -95,15 +148,22 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
     roll=mix(roll,.35,m.climb);
     x=mix(x,8+side*3,m.wall);y=mix(y,-13-side*6,m.wall);roll=mix(roll,-.75,m.wall);
     x=mix(x,side>0?20:12,m.slide);y=mix(y,side>0?-8.6:-7.3,m.slide);roll=mix(roll,side>0?-.62:-.1,m.slide);
+    // Dance: the free foot taps in time.
+    const free2=side>0?Math.max(0,-sway):Math.max(0,sway);
+    if(s.row<2){y-=free2*4.2*m.dance;roll+=free2*.34*m.dance;x+=side*-.8*m.dance;}
+    else if(side<0){roll-=.34*dip*m.dance;x+=3.2*m.dance;y-=dip*1.5*m.dance;}
     // One foot lifts for the hop while the other one carries.
     if(s.hop>0){x=mix(x,side>0?-9:3,s.action);y=mix(y,side>0?-15:-bones.sole,s.action);}
 
-    const chain=hinge(root,{x,y},L,1);
-    let upper=mix(Math.atan2(chain.joint.x-root.x,chain.joint.y-root.y),foot.thigh,free*(1-activity)*(1-crouch));
-    let lower=mix(Math.atan2(chain.tip.x-chain.joint.x,chain.tip.y-chain.joint.y),foot.shin,free*(1-activity)*(1-crouch));
+    const chain=knee(root,{x,y},L);
+    let upper=Math.atan2(chain.joint.x-root.x,chain.joint.y-root.y);
+    let lower=Math.atan2(chain.tip.x-chain.joint.x,chain.tip.y-chain.joint.y);
     const to=(a:number,b:number,r:number,k:number)=>{upper=mix(upper,a*deg,k);lower=mix(lower,b*deg,k);roll=mix(roll,r*deg,k);};
-    const n=front?'front':'back', other=1-Math.max(m.grip,m.wall,m.climb,m.swim);
-    to(blend(w,k=>k[n][0]),blend(w,k=>k[n][1]),blend(w,k=>k[n][2]),m.air*other);
+    const other=1-Math.max(m.grip,m.wall,m.climb,m.swim);
+    const key=(i:0|1|2)=>blend(w,m,k=>by(k.front[i],k.back[i]));
+    // Nobody hangs still in the air: the legs keep treading a little.
+    const tread=Math.sin(m.hang+(side>0?0:2.4)), fast=1+m.plunge*1.3;
+    to(key(0)+7*tread*fast,key(1)+11*Math.sin(m.hang+(side>0?-.8:1.6))*fast,key(2),m.air*other);
     to(side>0?56:34,side>0?30:-42,side>0?-26:4,m.brake*(1-m.air));
     to(side>0?96:84,side>0?-6:-18,side>0?-12:-4,m.dive);
     to(side>0?-26:-6,side>0?-54:-34,62,m.glide);
@@ -111,57 +171,76 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
     const kick=Math.sin(m.stroke*2)*side;
     to(-74+kick*13,-84+kick*24,96,m.swim);
     to(side>0?64:22,side>0?18:-28,-12,m.hurt*Math.max(m.air,.35));
-    if(s.split>0)to(front?88:-80,front?82:-88,front?16:70,s.split);
+    to(by(62,12),by(-52,-84),by(14,62),m.bounce*m.air*(1-m.brace)*(1-m.tuck));
+    to(side>0?56:8,side>0?-26:-38,side>0?18:44,m.cheer*jump);
+    to(side>0?106:90,side>0?-46:-62,24,m.tuck);
+    to(side>0?74:-5,side>0?-60:-9,side>0?52:56,m.twirl);
+    to(side>0?52:20,side>0?-8:-62,side>0?-24:20,m.faint);
+    if(s.split>0)to(by(88,-80),by(82,-88),by(16,70),s.split);
     // Raised knees read longer in the painting than a rigid bone allows.
-    const reachOut=L*(1+(.17+(front?.17*m.air*(1-m.brace):0))*smooth((Math.abs(upper)-.5)/.8)*Math.max(free,activity));
-    const joint=polar(root,upper,reachOut), tip=polar(joint,lower,L);
-    const sole=-bones.sole-lift(roll);
-    if(tip.y>sole && activity<.01)return {...hinge(root,{x:tip.x,y:sole},L,1),roll};
+    const bone=mix(chain.len,L,activity);
+    const reachOut=bone*(1+(.17+.17*lead*m.air*(1-m.brace))*smooth((Math.abs(upper)-.5)/.8)*Math.max(free,activity));
+    const joint=polar(root,upper,reachOut), tip=polar(joint,lower,bone);
+    // Whatever the pose asks for, no shoe goes through the floor.
+    const deep=tip.y+bones.sole+lift(roll), push=(deep>.6?deep:Math.max(0,deep+.6)**2/2.4)*(1-activity);
+    tip.y-=push;joint.y-=push*.5;
     return {root,joint,tip,roll};
-  }
-  // Lower the pelvis when a planted foot is out of reach.
-  for(const side of [1,-1]){
-    const foot=stepAt(m.cycle+(side<0?.5:0),period,m.pace,sprint);
-    const support=(1-foot.free)*gait*(1-activity);
-    const reach=Math.sqrt(Math.max(0,(L*1.97)**2-(foot.distance+hip.x)**2));
-    hip.y=mix(hip.y,Math.max(hip.y,-bones.sole-reach),support);
   }
   return {hip,tilt,near:leg(1),far:leg(-1),flight:w};
 }
 
 export type HandShape='fist'|'fist2'|'palm'|'hold';
-export type Arm={root:Point;joint:Point;tip:Point;hand:HandShape};
+// Fingers open and close and the wrist turns over: both are amounts, so the
+// pictures of the hand melt into each other instead of switching.
+export type Arm={root:Point;joint:Point;tip:Point;open:number;over:number;hand?:HandShape};
 
 export function reach(m:Pose,root:Point,side:number,style:typeof styles.lea,s:Signature,w:ReturnType<typeof flight>):Arm{
   const phase=(m.cycle+(side<0?.5:0))*tau;
   const amount=style.arm*m.gait*(1-m.turn*.6);
-  const pump=Math.sin(phase+.06), ahead=.5+.5*pump;
-  const front=side*m.lead<0;
-  // Relaxed: the near arm a little behind, the far one a little ahead.
-  let swing=side*-.07+.05-.03*side, bend=.2;
-  swing+=amount*(pump*(.5+.58*m.pace)*(side>0&&pump>0?.8:1)-.3*m.pace);
-  bend+=amount*(.35+m.pace*(.45+(side>0?.5:1.1*style.fold)*ahead));
+  // The elbow follows the shoulder a moment later, like a loose whip.
+  const pump=Math.sin(phase+.06), ahead=.5+.5*Math.sin(phase-.5);
+  const leads=.5-.5*clamp(side*m.lead,-1,1);
+  // Relaxed: shoulders back, the arms hang loose beside the body.
+  // They swing on when the body stops, and stay behind when it sets off.
+  let swing=(side>0?-.18:.09)+m.fling, bend=(side>0?.34:.26)+Math.abs(m.fling)*.5;
+  const wide=side>0?.4+.36*m.pace:.42+.42*m.pace;
+  swing+=amount*(pump*wide-(side>0?.3:.16)*m.pace);
+  bend+=amount*(.3+m.pace*(side>0?.12:.95)+(.12+(side>0?.56:.26)*m.pace)*ahead*(side>0?1:style.fold*.4+.7));
   const to=(a:number,b:number,k:number)=>{swing=mix(swing,a*deg,k);bend=mix(bend,b*deg,k);};
-  to(side>0?172:158,side>0?14:-10,m.idle);
+  to(side>0?-160:122,side>0?-14:34,m.idle);
+  // Hello: the far hand waves beside the face, the near one rests on the hip.
+  to(side>0?-46:102,side>0?88:46+24*m.wave,m.greet);
+  const sway=Math.sin(m.beat);
+  if(s.row===0)to(side>0?-46-44*sway:88-44*sway,side>0?52+20*sway:46+22*sway,m.dance);
+  if(s.row===1)to(side>0?-62+12*sway:64+12*sway,14-10*sway*side,m.dance);
+  // The adults: a look at the watch, or hands on the hips.
+  if(s.row===2)to(side>0?-14:-10,side>0?102:16,m.dance);
+  if(s.row===3)to(side>0?-46:-6,side>0?88:16,m.dance);
   to(-side*76,16,m.coast);
   to(side>0?-104:96,14+8*Math.sin(m.wave),m.balance);
   to(side>0?-58:64,28,m.load*.85);
   const cheer=m.delight*(1-m.gait)*(1-m.balance)*(1-m.air);
   to(side>0?-146:142,side>0?14:26,cheer);
-  const arm=front?'frontArm':'backArm';
+  const key=(i:0|1)=>blend(w,m,k=>mix(k.backArm[i],k.frontArm[i]*(side>0&&i===0?.62:1),leads));
   // The near arm swings in front of the chest, never across the face.
-  to(blend(w,k=>k[arm][0])*(front&&side>0?.62:1),blend(w,k=>k[arm][1]),m.air);
+  const paddling=Math.sin(m.hang*(1+.6*m.plunge)+(side>0?1.9:0));
+  to(key(0)+side*(6+16*m.plunge)*paddling,key(1)+9*Math.sin(m.hang+side),m.loft);
   to(side>0?-62:104,side>0?34:20,m.brake*(1-m.air));
   to(side>0?18:42,side>0?34:26,m.crouch*(1-m.slide));
   to(side>0?-74:118,18,m.slide);
   to(side>0?-152:150,10,m.dive);
   to(side>0?-98:96,8,m.glide);
   to(side>0?-128:138,24,m.hurt);
+  to(side>0?-138:120,16+12*Math.sin(m.beat*2),m.cheer);
+  to(side>0?-132:118,18,m.bounce*m.air*(1-m.brace));
+  to(side>0?34:52,side>0?40:30,m.tuck);
+  to(side>0?-150:118,side>0?-26:44,m.twirl);
+  to(side>0?-116:142,18,m.faint);
   to(side<0?148:-132,8,Math.max(s.split,s.accent*(1-m.air*.7)*(1-s.wheel)));
   // Stephan winds up and swings from the shoulder, the other arm balances.
   if(s.row===2)to(side>0?-72+148*s.swing:81-141*s.swing,side>0?12:50,s.action);
   to(-side*168,6,s.wheel);
-  const len=bones.arm+m.grip*4.6+s.wheel*3+m.climb*1.6+m.wall*1.2+(side<0?m.reach*3:0)+m.crouch*(1-m.slide)*2.6;
+  const len=bones.arm+m.grip*4.6+s.wheel*3+m.climb*1.6+m.wall*1.2+(side<0?m.reach*3:0)+m.crouch*(1-m.slide)*2.6+m.cheer*2+m.greet*1.4+leads*m.fist*m.air*(1-m.high)*2.6+m.high*m.air*1.6;
   const elbow=polar(root,swing,len);
   let wrist=polar(elbow,swing+bend,len);
   const brace=Math.max(m.push,m.recoil);
@@ -179,10 +258,41 @@ export function reach(m:Pose,root:Point,side:number,style:typeof styles.lea,s:Si
   const lock=Math.max(brace,stoop,m.wall,m.climb,m.grip,side<0?m.reach:0,m.swim);
   const chain=hinge(root,wrist,len,-1);
   const open=Math.max(m.balance,m.glide,m.push,m.recoil,m.wall,m.brake,m.slide,m.hurt,m.coast,m.swim,m.crouch,s.wheel,
-    m.air*(w.fall+w.drop+w.ready),m.load,m.idle,cheer);
+    m.air*(w.fall+w.drop+w.ready),m.load,m.idle,cheer,m.cheer,m.twirl,m.bounce*m.air,m.faint,side<0?m.greet:0,s.row===1?m.dance:0);
   const held=Math.max(m.grip,m.climb,side<0?m.reach:0);
   const joint=tween(elbow,chain.joint,lock);
   const up=Math.atan2(chain.tip.x-joint.x,chain.tip.y-joint.y);
-  const hand:HandShape=held>.5?'fist2':open>.45?'palm':up>1.25||up<-2.2?'fist2':'fist';
-  return {root,joint,tip:chain.tip,hand};
+  const grasp=smooth((held-.3)/.4);
+  return {root,joint,tip:chain.tip,open:smooth((open-.06)/.88)*(1-grasp),
+    over:Math.max(grasp,smooth((up-1.05)/.4),smooth((-up-2)/.4))};
+}
+
+// The whole figure as joints: the picture and the checks read the same one.
+export function skeleton(m:Pose,style:typeof styles.lea,s:Signature,breath:number,time:number,still:boolean,
+    size:{toe:number;spine:number}){
+  // Nobody stands like a statue: the weight wanders slowly from leg to leg.
+  const ease=(1-m.gait)*(1-m.air)*(1-m.crouch)*(1-m.slide)*(1-m.dance)*(1-m.push)*(1-m.climb)*(1-m.swim)*(1-m.grip);
+  const shift=still?0:ease*(.95*Math.sin(time*.031)+.35*Math.sin(time*.0173+1));
+  const body=posture(m,style,breath,s,size.toe,shift);
+  const {hip,tilt}=body, across=Math.cos(m.yaw+m.spin);
+  const slope=Math.atan(m.slope)*(1-m.air)*(1-m.climb), lay=slope*across;
+  // The spine is a curve: the pelvis lags, the chest leads.
+  const beat=Math.sin((m.cycle*2+.06)*tau)*m.gait*(1-m.air);
+  const pelvis=(tilt-lay*(1-m.slide)*.5)*.45, chest=tilt*1.18-lay*(1-m.slide)*.84+.03*beat*m.pace;
+  // The back takes up half of the bounce, so the head glides along.
+  const damp=.85*m.pace*Math.cos((m.cycle*2-.1)*tau)*m.gait*(1-m.air);
+  const spine=size.spine-m.load*1.1+damp+breath*.45*(1-m.gait)-Math.max(0,m.spring)*.22+m.air*.5*(1-m.brace);
+  const mid=polar(hip,Math.PI-pelvis,spine*.5), neck=polar(mid,Math.PI-chest,spine*.5);
+  const nod=.09*m.gait*m.pace*Math.sin((m.cycle*2+.18)*tau), sway=Math.sin(m.beat);
+  const head=tilt*.36-lay*.58-.14*m.idle-.1*m.delight+m.load*.16+m.pitch+m.glance*.16-m.hurt*.2-m.impact*.2
+    +nod*.55-m.brake*.06-m.swim*.55+m.dive*.22-m.grip*.18+shift*.03
+    -clamp(m.lean-m.sway,-.2,.2)*.6-m.greet*.09-m.cheer*.12-m.bounce*.1*m.air+m.tuck*.1-m.faint*.2
+    +m.dance*(s.row===0?-.1*sway:s.row===1?.09*sway:s.row===2?.2:-.05+.05*Math.sin(m.beat*2));
+  // Shoulders sit at the back of the chest and turn against the hips.
+  const twist=Math.sin(m.cycle*tau+.06)*m.gait*(.5+1.1*m.pace)-m.twist*.4;
+  const at=(x:number,y:number)=>{const b=polar(neck,Math.PI-chest,-y);return {x:b.x+Math.cos(chest)*x,y:b.y+Math.sin(chest)*x};};
+  const lift=m.grip*4+s.wheel*3+m.idle*1.6+m.cheer*1.2+breath*.35*(1-m.gait);
+  const near=reach(m,at(-7.4+twist,4.3-lift),1,style,s,body.flight);
+  const far=reach(m,at(4.7-twist,4.7-lift),-1,style,s,body.flight);
+  return {...body,slope,across,pelvis,chest,mid,neck,head,nearArm:near,farArm:far};
 }

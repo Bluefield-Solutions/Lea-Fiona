@@ -189,6 +189,14 @@ export default function GamePage() {
   const [, forceTick] = useState(0);
 
   const [gameState, setGameState] = useState<GameState>(GameState.TITLE);
+  // The hero cheers at the flag first, then the result card covers the scene.
+  const [cheered, setCheered] = useState(false);
+  useEffect(() => {
+    setCheered(false);
+    if (gameState !== GameState.LEVEL_COMPLETE) return;
+    const timer = setTimeout(() => setCheered(true), 1400);
+    return () => clearTimeout(timer);
+  }, [gameState]);
   const [hud, setHud] = useState<HudStats>({ lives: 3, coins: 0, score: 0, time: 0, isPCharged: false, runChargePct: 0, specialCoins: [false, false, false], lastLevelStars: 0 });
   // Sofort korrekt initialisieren, damit im ersten Render keine höheren Level
   // fälschlich gesperrt erscheinen (sonst „einige Sekunden" bis klickbar, bis
@@ -1997,7 +2005,7 @@ export default function GamePage() {
       )}
 
       {/* Level-complete overlay. */}
-      {gameState === GameState.LEVEL_COMPLETE && (
+      {gameState === GameState.LEVEL_COMPLETE && cheered && (
         <ModalOverlay testId="levelcomplete-overlay" title="Geschafft! 🎉">
           <p data-testid="text-level-stats" style={{ color: 'rgba(255,255,255,0.85)', margin: '4px 0 14px' }}>
             Punkte: <strong>{hud.score}</strong> · Münzen: <strong>{hud.coins}</strong>

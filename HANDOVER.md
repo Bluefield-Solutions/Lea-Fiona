@@ -28,9 +28,11 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 |---|---|
 | `client/src/game/engine.ts` | Spielschleife, 60 feste Schritte je Sekunde, Anzeige dazwischen interpoliert |
 | `client/src/game/engine_internal/` | Zeichnen, Erzeugen, Kollisionen, Verfolgung |
-| `client/src/game/heroMotion.ts` | Bewegungslogik der Figur |
-| `client/src/game/renderer/heroPaint.ts` | Zeichnen der gemalten Figuren (alle vier und ihre vier Sternkostüme): biegsame Bildstreifen statt Gelenkstücke, Gesichter |
-| `client/src/game/renderer/heroPosture.ts` | Haltungen dazu: Schlüsselposen für Lauf, Sprung und alle Aktionen |
+| `client/src/game/heroMotion.ts` | Bewegungslogik der Figur: alle Übergänge laufen über Federn (`ease`), deren Ziel selbst weich wandert (`aims`), dazu Umdrehen, Tricks, Zeitvertreib, Jubel und Sturz |
+| `client/src/game/renderer/heroPaint.ts` | Zeichnen der gemalten Figuren (alle vier und ihre vier Sternkostüme): biegsame Bildstreifen statt Gelenkstücke, Gesichter. Die Figur entsteht auf einer eigenen Fläche, damit Schatten nur auf den Körper fallen |
+| `client/src/game/renderer/heroPosture.ts` | Haltungen dazu: Schlüsselposen für Lauf, Sprung und alle Aktionen. `skeleton()` liefert alle Gelenke, Bild und Tests nutzen dieselben Werte |
+| `client/src/game/renderer/heroTurn.ts` | Tiefe: rechnet Gelenke und Bilder auf jeden Blickwinkel um (vorn, Seite, hinten). `forms` enthält je Kopf und Kleidungsstück die ausgemessenen Punkte in Bildpixeln; ändert sich eine Vorlage, müssen sie neu gemessen werden. Ansicht: `ONLY=turn COLUMNS=9 node tools/hero-sheet.mjs fiona` |
+| `client/src/game/camera.ts` | Kamera. `alignTo` legt die Ansicht je Bild auf das Pixelraster des Geräts. Bildschirmpositionen nicht zusätzlich runden, sonst zittert der Boden gegen die Figur |
 | `tools/hero-parts.py` | schneidet eine Figur aus ihren gemalten Posen, erzeugt `attached_assets/rig-*.webp` und `renderer/rig-*.ts` (Python mit pillow, numpy, opencv) |
 | `tools/hero-sheet.mjs` | Bogen mit allen Zuständen einer Figur, auch zwei Builds untereinander (`npm run figur:bogen -- lea bogen.png vorher.html nachher.html`) |
 | `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, nur noch für die Plüschformen und als Ersatz, bis die Bilder geladen sind |

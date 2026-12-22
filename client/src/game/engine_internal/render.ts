@@ -930,7 +930,7 @@ function renderWorldLayer(engine: GameEngine): void {
     const withHead = (cx:number, draw:()=>void) => {
       const c=engine.renderer.ctx, y=playerScreen.y+anchor.eyeY;
       c.save();
-      if(anchor.active && anchor.tilt){c.translate(cx,y);c.rotate(anchor.tilt);c.translate(-cx,-y);}
+      if(anchor.active){c.translate(cx,y);c.rotate(anchor.tilt);c.scale(anchor.turn,1);c.translate(-cx,-y);}
       draw();c.restore();
     };
     if (engine.player.cosmetic && showWearables) {

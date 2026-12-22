@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { HeroMotion, styles, strideDistance } from '../client/src/game/heroMotion';
 import { legs, signature } from '../client/src/game/renderer/heroKinematics';
-import { bones, posture } from '../client/src/game/renderer/heroPosture';
+import { bones, posture, skeleton } from '../client/src/game/renderer/heroPosture';
+import { columns, facing, forms, quarter, turned, views } from '../client/src/game/renderer/heroTurn';
 import { advanceEnemy, EnemyPose } from '../client/src/game/enemyMotion';
+import type { Player } from '../client/src/game/entities/player';
 import { Entity } from '../client/src/game/entities/base';
 import { EntityType } from '../client/src/game/constants';
 
@@ -77,7 +79,7 @@ const painted=[{style:styles.lea,toe:7.4},{style:styles.fiona,toe:7.4},{style:st
 test('painted heroes run without sliding, sinking or snapping',()=>{
   for(const {row,style,toe} of painted)for(const pace of [.18,.52,1]){
     const m=new HeroMotion().current;
-    m.pace=pace;m.gait=1;
+    m.pace=pace;m.gait=m.nearStep=m.farStep=1;
     const period=strideDistance(style.period,pace);
     let slide=0,sink=0,flight=0,jump=0,before:number[]=[];
     for(let i=0;i<=400;i++){
@@ -113,5 +115,105 @@ test('painted heroes blend continuously through a whole jump and into the landin
     before=now;
   }
   expect(worst).toBeLessThan(1.4);
+  }
+});
+
+// A course with a run, a jump with its trick, a landing, a turn, a crouch and
+// a stop. Every change has to be a movement: a joint may speed up quickly, but
+// it never jumps to another place from one frame to the next.
+test('painted heroes change from one movement to the next without a jerk',()=>{
+  const names=['lea','fiona','stephan','vio'] as const;
+  for(const [row,name] of names.entries()){
+    const motion=new HeroMotion(), style=styles[name];
+    const p={character:name,x:0,y:0,width:52,height:80,velX:0,velY:0,direction:1,onGround:true,slope:0,score:0,
+      wallContactDir:0,ropeCenterX:0,invincibleTimer:0,superMoveTimer:0,dashTimer:0,flipSpin:0,footing:'',
+    } as unknown as Player & Record<string,number|boolean|string>;
+    let track:number[][]=[],hip=0,hand=0,turns=0,fingers=0,grip:number[]=[];
+    for(let t=0;t<330;t++){
+      const right=t>10&&t<150, left=t>=150&&t<190;
+      p.velX+=((right?6.4:left?-6.4:0)-p.velX)*.12;
+      if(right||left)p.direction=right?1:-1;
+      p.jumpedThisFrame=t===60;p.doubleJumpedThisFrame=t===78;
+      if(t===60||t===78)p.velY=-11;
+      p.isDucking=t>230&&t<260;
+      const fall=p.velY;
+      p.x+=p.velX;p.y=Math.min(0,p.y+p.velY);p.onGround=p.y===0&&p.velY>=0;
+      p.velY=p.onGround?0:fall+.6;
+      motion.advance(p,p.onGround?Math.abs(p.velX):0,false,0,p.onGround?0:-p.y);
+      const m=motion.current;
+      turns=Math.max(turns,Math.abs(m.flip),Math.abs(m.spin));
+      const q=skeleton(m,style,signature(m,row,false,0,false),0,0,true,{toe:7.4,spine:22});
+      // The same hand on the screen, whichever picture of the hero shows it.
+      const view=views(quarter*facing(m.yaw)+m.spin)[0], w=turned(q,.5+.5*facing(m.yaw),view);
+      const [one,two]=view.side*p.direction>0?[w.nearArm,w.farArm]:[w.farArm,w.nearArm];
+      track=[...track.slice(-2),[w.hip,w.neck,one.tip,two.tip].flatMap(v=>[v.x*view.side*p.direction,v.y])];
+      const open=[one.open,two.open];
+      if(grip.length)open.forEach((v,j)=>{fingers=Math.max(fingers,Math.abs(v-grip[j]));});
+      grip=open;
+      if(track.length<3)continue;
+      const jerk=(i:number)=>Math.hypot(...[i,i+1].map(k=>track[2][k]-2*track[1][k]+track[0][k]));
+      hip=Math.max(hip,jerk(0),jerk(2));hand=Math.max(hand,jerk(4),jerk(6));
+    }
+    expect(turns).toBeGreaterThan(4);
+    expect(hip).toBeLessThan(5.4);
+    expect(hand).toBeLessThan(7);
+    expect(fingers).toBeLessThan(.6);
+    // Every turn has unwound: the hero stands straight and faces the way it looks.
+    for(const k of ['yaw','spin','flip','tuck','twirl'] as const)expect(Math.abs(motion.current[k])).toBeLessThan(.02);
+  }
+});
+
+// Letting go of the button: the foot in the air is set down, the other one
+// follows, and nothing stands still from one frame to the next.
+test('painted heroes run out into the stand one foot after the other',()=>{
+  for(const {style,row} of painted)for(let at=40;at<60;at+=3){
+    const name=(['lea','fiona','stephan','vio'] as const)[row], motion=new HeroMotion();
+    const p={character:name,x:0,y:0,width:52,height:80,velX:0,velY:0,direction:1,onGround:true,slope:0,score:0,
+      wallContactDir:0,ropeCenterX:0,invincibleTimer:0,superMoveTimer:0,dashTimer:0,flipSpin:0,footing:'',
+    } as unknown as Player;
+    let track:number[][]=[], jolt=0;
+    for(let t=0;t<at+40;t++){
+      p.velX=t<at?Math.min(3.5,p.velX+.62):p.velX*.58;
+      if(p.velX<.5&&t>=at)p.velX=0;
+      p.x+=p.velX;
+      motion.advance(p,p.velX,false,0,0);
+      const m=motion.current, q=skeleton(m,style,signature(m,row,false,0,false),0,0,true,{toe:7.4,spine:22});
+      track=[...track.slice(-2),[q.near.tip.x,q.near.tip.y,q.far.tip.x,q.far.tip.y]];
+      if(t>=at)for(const k of [0,2])jolt=Math.max(jolt,Math.hypot(...[k,k+1].map(i=>track[2][i]-2*track[1][i]+track[0][i])));
+      expect(Math.max(q.near.tip.y,q.far.tip.y)+bones.sole).toBeLessThan(.05);
+    }
+    expect(jolt).toBeLessThan(2);
+    // At the end both shoes stand flat on the floor.
+    for(const i of [1,3])expect(track[2][i]+bones.sole).toBeGreaterThan(-.35);
+  }
+});
+
+// A turn leads through the front view. The body keeps its width, nothing
+// changes sides at once, and at the end the hero looks exactly as painted.
+test('painted heroes turn around their own axis instead of being squeezed',()=>{
+  for(const {row,style,toe} of painted){
+    const m=new HeroMotion().current;
+    let before:number[]|undefined, narrow=99, step=0;
+    for(let i=0;i<=200;i++){
+      m.yaw=Math.PI*(1-i/200);
+      const q=skeleton(m,style,signature(m,row,false,0,false),0,0,true,{toe,spine:22});
+      const view=views(quarter*facing(m.yaw))[0], w=turned(q,.5+.5*facing(m.yaw),view);
+      const [one,two]=view.side>0?[w.nearArm,w.farArm]:[w.farArm,w.nearArm];
+      narrow=Math.min(narrow,Math.abs(one.root.x-two.root.x));
+      const now=[one.root,one.tip,two.root,two.tip,w.neck].flatMap(v=>[v.x*view.side,v.y]);
+      if(before)now.forEach((v,j)=>{step=Math.max(step,Math.abs(v-before![j]));});
+      before=now;
+      if(i<200)continue;
+      for(const k of ['near','far','nearArm','farArm'] as const){
+        expect(w[k].tip.x).toBeCloseTo(q[k].tip.x,3);expect(w[k].tip.y).toBeCloseTo(q[k].tip.y,3);
+      }
+    }
+    expect(narrow).toBeGreaterThan(11);
+    expect(step).toBeLessThan(.6);
+  }
+  // Ear, eyes and nose keep their order from the front to the profile.
+  for(const {head} of Object.values(forms))for(let g=0;g<=1.45;g+=.05){
+    const {to}=columns(head,60,g);
+    for(let i=1;i<to.length;i++)expect(to[i]).toBeGreaterThan(to[i-1]);
   }
 });

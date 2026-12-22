@@ -3,7 +3,42 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
-## 22.12.2026: Paket 1, Fiona, Vio und Stephan neu (umgesetzt und geprüft, Freigabe offen, noch nicht veröffentlicht)
+## 22.12.2026: Paket 1, vierte Runde, rundere Bewegung (freigegeben am 22.12.2026, noch nicht veröffentlicht)
+- Ruckeln behoben: Boden und Gegenstände wurden auf ganze Spielpixel gerundet, die Figur nicht. Im Lauf zitterte der Boden deshalb unter den Füßen. Jetzt liegt die ganze Ansicht auf dem Pixelraster des Geräts, und ungenaue Zeitangaben des Browsers werden ausgeglichen. Das gilt für alle Welten und alle Objekte.
+- Laufen: längere Schritte in ruhigerem Takt, Füße setzen weich auf und stoßen weich ab, das Knie schnappt nicht mehr durch. Der Rücken fängt das Wippen ab, der Kopf gleitet mit.
+- Anlaufen und Anhalten: Der erste Schritt drückt vom hinteren Fuß ab. Beim Anhalten schwingt der Schritt aus, erst setzt der eine Fuß auf, dann zieht der andere nach. Arme und Hüfte pendeln nach.
+- Jede Bewegung nimmt jetzt Schwung auf, statt mit einem Ruck zu starten. Im Sprung folgen die Arme kurz nach den Beinen.
+- Im Flug streckt sich die Figur leicht, bei der Landung gibt sie nach.
+- Hände öffnen und schließen sich fließend, vorher sprang das Bild von Faust auf offen. Beim Umdrehen ist kein doppeltes Gesicht mehr zu sehen.
+- Im Stand wandert das Gewicht langsam von einem Bein auf das andere.
+- Lolli und Kochlöffel werden im Lauf höher gehalten. Vorher verdeckte die andere Faust sie bei jedem Schritt.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, dritte Runde, mehr Tiefe für alle vier Figuren (nicht freigegeben, überarbeitet siehe oben)
+- Umdrehen führt durch die Vorderansicht. Vorher wurde das Bild nur schmal gestaucht und wieder breit gezogen.
+- Kopf, Oberkörper, Hose und Rock wandern wie auf einer Rundung: Ohr, Augen und Nase verschieben sich je Kopf nach ausgemessenen Punkten. Arme und Beine kreisen um die Körpermitte und behalten ihre Dicke.
+- Pirouette von Fiona und Vio mit echter Rückansicht, der Hinterkopf ist aus den gemalten Haaren gebaut. Lolli, Kochlöffel und Tasche bleiben dabei in derselben Hand.
+- Weiche Rundung durch Licht und Schatten auf jedem Körperteil. Was näher am Betrachter ist, wird etwas größer gezeichnet.
+- Der Oberkörper dreht sich im Lauf gegen die Hüfte, der Kopf schaut sich im Stand leicht um.
+- Krone und Kochmütze sitzen mitten auf dem Kopf, von vorn sind beide Flügel zu sehen.
+- Dreht die Figur mitten in Salto oder Pirouette um, läuft der Trick in derselben Richtung weiter.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, zweite Runde für alle vier Figuren (nicht freigegeben, überarbeitet siehe oben)
+- Haltung: Die Schulter sitzt weiter hinten, der Rumpf lehnt sich im Lauf nach vorn, die hintere Faust schwingt hinter den Körper. Maßstab sind die gemalten Laufposen.
+- Übergänge: Jede Bewegung läuft weich an und aus. Haare ziehen als Kette vom Ansatz bis zur Spitze nach, der Unterarm folgt dem Oberarm.
+- Umdrehen ist eine Bewegung von wenigen Bildern, der Kopf geht voran. Vorher sprang das Bild auf die andere Seite.
+- Neue Sprünge: aus dem Stand senkrecht mit beiden Armen, im Lauf abwechselnd weiter Sprung und gestreckte Faust, Hocke beim Abprall von Gegnern und Federn. In der Luft bewegen sich Arme und Beine weiter.
+- Doppelsprung: Salto bei Lea und Stephan, Pirouette bei Fiona und Vio. Auch der Sprung vom Trampolin wird in der Hocke gedreht.
+- Im Stand wechseln sich Winken, ein eigener Zeitvertreib je Figur und Strecken ab.
+- Jubelsprünge am Ziel: Die Figur landet, jubelt, und die Ergebniskarte erscheint 1,4 Sekunden später. Neuer Sturz beim Verlust eines Lebens.
+- Die Flügel sitzen fest am Rücken und machen Salto, Pirouette, Umdrehen und Rutschen mit.
+- Fehler behoben (nur Rechner mit Maus): Die Fläche für den Leuchteffekt verdeckte nach dem Ziel und in Menüs das Bild darunter.
+- Weiche Schatten von Kopf, Arm und Saum, Licht von oben, hellere hintere Gliedmaßen. Beim Blinken nach einem Treffer scheinen keine Einzelteile mehr durch.
+- Der Schreck kommt nur noch bei langen Stürzen, nicht mehr bei jedem Sprung.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, Fiona, Vio und Stephan neu (erste Runde, nicht freigegeben, überarbeitet siehe oben)
 - Alle drei bestehen wie Lea vollständig aus ihrer gemalten Vorlage. Stephan nutzt die schärfere Vorlage `jungle-papa.webp`.
 - Sternkostüme aus den eigenen Posen: Zuckerkönigin mit Krone, Lolli und schwingendem Rock; Köchin mit Haube, Schürze, Schleife und Kochlöffel; Chef mit Anzug, Sonnenbrille und Aktentasche.
 - Eigene Spezialbewegungen: Fiona schwingt den Lolli, Vio wirbelt den Kochlöffel, Stephan holt mit der Tasche aus.
@@ -11,7 +46,7 @@ Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Ta
 - Das erschrockene Gesicht von Vio und Stephan ist aus dem eigenen Gesicht abgeleitet, weil es dafür keine gemalte Vorlage gibt.
 - Feine Spalten in der Kleidung bei starkem Vorbeugen behoben (auch bei Lea).
 
-## 22.12.2026: Paket 1, Lea neu (umgesetzt, geprüft und freigegeben, noch nicht veröffentlicht)
+## 22.12.2026: Paket 1, Lea neu (freigegeben, danach mit der zweiten Runde überarbeitet)
 - Lea besteht jetzt vollständig aus ihrer gemalten Vorlage: Arme, Beine, Haare und Kleidung biegen sich weich, keine Gelenkstücke mehr.
 - Neuer Lauf mit voller Streckung und Flugphase, fünfphasiger Sprung, eigene Haltungen für Bremsen, Rutschen, Ducken, Wand, Ranke, Klettern, Schwimmen, Stampfer, Gleiten, Greifen und Treffer.
 - Fünf Gesichter: Lächeln, Freude, Lachen, Schreck, Blinzeln.
