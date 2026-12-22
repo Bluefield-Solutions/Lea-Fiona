@@ -70,17 +70,19 @@ test('enemy feet follow distance in either direction and pause at rest',()=>{
   expect(m.phase).toBeCloseTo((back+still)*.5,8);
 });
 
+const painted=[{style:styles.lea,toe:7.4},{style:styles.fiona,toe:7.4},{style:styles.stephan,toe:10.2},{style:styles.vio,toe:10.6}].map((p,row)=>({...p,row}));
+
 // Same demands on the painted heroes: the planted shoe follows the ground,
 // nothing sinks in, both feet leave the floor at a sprint and no joint jumps.
 test('painted heroes run without sliding, sinking or snapping',()=>{
-  for(const pace of [.18,.52,1]){
+  for(const {row,style,toe} of painted)for(const pace of [.18,.52,1]){
     const m=new HeroMotion().current;
     m.pace=pace;m.gait=1;
-    const period=strideDistance(styles.lea.period,pace);
+    const period=strideDistance(style.period,pace);
     let slide=0,sink=0,flight=0,jump=0,before:number[]=[];
     for(let i=0;i<=400;i++){
       m.cycle=i/400;
-      const p=posture(m,styles.lea,0,signature(m,0,false,0,false));
+      const p=posture(m,style,0,signature(m,row,false,0,false),toe);
       if(m.cycle*period<4)slide=Math.max(slide,Math.abs(p.near.tip.x+m.cycle*period));
       const low=Math.max(p.near.tip.y,p.far.tip.y)+bones.sole;
       sink=Math.max(sink,low);
@@ -97,6 +99,7 @@ test('painted heroes run without sliding, sinking or snapping',()=>{
 });
 
 test('painted heroes blend continuously through a whole jump and into the landing',()=>{
+  for(const {row,style,toe} of painted){
   const m=new HeroMotion().current;
   let before:number[]|undefined,worst=0;
   const steps=300;
@@ -104,10 +107,11 @@ test('painted heroes blend continuously through a whole jump and into the landin
     const t=i/steps, v=-11+22*t;
     m.air=Math.min(1,t*12);m.leap=t<.6?1:Math.max(0,1-(t-.6)*8);m.vertical=v;
     m.brace=Math.max(0,(t-.9)*10);
-    const p=posture(m,styles.lea,0,signature(m,0,false,0,false));
+    const p=posture(m,style,0,signature(m,row,false,0,false),toe);
     const now=[p.tilt*20,p.near.tip.x,p.near.tip.y,p.far.tip.x,p.far.tip.y];
     if(before)now.forEach((v,j)=>{worst=Math.max(worst,Math.abs(v-before![j]));});
     before=now;
   }
   expect(worst).toBeLessThan(1.4);
+  }
 });

@@ -38,8 +38,8 @@ Die fünf wichtigsten Befunde:
 | B5 Alle Welten offen | bleibt bis Paket 6 |
 | **B6 Welt 16 nicht zu schaffen** | **im Audit übersehen**, behoben und geprüft. Der Boss stand 18 Pixel im Boden, wurde hinter die Bosssperre geschoben, und das Ziel blieb für alle vier Figuren verschlossen. Die Angabe „80 von 80 erreichbar“ in Abschnitt 2.3 war nur gerechnet und kannte die Sperre nicht |
 | O1 Welten-Durchlauf | geklärt: Die Wege stammten vom 16.12., die Level wurden am 18.12. verlängert. Kein Spielfehler. Neue Wege gesucht, 80 von 80 Durchläufen erreichen die Flagge |
-| Paket 1, Lea | umgesetzt und geprüft, Freigabe des Vergleichsbogens offen. Arme, Beine, Haare und Kleidung sind aus den gemalten Posen geschnitten und biegen sich ohne Gelenknaht. Neue Haltungen für 29 Zustände, fünf Gesichter, eigenes Turnkostüm. Das Vorberechnen einzelner Phasen (1.10) entfällt, weil die Rechenzeit je Figur gleich geblieben ist |
-| Paket 1, Fiona, Vio, Stephan | wartet auf die Freigabe von Lea |
+| Paket 1, Lea | umgesetzt, geprüft und freigegeben. Arme, Beine, Haare und Kleidung sind aus den gemalten Posen geschnitten und biegen sich ohne Gelenknaht. Neue Haltungen für 29 Zustände, fünf Gesichter, eigenes Turnkostüm. Das Vorberechnen einzelner Phasen (1.10) entfällt, weil die Zeichenzeit je Figur in der Größenordnung des alten Stands bleibt (gemessen 1,4 bis 2,3 ms statt 1,1 bis 2,9 ms, Browser ohne Grafikkarte) |
+| Paket 1, Fiona, Vio, Stephan | umgesetzt und geprüft, Freigabe der Vergleichsbögen offen ([Fiona](figuren/fiona-vergleich.webp), [Vio](figuren/vio-vergleich.webp), [Stephan](figuren/stephan-vergleich.webp)). Je Figur auch das Sternkostüm mit eigener Requisite. Ein gemaltes Schreckgesicht gibt es nur für Lea und Fiona, für Vio und Stephan ist es aus dem eigenen Gesicht abgeleitet |
 
 Abschnitt 2 beschreibt den Stand vor dieser Umsetzung.
 

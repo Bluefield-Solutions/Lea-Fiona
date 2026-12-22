@@ -42,7 +42,7 @@ add('action', 'Gleiten', { glide: 1, air: 1, vertical: 1.5, hair: .5 });
 add('action', 'Greifen', { reach: 1, air: 1, vertical: -1 });
 add('action', 'Treffer', { hurt: 1, air: .6, vertical: -3, lean: -.18 });
 add('action', 'Anprall', { recoil: 1, lean: -.23 });
-for (const p of [.15, .35, .5, .65, .85]) add('power', `Radschlag ${p * 100}`, {}, { move: p });
+for (const p of [.15, .35, .5, .65, .85]) add('power', `Spezial ${p * 100}`, {}, { move: p });
 
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const page = await browser.newPage({ viewport: { width: 900, height: 480 } });

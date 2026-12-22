@@ -1,6 +1,7 @@
 // Compare the picture of two builds: every world at four places, and the hero
 // in every costume. Same seed and same ticks, so any difference is a real change.
 //   node tools/visual-check.mjs <before.html> [after.html] [report-folder]
+// SCENERY=1 leaves the hero out: the check after a change of the figures.
 // Exit 1 when a view differs and is not named in ALLOW (comma list, e.g. "w16,lea").
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -25,9 +26,10 @@ async function open(html) {
   await page.goto(pathToFileURL(html).href);
   await page.waitForFunction(() => window.__game);
   await page.waitForTimeout(600);
-  await page.evaluate(() => {
+  await page.evaluate(scenery => {
     const g = window.__game;
     g.stop();
+    if (scenery) g.renderer.drawPlayer = () => {};
     // The game switches effects off on a busy machine. That is not a change of the picture.
     Object.defineProperty(g, 'lowFx', { get: () => false, set() {} });
     window.shoot = async ({ world, at, hero, look }) => {
@@ -57,7 +59,7 @@ async function open(html) {
       shot();
       return g.canvas.toDataURL('image/png');
     };
-  });
+  }, !!process.env.SCENERY);
   return page;
 }
 const compare = await browser.newPage();

@@ -3,7 +3,15 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
-## 22.12.2026: Paket 1, Lea neu (umgesetzt und geprüft, Freigabe offen, noch nicht veröffentlicht)
+## 22.12.2026: Paket 1, Fiona, Vio und Stephan neu (umgesetzt und geprüft, Freigabe offen, noch nicht veröffentlicht)
+- Alle drei bestehen wie Lea vollständig aus ihrer gemalten Vorlage. Stephan nutzt die schärfere Vorlage `jungle-papa.webp`.
+- Sternkostüme aus den eigenen Posen: Zuckerkönigin mit Krone, Lolli und schwingendem Rock; Köchin mit Haube, Schürze, Schleife und Kochlöffel; Chef mit Anzug, Sonnenbrille und Aktentasche.
+- Eigene Spezialbewegungen: Fiona schwingt den Lolli, Vio wirbelt den Kochlöffel, Stephan holt mit der Tasche aus.
+- Requisiten hängen mit eigener Trägheit in der Hand und verschwinden an Ranke, Wand und im Wasser.
+- Das erschrockene Gesicht von Vio und Stephan ist aus dem eigenen Gesicht abgeleitet, weil es dafür keine gemalte Vorlage gibt.
+- Feine Spalten in der Kleidung bei starkem Vorbeugen behoben (auch bei Lea).
+
+## 22.12.2026: Paket 1, Lea neu (umgesetzt, geprüft und freigegeben, noch nicht veröffentlicht)
 - Lea besteht jetzt vollständig aus ihrer gemalten Vorlage: Arme, Beine, Haare und Kleidung biegen sich weich, keine Gelenkstücke mehr.
 - Neuer Lauf mit voller Streckung und Flugphase, fünfphasiger Sprung, eigene Haltungen für Bremsen, Rutschen, Ducken, Wand, Ranke, Klettern, Schwimmen, Stampfer, Gleiten, Greifen und Treffer.
 - Fünf Gesichter: Lächeln, Freude, Lachen, Schreck, Blinzeln.

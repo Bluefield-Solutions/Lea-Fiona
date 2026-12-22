@@ -46,7 +46,7 @@ function blend(w:ReturnType<typeof flight>,read:(k:Key)=>number){
 
 export type Chain={root:Point;joint:Point;tip:Point;roll:number};
 
-export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature){
+export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature,toe=7.4){
   const L=bones.thigh, w=flight(m);
   const period=strideDistance(style.period,m.pace);
   const gait=m.gait*(1-m.brake)*(1-m.slide)*(1-m.turn*.7);
@@ -61,6 +61,7 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
     y:-(2*L+bones.sole-.6)-breath*.22*idle+bounce+squash+1.6*m.turn+4.6*m.brake+m.load*6.2+m.drive*1.3
       +m.recoil*2+m.coast*2.4+m.balance*1.5+crouch*12.2+m.slide*15+m.dive*9+m.impact*1.6+s.wheel*2+m.push*2.2+1.3*run*gait,
   };
+  if(s.row===2){hip.x+=2*s.action*s.swing;hip.y+=3*s.action*s.swing;}
   hip.y=Math.min(-8.5,hip.y);
   // The trunk leads. Positive leans towards the running direction.
   const airTilt=blend(w,k=>k.tilt);
@@ -83,7 +84,7 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
     let x=mix(-4.6*side,-foot.distance,stride)+free*(sx+foot.distance);
     let roll=foot.roll*stride;
     if(foot.distance<0)roll-=.16*stride*smooth((-foot.distance-2)/5)*(1-foot.free);
-    const lift=(r:number)=>Math.max(0,Math.sin(r)*(r>0?7.4:-5)+bones.sole*(Math.cos(r)-1));
+    const lift=(r:number)=>Math.max(0,Math.sin(r)*(r>0?toe:-5)+bones.sole*(Math.cos(r)-1));
     let y=Math.min(mix(-bones.sole,sy,free),-bones.sole-lift(roll));
     x=mix(x,-side*8.6,m.coast);
     x=mix(x,-side*8.5,m.load*(1-gait));
@@ -128,18 +129,18 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
   return {hip,tilt,near:leg(1),far:leg(-1),flight:w};
 }
 
-export type HandShape='fist'|'fist2'|'palm';
+export type HandShape='fist'|'fist2'|'palm'|'hold';
 export type Arm={root:Point;joint:Point;tip:Point;hand:HandShape};
 
-export function reach(m:Pose,root:Point,side:number,strength:number,s:Signature,w:ReturnType<typeof flight>):Arm{
+export function reach(m:Pose,root:Point,side:number,style:typeof styles.lea,s:Signature,w:ReturnType<typeof flight>):Arm{
   const phase=(m.cycle+(side<0?.5:0))*tau;
-  const amount=strength*m.gait*(1-m.turn*.6);
+  const amount=style.arm*m.gait*(1-m.turn*.6);
   const pump=Math.sin(phase+.06), ahead=.5+.5*pump;
   const front=side*m.lead<0;
   // Relaxed: the near arm a little behind, the far one a little ahead.
   let swing=side*-.07+.05-.03*side, bend=.2;
   swing+=amount*(pump*(.5+.58*m.pace)*(side>0&&pump>0?.8:1)-.3*m.pace);
-  bend+=amount*(.35+m.pace*(.45+(side>0?.5:1.1)*ahead));
+  bend+=amount*(.35+m.pace*(.45+(side>0?.5:1.1*style.fold)*ahead));
   const to=(a:number,b:number,k:number)=>{swing=mix(swing,a*deg,k);bend=mix(bend,b*deg,k);};
   to(side>0?172:158,side>0?14:-10,m.idle);
   to(-side*76,16,m.coast);
@@ -157,6 +158,8 @@ export function reach(m:Pose,root:Point,side:number,strength:number,s:Signature,
   to(side>0?-98:96,8,m.glide);
   to(side>0?-128:138,24,m.hurt);
   to(side<0?148:-132,8,Math.max(s.split,s.accent*(1-m.air*.7)*(1-s.wheel)));
+  // Stephan winds up and swings from the shoulder, the other arm balances.
+  if(s.row===2)to(side>0?-72+148*s.swing:81-141*s.swing,side>0?12:50,s.action);
   to(-side*168,6,s.wheel);
   const len=bones.arm+m.grip*4.6+s.wheel*3+m.climb*1.6+m.wall*1.2+(side<0?m.reach*3:0)+m.crouch*(1-m.slide)*2.6;
   const elbow=polar(root,swing,len);
@@ -169,7 +172,7 @@ export function reach(m:Pose,root:Point,side:number,strength:number,s:Signature,
   // The far hand reaches, so the face stays free.
   // Crouched, both hands support on the ground.
   const stoop=m.crouch*(1-m.slide)*(1-m.air);
-  wrist=tween(wrist,{x:side>0?6:17,y:-8.5},stoop);
+  wrist=tween(wrist,{x:side>0?6:17,y:s.row>1?-11.5:-8.5},stoop);
   if(side<0)wrist=tween(wrist,{x:24,y:-64},m.reach);
   const paddle=m.stroke+side*Math.PI/2;
   wrist=tween(wrist,{x:root.x+4+Math.sin(paddle)*13,y:root.y+9+Math.cos(paddle)*7},m.swim);

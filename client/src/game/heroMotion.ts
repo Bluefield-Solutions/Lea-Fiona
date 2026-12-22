@@ -3,10 +3,10 @@ import type { Player } from './entities/player';
 // Period is the distance between two plants of the same shoe at a sprint.
 // Body dynamics are cosmetic. Everyone has exactly the same reach in a level.
 export const styles = {
-  fiona:   { period: 139, spring: 1.24, drive: .91, arm: 1.08, settle: .34 },
-  lea:     { period: 149, spring: .94, drive: 1.15, arm: 1.02, settle: .39 },
-  stephan: { period: 162, spring: .76, drive: 1.04, arm: .95, settle: .28 },
-  vio:     { period: 154, spring: .86, drive: .85, arm: .88, settle: .32 },
+  fiona:   { period: 139, spring: 1.24, drive: .91, arm: 1.08, fold: .55, settle: .34 },
+  lea:     { period: 149, spring: .94, drive: 1.15, arm: 1.02, fold: 1,   settle: .39 },
+  stephan: { period: 162, spring: .76, drive: 1.04, arm: .95, fold: .7,  settle: .28 },
+  vio:     { period: 154, spring: .86, drive: .85, arm: .88, fold: .6,  settle: .32 },
 };
 
 export const mix = (a:number,b:number,t:number) => a+(b-a)*t;

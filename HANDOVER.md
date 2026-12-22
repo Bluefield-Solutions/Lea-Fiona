@@ -29,11 +29,11 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `client/src/game/engine.ts` | Spielschleife, 60 feste Schritte je Sekunde, Anzeige dazwischen interpoliert |
 | `client/src/game/engine_internal/` | Zeichnen, Erzeugen, Kollisionen, Verfolgung |
 | `client/src/game/heroMotion.ts` | Bewegungslogik der Figur |
-| `client/src/game/renderer/heroPaint.ts` | Zeichnen der gemalten Figuren (bisher Lea und ihr Turnkostüm): biegsame Bildstreifen statt Gelenkstücke, Gesichter |
+| `client/src/game/renderer/heroPaint.ts` | Zeichnen der gemalten Figuren (alle vier und ihre vier Sternkostüme): biegsame Bildstreifen statt Gelenkstücke, Gesichter |
 | `client/src/game/renderer/heroPosture.ts` | Haltungen dazu: Schlüsselposen für Lauf, Sprung und alle Aktionen |
 | `tools/hero-parts.py` | schneidet eine Figur aus ihren gemalten Posen, erzeugt `attached_assets/rig-*.webp` und `renderer/rig-*.ts` (Python mit pillow, numpy, opencv) |
 | `tools/hero-sheet.mjs` | Bogen mit allen Zuständen einer Figur, auch zwei Builds untereinander (`npm run figur:bogen -- lea bogen.png vorher.html nachher.html`) |
-| `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, noch für Fiona, Vio, Stephan und die Plüschformen |
+| `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, nur noch für die Plüschformen und als Ersatz, bis die Bilder geladen sind |
 | `client/src/game/renderer/creatures.ts` | Gegner aus Bildbögen |
 | `client/src/game/renderer/worldArt.ts` | gemalte Kulissen und Böden |
 | `client/src/game/renderer/backgrounds.ts` | gezeichnete Kulissen, nur noch Überbrückung beim Laden |

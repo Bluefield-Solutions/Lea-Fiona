@@ -1,26 +1,39 @@
 import { clamp, mix, styles } from '../heroMotion';
-import { polar, signature, tau, tween, type Point } from './heroKinematics';
-import { posture, reach, type Arm, type Chain } from './heroPosture';
+import { hinge, polar, signature, tau, tween, type Point, type Signature } from './heroKinematics';
+import { bones, posture, reach, type Arm, type Chain } from './heroPosture';
 import type { Renderer } from '../renderer';
 import leaUrl from '@assets/rig-lea.webp';
 import gymUrl from '@assets/rig-lea-gym.webp';
 import leaTable from './rig-lea';
 import gymTable from './rig-lea-gym';
+import fionaUrl from '@assets/rig-fiona.webp';
+import fionaTable from './rig-fiona';
+import queenUrl from '@assets/rig-fiona-queen.webp';
+import queenTable from './rig-fiona-queen';
+import stephanUrl from '@assets/rig-stephan.webp';
+import stephanTable from './rig-stephan';
+import bossUrl from '@assets/rig-stephan-boss.webp';
+import bossTable from './rig-stephan-boss';
+import vioUrl from '@assets/rig-vio.webp';
+import vioTable from './rig-vio';
+import chefUrl from '@assets/rig-vio-chef.webp';
+import chefTable from './rig-vio-chef';
 
 // Painted heroes. Every visible part is cut from the hand-painted poses by
 // tools/hero-parts.py. Arms, legs, hair and shirt are ribbons of that painting:
 // they bend along a rounded curve, so there is no joint with a visible seam.
 type Ctx=CanvasRenderingContext2D;
 type Pose=NonNullable<Renderer['heroPose']>;
-type Part={at:number[];x:number;y?:number;marks?:number[];turn?:number;spine?:number;root?:number[];flow?:number[]};
+type Part={at:number[];x:number;y?:number;marks?:number[];turn?:number;spine?:number;waist?:number;root?:number[];flow?:number[];hang?:number[]};
 type Table=Record<string,Part>;
-type Paint={unit:number;img:HTMLImageElement;table:Table;near?:HTMLCanvasElement;far?:HTMLCanvasElement;rim?:HTMLCanvasElement};
-function load(url:string,table:Table,unit:number):Paint|null{
+type Paint={unit:number;crown:number;toe:number;img:HTMLImageElement;table:Table;near?:HTMLCanvasElement;far?:HTMLCanvasElement;rim?:HTMLCanvasElement};
+function load(url:string,table:Table,unit:number,crown=117,toe=7.4):Paint|null{
   if(typeof Image==='undefined')return null;
   const img=new Image();img.src=url;
-  return {unit,img,table};
+  return {unit,crown,toe,img,table};
 }
-const paints:Record<number,Paint|null>={0:load(leaUrl,leaTable,.26),4:load(gymUrl,gymTable,.247)};
+const paints:Record<number,Paint|null>={0:load(leaUrl,leaTable,.26),1:load(fionaUrl,fionaTable,.265),2:load(stephanUrl,stephanTable,.25,125,10.2),3:load(vioUrl,vioTable,.258,122,10.6),4:load(gymUrl,gymTable,.247),
+  5:load(queenUrl,queenTable,.25),6:load(bossUrl,bossTable,.25,124,10.2),7:load(chefUrl,chefTable,.255,117,10.6)};
 // Size of the painting on the 80-unit figure, set for the hero being drawn.
 let K=.26;
 
@@ -98,6 +111,45 @@ function shoe(c:Ctx,img:HTMLCanvasElement,t:Table,q:Chain){
   c.save();c.translate(q.tip.x,q.tip.y);c.rotate(q.roll);
   flat(c,img,t.shoe,.268);c.restore();
 }
+// A held thing hangs in the fist with its own inertia. The candy sweeps a
+// circle in a star jump and in the special move.
+function held(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm,angle:number,still:boolean){
+  const at=polar(q.tip,angle,2.4), turn=tau*s.progress**2*(3-2*s.progress)+s.apex*.7;
+  c.save();c.translate(at.x,at.y);
+  c.rotate(.12+(angle-.9)*.3+m.cloth*.25+turn*(s.row===3?2:1));
+  if(!still&&s.action>.1){
+    c.strokeStyle=s.row===3?'#ffcd67':'#ff88b7';c.lineCap='round';c.lineWidth=1.6;
+    c.beginPath();c.arc(0,0,17,-3.45,-1.9);c.stroke();
+    c.fillStyle='#fff3c9';c.beginPath();c.arc(-16.2,5,1.35,0,tau);c.fill();
+  }
+  flat(c,img,t.prop);
+  c.restore();
+}
+// The case hangs level and lags behind the hand. The special move winds it
+// back and swings it through.
+function briefcase(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,s:Signature,q:Arm){
+  const angle=direction(q.joint,q.tip), at=polar(q.tip,angle,4.4);
+  c.save();c.translate(at.x,at.y);
+  c.rotate(.16*m.cloth-angle*.3-.95*s.action*Math.sin(tau*(s.progress-.09))+.2*s.accent);
+  flat(c,img,t.prop);c.restore();
+}
+// Carrying hand: it lets go of the prop for ropes, walls and water.
+const carries=(m:Pose)=>Math.max(m.grip,m.climb,m.swim,m.wall,m.push,m.reach)<.35;
+
+// The hem follows the thighs: it rises over a lifted knee and swings behind.
+function skirt(c:Ctx,img:HTMLCanvasElement,p:Part,m:Pose,front:number,rear:number,time:number,still:boolean){
+  const [x,y,w,h]=p.at, n=14, waist=p.waist!, long=1.2;
+  const float=clamp(m.vertical/11,-.25,.8)*m.air+m.dive*.5;
+  for(let i=0;i<n;i++){
+    const a=w*i/n, b=Math.min(w,w*(i+1)/n+1), u=(a+b)/2-p.x, v=u/(w/2);
+    const lift=clamp(v>0?front*v*.62:rear*-v*.5,0,.6);
+    const wave=still?0:Math.sin(time*.09+v*2.6)*(.012+.05*m.gait*m.pace);
+    const tall=long*(1-lift-Math.abs(v)*.16*float+wave);
+    const wide=1+.07*float+.05*m.gait*m.pace;
+    c.drawImage(img,x+a,y,b-a,h,(a-p.x)*K*wide,(waist*(1-tall)-p.y!)*K,(b-a)*K*wide,h*K*tall);
+  }
+}
+
 function drawArm(c:Ctx,img:HTMLCanvasElement,t:Table,q:Arm){
   const angle=limb(c,img,t.arm,q,.262,3.8);
   c.save();c.translate(q.tip.x,q.tip.y);
@@ -112,14 +164,14 @@ function drawArm(c:Ctx,img:HTMLCanvasElement,t:Table,q:Arm){
 export function canPaint(id:number){return !!paints[id]?.img.naturalWidth;}
 
 export function drawPainted(r:Renderer,row:number,id:number,width:number,height:number,progress:number,powered:boolean){
-  const p=paints[id]!, t=p.table, c=r.ctx, m=r.heroPose!, style=styles.lea;
+  const p=paints[id]!, t=p.table, c=r.ctx, m=r.heroPose!, style=styles[(['lea','fiona','stephan','vio'] as const)[row]];
   if(!p.near)prepare(p);
   K=p.unit;
   const near=p.near!, far=p.far!;
   const time=r.poseTime, still=r.stillScenery;
   const breath=still?0:Math.sin(time*.053);
   const s=signature(m,row,id>=4,progress,powered);
-  const body=posture(m,style,breath,s);
+  const body=posture(m,style,breath,s,p.toe);
   const {hip,tilt}=body;
   const slope=Math.atan(m.slope)*(1-m.air)*(1-m.climb);
   const wheel=row===0 && (powered||id===4) && progress>0;
@@ -131,7 +183,7 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
   const nod=.09*m.gait*m.pace*Math.sin((m.cycle*2+.18)*tau);
   const headTilt=tilt*.36-slope*.58-.14*m.idle-.1*m.delight+m.load*.16+m.pitch+m.glance*.16-m.hurt*.2-m.impact*.2
     +nod*.55-m.brake*.06-m.swim*.55+m.dive*.22-m.grip*.18+(still?0:.02*Math.sin(time*.031));
-  const crown=polar(neck,Math.PI-headTilt,117*K);
+  const crown=polar(neck,Math.PI-headTilt,p.crown*K);
   const worldY=(q:Point)=>Math.cos(slope)*q.y+Math.sin(slope)*q.x;
   const clearance=r.lowCeiling?height:mix(87,64,m.crouch)*m.size;
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
@@ -155,29 +207,52 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
   const twist=Math.sin(m.cycle*tau+.06)*m.gait*(.6+1.5*m.pace)-m.twist*.6;
   const across=(x:number,y:number)=>{const b=polar(neck,Math.PI-chest,-y);return {x:b.x+Math.cos(chest)*x,y:b.y+Math.sin(chest)*x};};
   const lift=m.grip*4+s.wheel*3+m.idle*1.6;
-  const nearArm=reach(m,across(-5.6+twist,4.1-lift),1,style.arm,s,body.flight);
-  const farArm=reach(m,across(5.4-twist,4.6-lift),-1,style.arm,s,body.flight);
+  const nearArm=reach(m,across(-5.6+twist,4.1-lift),1,style,s,body.flight);
+  const farArm=reach(m,across(5.4-twist,4.6-lift),-1,style,s,body.flight);
 
   anchor.handX=farArm.tip.x*scale*r.heroFacing;
   anchor.handY=m.reach>.2 ? height+farArm.tip.y*scale : 0;
 
-  hair(c,near,t,m,neck,headTilt,time,still);
+  if(t.hair)hair(c,near,t,m,neck,headTilt,time,still);
   c.save();c.translate(neck.x,neck.y);c.rotate(headTilt*.7+chest*.3);
   if(t.strand && chest-headTilt<.5)flat(c,near,t.strand);
   c.restore();
+  const carry=t.prop && carries(m), bag=row===2;
+  if(carry&&!bag){
+    farArm.hand='hold';
+    held(c,near,t,m,s,farArm,direction(farArm.joint,farArm.tip),still);
+  }
   drawArm(c,far,t,farArm);
+  if(t.bow){
+    const [u,v]=t.bow.hang!;
+    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);c.translate(u*K,v*K);
+    c.rotate(m.cloth*.35+(still?0:Math.sin(time*.08)*.05));flat(c,near,t.bow);
+    c.restore();
+  }
   limb(c,far,t.leg,body.far);shoe(c,far,t,body.far);
   c.save();c.translate(hip.x,hip.y);c.rotate(pelvis);
-  flat(c,near,t.hips);c.restore();
+  if(t.hips)flat(c,near,t.hips);c.restore();
   limb(c,near,t.leg,body.near);shoe(c,near,t,body.near);
+  if(t.skirt){
+    const swing=[body.near,body.far].map(q=>Math.sin(direction(q.root,q.joint)-pelvis));
+    c.save();c.translate(hip.x,hip.y);c.rotate(pelvis*.8+m.cloth*.1);
+    skirt(c,near,t.skirt,m,Math.max(...swing),Math.max(...swing.map(v=>-v)),time,still);
+    c.restore();
+  }
   c.save();c.translate(neck.x,neck.y);c.rotate(headTilt*.5+chest*.5);
   flat(c,near,t.neck);c.restore();
-  shirt(c,near,p.rim!,t.shirt,hip,mid,neck,pelvis,chest,twist,r.heroLight);
+  shirt(c,near,p.rim!,t.shirt,hip,mid,neck,pelvis,chest,r.heroLight);
   c.save();c.translate(neck.x,neck.y);c.rotate(headTilt);
   flat(c,near,t.head);
   if(!still||m.hurt>.3)face(c,near,t,m,time,s.wheel);
   if(r.heroLight>.05){c.globalAlpha*=r.heroLight*.8;flat(c,p.rim!,t.head);}
   c.restore();
+  if(carry&&bag){
+    // The case stands on the ground, never in it.
+    const y=mix(Math.min(nearArm.tip.y,-21.5),nearArm.tip.y,m.air);
+    if(y<nearArm.tip.y)Object.assign(nearArm,hinge(nearArm.root,{x:nearArm.tip.x,y},bones.arm,-1));
+    nearArm.hand='hold';briefcase(c,near,t,m,s,nearArm);
+  }
   drawArm(c,near,t,nearArm);
   c.restore();
 }
@@ -201,8 +276,8 @@ function face(c:Ctx,img:HTMLCanvasElement,t:Table,m:Pose,time:number,stunt:numbe
   c.globalAlpha=alpha*k;flat(c,img,t[name]);c.globalAlpha=alpha;
 }
 
-function shirt(c:Ctx,img:HTMLCanvasElement,rim:HTMLCanvasElement,p:Part,hip:Point,mid:Point,neck:Point,pelvis:number,chest:number,twist:number,light:number){
-  const n=6,h=p.at[3], total=p.y!, low={x:hip.x,y:hip.y};
+function shirt(c:Ctx,img:HTMLCanvasElement,rim:HTMLCanvasElement,p:Part,hip:Point,mid:Point,neck:Point,pelvis:number,chest:number,light:number){
+  const n=clamp(Math.ceil(Math.abs(chest-pelvis)*11)+2,3,9),h=p.at[3], total=p.y!, low={x:hip.x,y:hip.y};
   const top=polar(neck,Math.PI-chest,(total-p.spine!)*K);
   const at=(u:number)=>({x:(1-u)**2*top.x+2*u*(1-u)*mid.x+u*u*low.x,y:(1-u)**2*top.y+2*u*(1-u)*mid.y+u*u*low.y});
   for(const [pic,alpha] of [[img,1],[rim,light*.83]] as const){
@@ -210,11 +285,11 @@ function shirt(c:Ctx,img:HTMLCanvasElement,rim:HTMLCanvasElement,p:Part,hip:Poin
     c.save();c.globalAlpha*=alpha;
     for(let i=0;i<n;i++){
       const u=i/n*h/total, v=(i+1)/n*h/total, a=at(u), b=at(v);
-      strip(c,pic,p,h*i/n,h*(i+1)/n,a,direction(a,b),Math.hypot(b.x-a.x,b.y-a.y),K,alpha===1?.5:0);
+      const angle=direction(a,b), fold=Math.abs(shorter(angle,direction(b,at(v+h/total/n)))-angle);
+      strip(c,pic,p,h*i/n,h*(i+1)/n,a,angle,Math.hypot(b.x-a.x,b.y-a.y),K,alpha===1?.5+fold*12:0);
     }
     c.restore();
   }
-  void pelvis;void twist;
 }
 
 // Long hair as one ribbon that hangs from the back of the head. Speed bends it
