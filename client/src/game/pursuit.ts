@@ -16,8 +16,8 @@ export class Pursuit {
   get wide(){return Math.min(1,this.fade/24);}
   reset(g:GameEngine,retry=false){
     const j=g.level.journey;
-    this.enabled=!!j;
-    if(!j)return;
+    this.enabled=!!j?.chase;
+    if(!j||!this.enabled){this.state='waiting';this.fade=0;return;}
     this.ground=groundRowOf(g.level);
     this.row=this.ground-bridge.height;
     this.left=j.start+bridge.start;

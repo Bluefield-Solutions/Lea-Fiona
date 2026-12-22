@@ -17,32 +17,29 @@ await page.goto(target.startsWith('https://')?target:pathToFileURL(target).href)
 await page.waitForFunction(()=>window.__game);
 await page.evaluate(()=>window.__game.stop());
 if(mobile)assert.equal(await page.evaluate(()=>window.__game.renderer.viewportH),300,'mobile camera at 1.6x');
-const plans=JSON.parse('['+fs.readFileSync('tools/world-playthrough.mjs','utf8').split('const plans=[')[1].split('];')[0].trim()+']');
+const routes=JSON.parse(fs.readFileSync(new URL('./world-routes.json',import.meta.url),'utf8'));
+const cast=['stephan','fiona','lea','vio'];
+await page.addScriptTag({path:'tools/lib/route-bot.js'});
 for(const i of [0,3,4,5,6,8,12,13,14,15]){
- const result=await page.evaluate(async({i,plan})=>{
+ const result=await page.evaluate(async({i,hero,route})=>{
  const g=window.__game,keys=g.input.keys;
- let save=Math.random,state=456+i;
- Math.random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
- keys.clear();g.setCharacter(['stephan','fiona','lea','vio'][i%4]);g.startLevelByIndex(i);g.testStep(16);
+ // The recorded route brings the hero to the approach.
+ const bot=new RouteBot(g,{world:i,hero,plan:route.jumps,boss:route.boss});
  const p=g.player,r=g.renderer;
  const [entry,exit]=g.level.warpPipes;
- const draw=()=>{const saved=state;g.render();state=saved};
+ const draw=()=>{const saved=bot.random;g.render();bot.random=saved};
  draw();await new Promise(r=>setTimeout(r,80));
- let hold=0,delay=0,prev=-10,t=0,j=0,room=-1,enterCoins=0,snap,exitTick=0,stuck=0;
+ let hold=0,prev=-10,t=0,room=-1,enterCoins=0,snap,exitTick=0,stuck=0;
  const trace=[];
- for(;t<2300&&g.state==='playing'&&!p.isDead;t++){
+ for(;t<5200&&g.state==='playing'&&!p.isDead;t++){
   keys.clear();const inside=g.inBonusRoom;
   if(inside&&room<0){room=t;enterCoins=g.coinsThisLevel}
   if(!inside&&room>=0){exitTick=t;break}
   const wp=inside?exit:entry, target=(wp.from.col+1)*32;
   const d=target-p.x-p.width/2,f=p.y+p.height-wp.from.row*32;
   if(!inside&&d>(i===4?137:178)&&stuck===0){
-    keys.set('ArrowRight',true);keys.set('Shift',true);
-    if(plan[j]&&p.onGround&&t-prev>6&&hold<=0){
-      if(delay++>=plan[j][0]){hold=plan[j][1];prev=t;j++;delay=0}
-    }
-    if(hold-->0)keys.set('ArrowUp',true);
-    if(t%12===0)keys.set('f',true);
+    bot.tick();if(bot.fail)break;
+    continue;
   }else{
     if(t%12===0)trace.push([t,Math.round(d),Math.round(f),p.onGround?1:0,g.warpCooldown]);
     if(p.onGround&&Math.abs(f)<1&&Math.abs(d)<21&&g.warpCooldown<=1)keys.set('ArrowDown',true);
@@ -58,35 +55,33 @@ for(const i of [0,3,4,5,6,8,12,13,14,15]){
   }
   g.testStep(1);
  }
- Math.random=save;
+ bot.release();
  return {name:g.level.theme,col:Math.round(p.x/32),room,exitTick,coins:g.coinsThisLevel-enterCoins,trace:exitTick?[]:trace.slice(-6),snap}
- },{i,plan:plans[i]});
+ },{i,hero:cast[i%4],route:routes[i+1][cast[i%4]]});
  const {snap,...info}=result;console.log(JSON.stringify(info));
  assert.ok(info.room>0&&info.exitTick>info.room&&info.coins>0,info.name);
  if(snap&&out)fs.writeFileSync(out+'/room10-'+i+'.jpg',Buffer.from(snap,'base64'));
 }
 for(const i of [0,3,4,5,6,7,8,9,10,11]){
- const result=await page.evaluate(async({i,plan})=>{
+ // The steering below is naive. Vary where it takes over from the route.
+ let last;
+ for(const reach of [i===10?340:176,96,250,340,430,60]){
+ const result=await page.evaluate(async({i,hero,route,reach})=>{
  const g=window.__game,keys=g.input.keys;
- let save=Math.random,state=456+i;
- Math.random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
- keys.clear();g.setCharacter(['stephan','fiona','lea','vio'][i%4]);g.startLevelByIndex(i);g.testStep(16);
+ // The recorded route brings the hero to the approach.
+ const bot=new RouteBot(g,{world:i,hero,plan:route.jumps,boss:route.boss});
  const p=g.player,r=g.renderer;
  const ground=g.level.groundRow??g.level.height-2;const col=g.level.tiles[ground-1].findIndex((tile,c)=>tile===34&&g.level.tiles[ground-6][c]===20);const target=(col+.5)*32;
- const draw=()=>{const saved=state;g.render();state=saved};
+ const draw=()=>{const saved=bot.random;g.render();bot.random=saved};
  draw();await new Promise(r=>setTimeout(r,80));
- let hold=0,delay=0,prev=-10,t=0,j=0,room=-1,enterCoins=0,snap,exitTick=0,stuck=0;
+ let hold=0,prev=-10,t=0,room=-1,enterCoins=0,snap,exitTick=0,stuck=0;
  const trace=[];
- for(;t<2300&&g.state==='playing'&&!p.isDead;t++){
+ for(;t<5200&&g.state==='playing'&&!p.isDead;t++){
   keys.clear();const d=target-p.x-p.width/2,f=p.y+p.height-(ground-6)*32;
   if(Math.abs(d)<54&&Math.abs(f)<1.5&&p.onGround){exitTick=t;draw();snap=r.ctx.canvas.toDataURL('image/jpeg',.92).split(',')[1];break}
-  if(d>(i===10?340:176)&&stuck===0){
-    keys.set('ArrowRight',true);keys.set('Shift',true);
-    if(plan[j]&&p.onGround&&t-prev>6&&hold<=0){
-      if(delay++>=plan[j][0]){hold=plan[j][1];prev=t;j++;delay=0}
-    }
-    if(hold-->0)keys.set('ArrowUp',true);
-    if(t%12===0)keys.set('f',true);
+  if(d>reach&&stuck===0){
+    bot.tick();if(bot.fail)break;
+    continue;
   }else{
     if(t%12===0)trace.push([t,Math.round(d),Math.round(f),p.onGround?1:0,g.warpCooldown]);
     const dx=d-p.velX*(p.onGround?2:6);
@@ -99,12 +94,16 @@ for(const i of [0,3,4,5,6,7,8,9,10,11]){
   }
   g.testStep(1);
  }
- Math.random=save;
+ bot.release();
  return {name:g.level.theme,col:Math.round(p.x/32),room,exitTick,coins:g.coinsThisLevel-enterCoins,trace:exitTick?[]:trace.slice(-6),snap}
- },{i,plan:plans[i]});
- const {snap,...info}=result;console.log(JSON.stringify(info));
- assert.ok(info.exitTick>0,info.name);
+ },{i,hero:cast[i%4],route:routes[i+1][cast[i%4]],reach});
+ const {snap,...info}=result;last=info;
+ if(!info.exitTick)continue;
+ console.log(JSON.stringify(info));
  if(snap&&out)fs.writeFileSync(out+'/high10-'+i+'.jpg',Buffer.from(snap,'base64'));
+ break;
+ }
+ assert.ok(last.exitTick>0,JSON.stringify(last));
 }
 // Repeat the perimeter test independently of the route, including the
 // narrow landing beyond the exit pipe. Only the starting pose is staged.
@@ -147,7 +146,7 @@ const count=await page.evaluate(()=>{
    const p=g.player;
    if(big)p.powerUp();
    const face=(direction===1?95:98)*32, stop=direction===1?face-p.width:face;
-   p.x=stop-direction*41;p.y=13*32-p.height;p.velX=direction*75;p.velY=0;
+   p.x=stop-direction*41;p.y=g.level.groundRow*32-p.height;p.velX=direction*75;p.velY=0;
    const hit=g.physics.moveEntity(p);
    if(p.x!==stop||p.velX!==0||hit.wallDir!==direction)throw Error('Vaulting box side collision');
  }

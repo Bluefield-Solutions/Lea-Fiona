@@ -1,4 +1,3 @@
-import type React from 'react';
 import { getSettings } from '../../game/storage';
 
 export function formatTime(t: number): string {
@@ -20,18 +19,4 @@ export function vibrate(ms: number) {
       navigator.vibrate(ms);
     }
   } catch { /* ignore */ }
-}
-
-export function smallBtn(bg: string): React.CSSProperties {
-  return {
-    padding: '4px 10px',
-    background: bg,
-    color: bg === '#555' ? '#aaa' : '#1a1a1a',
-    border: 'none',
-    borderRadius: 4,
-    fontFamily: 'monospace',
-    fontSize: 12,
-    fontWeight: 'bold',
-    cursor: bg === '#555' ? 'not-allowed' : 'pointer',
-  };
 }

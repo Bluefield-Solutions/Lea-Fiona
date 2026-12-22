@@ -20,7 +20,7 @@ const neutral = { left:false, right:false, down:false, run:false, jump:false };
 
 test('level starts behind quick settings, resumes after settings and rotation, saves controls', async ({page}) => {
   await boot(page);
-  await page.getByRole('button',{name:/Figur Fiona/}).tap();
+  await page.getByTestId('hero-fiona').tap();
   await page.getByTestId('button-quick-settings').tap();
   await page.getByTestId('quick-buttons').tap();
   await page.getByTestId('button-level-0').tap();

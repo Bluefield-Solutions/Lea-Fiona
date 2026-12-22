@@ -1,0 +1,33 @@
+name: Pruefung
+
+# Dieselben Pruefungen wie vor der Veroeffentlichung, schon am Pull Request.
+on:
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    # Fest, weil Playwright neue Ubuntu-Ausgaben erst spaeter unterstuetzt.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run qa
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-logs
+          path: qa-logs

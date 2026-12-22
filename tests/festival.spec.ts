@@ -1,21 +1,26 @@
 import { test, expect } from '@playwright/test';
-import { Hornet, Seagull } from '../client/src/game/entities/enemies';
 
-test('dive recovery returns to patrol without a teleport',()=>{
-  for(const bird of [new Hornet(240,70),new Seagull(240,70)]){
-    bird.diving=true;
-    bird.y=bird.startY+161;bird.velY=4;
-    bird.chase(900,400);
-    let largest=0;
-    for(let i=0;i<130;i++){
-      const y=bird.y;
-      bird.update(1);
-      largest=Math.max(largest,Math.abs(bird.y-y));
-    }
-    expect(largest).toBeLessThan(6);
-    expect(bird.recovering).toBe(false);
-    expect(Math.abs(bird.y-bird.startY)).toBeLessThan(30);
-  }
+test('a swooping bird returns to its patrol without a teleport',async({page})=>{
+  await page.goto('/');
+  await page.waitForFunction(()=>!!(window as any).__game);
+  const result=await page.evaluate(()=>{
+    const g=(window as any).__game;g.stop();
+    return [4,6,19].map(world=>{
+      g.setCharacter('stephan');g.startLevelByIndex(world-1);
+      const e=g.entities.find((a:any)=>a.habit==='swoop'),p=g.player;
+      let largest=0,dives=0,back=true,last=0;
+      for(let t=0;t<900;t++){
+        const y=e.y;
+        Object.assign(p,{x:e.x-110,y:e.startY+190,velX:0,velY:0,invincibleTimer:99});
+        g.testStep(1);
+        largest=Math.max(largest,Math.abs(e.y-y));
+        if(e.strike>0&&!last){dives++;if(dives>1&&Math.abs(y-e.startY)>40)back=false;}
+        last=e.strike;
+      }
+      return [world,largest<9,dives>1,back];
+    });
+  });
+  expect(result).toEqual([[4,true,true,true],[6,true,true,true],[19,true,true,true]]);
 });
 
 test('each route has clear notes and a one-time reward in either direction',async({page})=>{

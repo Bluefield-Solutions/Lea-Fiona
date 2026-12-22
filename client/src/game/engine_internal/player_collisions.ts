@@ -7,24 +7,22 @@ import {
   ENEMY_KILL_SCORE, BLOCK_COIN_VALUE, EXTRA_LIFE_COINS,
   STOMP_FORGIVENESS,
   STOMP_COMBO_SCORES, STOMP_COMBO_ONEUP_INDEX,
-  PLAYER_SPEED,
   STAR_KILL_SCORE,
   SUPER_KILL_SCORE,
   PLAYER_FIREBALL_KILL_SCORE,
   SHIELD_POP_IFRAMES,
 } from '../constants';
 import {
-  Entity, Goomba, Koopa, Boss, Bat, Coin, SpinningCoin, SpecialCoin, PowerUp, PiranhaPlant,
-  Spider, Crab, Jellyfish, Kangaroo, Deer, BrownDeer, DeerBoss, Sheep, Turtle, Mouse, SnakeBoss, Rat, TrashCan, Geyser, RatBoss, Snake, Fireball, Ghost, Fish,
-  Wizard, MagicBolt, BombOmb, BombExplosion, PlayerFireball, SpikeBall,
-  Hornet, BanzaiBill, CharginChuck, BigBoo,
-  Ape, Seagull, LavaSlime, Yeti, Knight, MiniUFO,
-  Coconut, Snowball, UFOLaser, BabyDragon,
+  Entity, Coin, SpinningCoin, SpecialCoin, PowerUp, Geyser, Fireball, Wizard, MagicBolt,
+  BombOmb, BombExplosion, PlayerFireball, BigBoo, Coconut, Snowball, Missile,
 } from '../entities';
+import { Foe } from '../entities/enemies';
+import { touchFoe } from './foe_contact';
 import { audio } from '../audio';
 import { isStarKillable, isFireKillable } from '../util/enemy-tags';
-import { addLifetimeCoins, markSpecialCoinCollected, getSettings, getStickers, unlockDoubleJump } from '../storage';
-import { SPECIAL_COIN_VALUE } from '../constants';
+import { bonus, earn } from '../satchel';
+import { markSpecialCoinCollected, getSettings, getStickers, unlockDoubleJump } from '../storage';
+import { SPECIAL_COINS, SPECIAL_COIN_VALUE } from '../constants';
 import type { GameEngine } from '../engine';
 
 // Welt-Sammel-Sticker (Album): freigeschaltet, wenn alle 3 Sonder-Münzen
@@ -48,6 +46,7 @@ function maybeGrantSuperCollector(engine: GameEngine): void {
  * whether the player was powered-up (gets shrunk → 'hurt') or died ('death').
  */
 export function playerHit(engine: GameEngine, entity?: Entity): void {
+  if (engine.player.concealed || engine.player.flight) return;
   const p = engine.player;
   if (p.invincibleTimer > 0 || p.starTimer > 0 || p.isDead) return;
   // Kinderfreundliche Schaden-Hitbox (v402): etwas kleiner als das Sprite —
@@ -461,7 +460,7 @@ export function runEntityCollisions(engine: GameEngine): void {
         engine.lastCoinFrame = nowF;
         audio.playSfx('coin', 0, 1 + engine.coinCombo * 0.05);
         engine.coinsThisLevel++;
-        addLifetimeCoins(1);
+        earn(engine, entity.x, entity.y);
         if (engine.coinsThisLevel >= 30) engine.grantAchievementById('coin_hoard');
 
         if (player.coins >= EXTRA_LIFE_COINS) {
@@ -489,6 +488,7 @@ export function runEntityCollisions(engine: GameEngine): void {
         engine.carryStats.score = player.score;
         engine.specialCoinsThisRun[entity.slotIndex] = true;
         markSpecialCoinCollected(engine.currentLevelIndex, entity.slotIndex);
+        bonus(engine, SPECIAL_COINS);
         // Zwischenziel: allererste eingesammelte Sonder-Münze (früher Anreiz).
         engine.grantAchievementById('first_special');
         engine.spawnStarParticles(entity.x + entity.width / 2, entity.y + entity.height / 2);
@@ -571,478 +571,30 @@ export function runEntityCollisions(engine: GameEngine): void {
       if (tryDashContactKill(engine, entity)) continue;
     }
 
-    if (entity instanceof Goomba) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          // Slide-kills don't bounce — momentum carries through.
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
+    if (entity instanceof Foe) {
+      if (entity instanceof Wizard) {
+        entity.activate(player.x);
+        if (entity.castedThisFrame && !entity.isDead) {
+          const dir = player.x < entity.x ? Direction.LEFT : Direction.RIGHT;
+          entity.direction = dir;
+          engine.entities.push(engine.acquireMagicBolt(
+            entity.x + (dir === Direction.LEFT ? -8 : entity.width - 4), entity.y + entity.height * 0.3, dir));
+          audio.playSfx('blockHit');
         }
       }
-    } else if (entity instanceof BabyDragon) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Boss) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        // „Beides möglich": Kopfsprung ODER aktive Superkraft trifft den Drachen.
-        // Pro Super-Aktivierung genau EIN Boss-Treffer (superHitLanded-Gate),
-        // damit „drei Superkräfte = drei Treffer" sauber aufgeht.
-        const superHit = player.superMoveTimer > 0 && !player.superHitLanded && entity.hitStun <= 0;
-        if (isStompHit(engine, entity) || superHit) {
-          if (superHit) player.superHitLanded = true;
-          const defeated = entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          if (defeated) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE * 6, entity);
-            engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height);
-            engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height * 0.4);
-            engine.shakeCamera(9, 22);
-            engine.hitStopFrames = Math.max(engine.hitStopFrames, 6);
-            engine.acquireFloatingText(entity.x + entity.width / 2 - 34, entity.y - 12, engine.level.theme==='alien' ? 'Alien besiegt!' : engine.level.theme==='dragon' ? 'Drache besiegt!' : 'SYSTEM DOWN!', 1.4);
-            engine.acquireFloatingText(entity.x + entity.width / 2 - 30, entity.y - 38, engine.level.theme!=='bluefield' ? 'Tor offen!' : '→ GO LIVE frei!', 1.0);
-          } else {
-            engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height * 0.4);
-            engine.shakeCamera(3, 6);
-          }
-        } else if (entity.hitStun <= 0) {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Koopa) {
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          const prevShell = entity.isShell;
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          // Only score if this stomp was the kill (turning a koopa into a
-          // shell). Re-stomping an already-shell koopa just kicks it.
-          if (!prevShell) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-          }
-          if (entity.isShell && entity.shellMoving) {
-            entity.direction = player.x < entity.x ? Direction.RIGHT : Direction.LEFT;
-          }
-        } else if (entity.isShell && !entity.shellMoving) {
-          entity.kick(player.x < entity.x ? Direction.RIGHT : Direction.LEFT);
-          audio.playSfx('kick', engine.panForWorldX(entity.x + entity.width / 2));
-          player.addScore(ENEMY_KILL_SCORE);
-          engine.carryStats.score = player.score;
-        } else if (!entity.isShell) {
-          // Lebender Koopa von der Seite: nicht getroffen werden, sondern
-          // wegschubsen — erst in einen Panzer verwandeln, dann von der Figur
-          // weg kicken. Ein bereits GLEITENDER Panzer (else) trifft weiterhin.
-          entity.stomp();
-          entity.kick(player.x < entity.x ? Direction.RIGHT : Direction.LEFT);
-          audio.playSfx('kick', engine.panForWorldX(entity.x + entity.width / 2));
-          player.addScore(ENEMY_KILL_SCORE);
-          engine.carryStats.score = player.score;
-        } else if (entity.kickGrace <= 0) {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Bat) {
-      if (!entity.active) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof PiranhaPlant) {
-      if (!entity.isExposed || entity.playerNear) continue;
-      if (player.intersects(entity)) {
-        // Stomp the plant from clearly above OR plough through it via
-        // run-slide. The fromAbove threshold is stricter (height/3) than
-        // the generic isStompHit, so check both branches explicitly.
-        // Slide-kill demands real residual sprint speed, not just any
-        // crawl-speed graze (PiranhaPlant has a small/elevated hitbox).
-        const fromAbove =
-          player.velY > 0 &&
-          player.y + player.height - STOMP_FORGIVENESS < entity.y + entity.height / 3;
-        const fromSlide = player.isSliding && Math.abs(player.velX) > PLAYER_SPEED * 0.6;
-        if (fromAbove || fromSlide) {
-          entity.stomp();
-          const boosted = fromAbove ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Spider) {
-      if (entity.active && player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Crab) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          // Honor the i-frame cooldown: stomp() returns false while the crab
-          // is in its hurt-cooldown window. In that case the player still
-          // bounces off harmlessly, but SILENTLY — no SFX, no score, no
-          // combo increment. This preserves the original "free re-stomp
-          // attempt" feel without spamming stomp SFX.
-          const applied = entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          if (applied) {
-            audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-            const base = entity.isDead ? ENEMY_KILL_SCORE * 2 : ENEMY_KILL_SCORE;
-            applyStompCombo(engine, base, entity);
-          }
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Jellyfish) {
-      if (!entity.active) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Kangaroo) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
+      touchFoe(engine, entity);
     } else if (entity instanceof Geyser) {
-      // Sprengbrunnen: nur im aktiven Zustand gefährlich; der Strahl reicht
-      // blastH über die Basis. Nicht stampfbar — man springt drüber/wartet.
-      if (entity.active) {
-        const bx = entity.x, bTop = entity.y - entity.blastH, bBot = entity.y + entity.height;
-        if (player.x < bx + entity.width && player.x + player.width > bx
-            && player.y < bBot && player.y + player.height > bTop) {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Deer || entity instanceof BrownDeer
-               || entity instanceof Sheep || entity instanceof Turtle || entity instanceof Mouse
-               || entity instanceof Rat || entity instanceof TrashCan) {
-      if (entity.isDead) continue;
-      if (entity instanceof Mouse && entity.burrow !== 0) continue;   // im/am Loch: nicht treffbar
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof DeerBoss || entity instanceof SnakeBoss || entity instanceof RatBoss) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        // Boss (Reh/Schlange): drei Kopfsprünge. Während der i-frames (hitStun)
-        // zählt der Treffer nicht, die Figur federt aber trotzdem ab (kein Schaden).
-        if (isStompHit(engine, entity)) {
-          const hpBefore = entity.hp;
-          const defeated = entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          const landed = entity.hp < hpBefore;   // echter Treffer (nicht durch i-frames geblockt)
-          if (landed) {
-            // Wuchtiges Feedback: Boss-Treffer-Sound + kurzer Screen-Shake + Impact-Zoom
-            // + Musik-Ducking + Staub-/Funken-Wolke am Aufprallpunkt (Boss-Kopf).
-            audio.playSfx('bossHit', engine.panForWorldX(entity.x + entity.width / 2));
-            audio.duckMusic();
-            engine.shakeCamera(defeated ? 9 : 6, defeated ? 22 : 12);
-            engine.addImpactZoom(defeated ? 0.07 : 0.05);
-            engine.spawnStompParticles(player.x + player.width / 2, entity.y);
-            engine.spawnSparks(player.x + player.width / 2, entity.y);
-          } else {
-            audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          }
-          if (defeated) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE * 3, entity);
-            // Sieges-Sequenz: Funken-Explosion + „Besiegt!"-Text + Sieges-Jingle und
-            // ein kleiner Freuden-Hüpfer der Figur.
-            const bx = entity.x + entity.width / 2, by = entity.y + entity.height * 0.4;
-            engine.spawnStarParticles(bx, by);
-            engine.spawnSparks(bx, by);
-            engine.particles.push(engine.acquireFloatingText(bx, entity.y - 10, 'Besiegt!', 1.2));
-            audio.playSfx('oneUp');
-            if (!player.isSwinging) { player.velY = Math.min(player.velY, -6); player.onGround = false; }
-          }
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Snake) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Fireball) {
-      // Falling projectile: pure hazard, cannot be stomped.
-      if (player.intersects(entity)) {
+      // Only while it shoots up. Nobody can stomp water.
+      if (entity.active && player.x < entity.x + entity.width && player.x + player.width > entity.x
+          && player.y < entity.y + entity.height && player.y + player.height > entity.y - entity.blastH) {
         playerHit(engine, entity);
       }
-    } else if (entity instanceof Ghost) {
-      // Ghost is intangible — neither stomp nor slide kills it.
-      if (entity.active && player.intersects(entity)) {
-        playerHit(engine, entity);
-      }
-    } else if (entity instanceof Fish) {
-      if (!entity.active) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Wizard) {
-      // Wake him up only when the player gets close, then run his
-      // teleport/cast cycle. Stompable like a Goomba; mid-teleport
-      // (alpha < 1) he is intangible — both damage AND stomp pass through.
-      entity.activate(player.x);
-      if (entity.isDead) continue;
-      if (entity.teleportPhase > 0) continue;
-      // Spawn a magic bolt the frame the wizard chooses to cast, aimed
-      // toward the player so it always feels deliberate.
-      if (entity.castedThisFrame) {
-        const dir = player.x < entity.x ? Direction.LEFT : Direction.RIGHT;
-        entity.direction = dir;
-        const bx = entity.x + (dir === Direction.LEFT ? -8 : entity.width - 4);
-        const by = entity.y + entity.height * 0.3;
-        engine.entities.push(engine.acquireMagicBolt(bx, by, dir));
-        audio.playSfx('blockHit');
-      }
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof MagicBolt) {
-      // Pure hazard. Star already short-circuited above; nothing else
-      // can stomp it.
-      if (player.intersects(entity)) {
-        playerHit(engine, entity);
-      }
-    } else if (entity instanceof BombOmb) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          // Stomping the bomb LIGHTS the fuse instead of killing it —
-          // the player still bounces off and earns a small score.
-          entity.light();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof SpikeBall) {
-      // Stachelkugel: top contact STILL damages — no stomp branch.
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        playerHit(engine, entity);
-      }
-    } else if (entity instanceof Hornet) {
-      // Hornisse: stompable from above, contact otherwise.
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof BanzaiBill) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.isDead = true;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof CharginChuck) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          const killed = entity.takeStomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          if (killed) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-          } else {
-            player.addScore(ENEMY_KILL_SCORE / 2);
-            engine.carryStats.score = player.score;
-          }
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof BigBoo) {
-      // Während er sich versteckt (Spieler schaut hin) ist er
-      // intangibel — weder Schaden noch Stomp gehen durch.
-      if (entity.hidden) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.alive = false;
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Ape) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Seagull) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof LavaSlime) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Yeti) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          const killed = entity.takeStomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          if (killed) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-          } else {
-            player.addScore(ENEMY_KILL_SCORE / 2);
-            engine.carryStats.score = player.score;
-          }
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Knight) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        const playerCenterX = player.x + player.width / 2;
-        if (isStompHit(engine, entity)) {
-          const killed = entity.takeStomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          if (killed) {
-            applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-          } else {
-            player.addScore(ENEMY_KILL_SCORE / 2);
-            engine.carryStats.score = player.score;
-          }
-        } else if (entity.isShieldedFrom(playerCenterX)) {
-          // Shield deflects: no damage, recoil player + audio cue.
-          entity.triggerBlockFlash();
-          const recoilDir = playerCenterX < entity.x + entity.width / 2 ? -1 : 1;
-          player.velX = recoilDir * 5;
-          player.invincibleTimer = Math.max(player.invincibleTimer, 12);
-          audio.playSfx('shieldBlock');
-          engine.shakeCamera(2, 6);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof MiniUFO) {
-      if (entity.isDead) continue;
-      if (player.intersects(entity)) {
-        if (isStompHit(engine, entity)) {
-          entity.stomp();
-          const boosted = player.velY > 0 ? playerBounceFromStomp(engine) : false;
-          audio.playSfx(boosted ? 'bounceBoost' : 'stomp');
-          applyStompCombo(engine, ENEMY_KILL_SCORE * 2, entity);
-        } else {
-          playerHit(engine, entity);
-        }
-      }
-    } else if (entity instanceof Coconut || entity instanceof Snowball || entity instanceof UFOLaser) {
-      if (player.intersects(entity)) {
+    } else if (entity instanceof Fireball || entity instanceof MagicBolt || entity instanceof Coconut
+        || entity instanceof Snowball || entity instanceof Missile) {
+      // Shots of a boss are a little smaller than they look.
+      const slack = entity instanceof Missile ? 5 : 0;
+      if (player.intersects(entity) && player.x + player.width - slack > entity.x + slack && player.x + slack < entity.x + entity.width - slack
+          && player.y + player.height > entity.y + slack) {
         playerHit(engine, entity);
       }
     } else if (entity instanceof BombExplosion) {

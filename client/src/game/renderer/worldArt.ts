@@ -1,4 +1,5 @@
 import { paintParts } from './creatureParts';
+import { vista } from './vista';
 import { glint } from './scenery';
 import { cabinPreview } from './cockpit';
 import scene0 from '@assets/world-scene0.webp';
@@ -15,7 +16,10 @@ import art3 from '@assets/world-art3.webp';
 import art4 from '@assets/world-art4.webp';
 import type { Camera } from '../camera';
 import type { Renderer } from '../renderer';
-import { TileType } from '../constants';
+import { TileType, type ThemeName } from '../constants';
+import { LOOKS } from './look';
+import { lip, ribbon, sink } from './ground';
+import { down } from './objects';
 
 const themes = [
   'plush','forest','cave','sky','beach','australia','volcano','ice','castle',
@@ -72,10 +76,8 @@ export function worldBackdrop(r:Renderer,cam:Camera) {
     if(edge>=w+feather)return false;
     const img=atlas(scenes[Math.floor(index/3)]);
     if (!img) return false;
-    const row=img.height/3, sh=row-12;
-    const dh=Math.max(h*1.04,w*sh/img.width), dw=dh*img.width/sh;
-    const x=-(dw-w)*clamp(p),y=-(dh-h)*clamp(cam.y*.002);
-    const paint=(ctx:CanvasRenderingContext2D)=>ctx.drawImage(img,0,index%3*row+6,img.width,sh,x,y,dw,dh);
+    const row=img.height/3;
+    const paint=(ctx:CanvasRenderingContext2D)=>vista(ctx,r,cam,index,img,index%3*row+6,row-12,p);
     if(edge<=-feather) paint(c);
     else {
       const strip=veil??=document.createElement('canvas');
@@ -106,12 +108,6 @@ export function worldBackdrop(r:Renderer,cam:Camera) {
       draw(19,(col-184)/77,2*stage);
     }
     c.globalAlpha=1;
-    const haze=c.createLinearGradient(0,0,0,h);
-    haze.addColorStop(0,'rgba(12,21,54,.15)');
-    haze.addColorStop(.52,'rgba(213,237,255,.13)');
-    haze.addColorStop(1,'rgba(10,19,46,.26)');
-    c.fillStyle=haze;
-    c.fillRect(0,0,w,h);
     if (id===16) {
       c.fillStyle='rgba(22,16,87,'+(.45*smooth((progress-.46)/.42))+')';
       c.fillRect(0,0,w,h);
@@ -136,47 +132,29 @@ export function bankTile(t:TileType) {
 // In world space, fill a contiguous run down from the physical surface.
 // Adjacent repeats meet at the same texel, including over curved hills.
 export function paintBank(c:CanvasRenderingContext2D,cam:Camera,theme:string,
-  left:number,right:number,bottom:number,surface:(x:number)=>number) {
+  left:number,right:number,bottom:number,surface:(x:number)=>number,viewA=left,viewB=right) {
   const index=themes.indexOf(theme);
   if (index<0 || !worldGround(theme)) return false;
   c.save();
-  c.imageSmoothingEnabled=true;
-  const period=512;
-  const stage=cam.worldWidth/3;
-  for(let x=left;x<right;) {
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  const lay=(id:number,from:number,to:number)=>{
+    const img=atlas(surfaces[Math.floor(id/6)]);
+    if(!img||to<=from||to<viewA||from>viewB)return;
+    const row=img.height/6;
+    ribbon(c,cam,img,0,id%6*row+6,img.width,row-12,512,104,'#181529',from,to,bottom,surface,Math.max(from,viewA),Math.min(to,viewB));
+  };
+  if(index!==17)lay(index,left,right);
+  else{
     // Alpine turf, shell sand, then sunlit sandstone along the coast.
-    const transition=index===17 ? (x<stage*1.5?stage:stage*2) : Infinity;
-    const blend=smooth((x-transition+80)/160);
-    const id=index!==17 ? index : transition===stage ? 17 : 4;
-    const img=atlas(surfaces[Math.floor(id/6)]) || worldGround(theme);
-    if(!img) break;
-    const sy=img.height/6, u=x%period, mirror=Math.floor(x/period)%2;
-    const y=Math.round(surface(x)), height=bottom-y;
-    let span=1;
-    while(span<period-u && x+span<right && Math.round(surface(x+span))===y &&
-      !(index===17 && (Math.abs(x+span-stage)<=80 || Math.abs(x+span-2*stage)<=80))) span++;
-    const start=mirror ? period-u-span : u;
-    c.save();
-    c.translate(x-cam.x+(mirror?span:0),y-cam.y);
-    if(mirror)c.scale(-1,1);
-    const depth=Math.min(104,height);
-    c.fillStyle='#181529';
-    if(height>depth)c.fillRect(0,depth-1,span,height-depth+1);
-    if(blend<1)c.drawImage(img,start*img.width/period,(id%6)*sy+6,span*img.width/period,sy-12,0,0,span,depth);
-    if(blend>0){
-      const rock=atlas(surfaces[0])!;
-      c.globalAlpha=blend;
-      c.drawImage(rock,start*rock.width/period,(transition===stage?4:5)*rock.height/6+6,span*rock.width/period,rock.height/6-12,0,0,span,depth);
-      c.globalAlpha=1;
+    const stage=cam.worldWidth/3,stops=[0,stage,2*stage,cam.worldWidth+64],turf=[17,4,5];
+    turf.forEach((id,i)=>lay(id,Math.max(left,Math.round(stops[i])),Math.min(right,Math.round(stops[i+1]))));
+    for(const [i,at] of [[1,stage],[2,2*stage]] as const)for(let k=0;k<20;k++){
+      const x=Math.round(at)-160+k*8;
+      if(x<left||x+8>right)continue;
+      c.save();c.globalAlpha=smooth(k/19);lay(turf[i],x,x+8);c.restore();
     }
-    if(depth>=90) {
-      const fade=c.createLinearGradient(0,depth-35,0,depth);
-      fade.addColorStop(0,'#18152900');fade.addColorStop(1,'#181529');
-      c.fillStyle=fade;c.fillRect(0,depth-35,span,35);
-    }
-    c.restore();
-    x+=span;
   }
+  sink(c,cam,left,right,bottom,'#181529',36);
   c.restore();
   return true;
 }
@@ -189,32 +167,16 @@ const bounds=[
   [51,455,314,352],[471,425,308,384],[878,429,350,378],
   [12,844,382,360],[423,894,398,302],[861,844,379,369],
 ];
-export function worldEnemy(r:Renderer,x:number,y:number,w:number,h:number,dir:number,t:number,dead=false,spin=0,skin=r.currentTheme) {
-  const id=themes.indexOf(skin);
-  if(id<0)return false;
+export function worldPortrait(id:number){
   const img=atlas(creatures[Math.floor(id/9)]);
-  if(!img)return false;
-  const [u,v,a,b]=bounds[id], scale=img.width/1254;
-  const m=r.enemyPose;
-  const phase=m.active?m.phase:t*.24;
-  const bounce=id===13 || id===12 ? (1-Math.cos(phase*2))*h*.061:0;
-  const height=h*(dead?.32:1.04);
-  const width=Math.min(w*1.34,Math.max(w*.96,h*a/b));
-  const c=r.ctx;
-  c.save();
-  c.imageSmoothingEnabled=true;
-  if(!dead)m.apply(c,x,y,w,h);
-  c.translate(x+w/2,y+h-height/2-(dead?0:bounce));
-  if(spin)c.rotate(spin);
-  if(dir>0)c.scale(-1,1);
-  paintParts(c,100+id,img,[u*scale,v*scale,a*scale,b*scale],width,height,m);
-  c.restore();
-  return true;
+  if(!img)return;
+  const [u,v,a,b]=bounds[id],k=img.width/1254;
+  return {img,rect:[u*k,v*k,a*k,b*k] as [number,number,number,number],ratio:a/b};
 }
 
 const accents=['#d82d79','#11864b','#8642cc','#2997cd','#e65d35','#bf4924',
  '#e33d13','#107eb2','#8538ab','#078e95','#4236ab','#dd323d','#1257af','#ab31d7',
- '#087ddd','#178e56','#a1312b','#08968a'];
+ '#087ddd','#178e56','#a1312b','#08968a','#5a2ec0','#a8591a'];
 
 // Relief designs in a 24-unit circle. Bake once per theme, then only
 // animate scale and specular glints on the actual pickups.
@@ -236,9 +198,13 @@ const seals=[
  'M9 16 Q1 5 12 4 Q23 5 15 16 L14 19 H10 Z',
  'M5 8 L6 4 L11 9 L18 5 L16 10 Q22 17 12 19 L6 16 L9 13 Z',
  'M5 18 V10 H9 V5 H14 V12 H18 V18 Z',
+ 'M12 2 L14 6 L18 4 L18 8.5 L22 12 L18 15 L18 20 L14 18 L12 22 L10 18 L6 20 L6 15 L2 12 L6 8.5 L6 4 L10 6 Z',
+ 'M12 5 Q17 5 18.6 9.6 L22 9 Q22 12 18.8 13.6 Q17 19 12 19 Q7 19 5.4 14.6 L2 15 Q2 12 5.2 10.4 Q7 5 12 5 Z',
+ 'M12 12 Q18 13 16.6 18 Q12 21 7.4 18 Q6 13 12 12 Z M4 10 A2 2.6 0 1 0 8 10 A2 2.6 0 1 0 4 10 M8.6 6.6 A2 2.6 0 1 0 12 6.6 A2 2.6 0 1 0 8.6 6.6 M12.6 6.6 A2 2.6 0 1 0 16 6.6 A2 2.6 0 1 0 12.6 6.6 M16 10 A2 2.6 0 1 0 20 10 A2 2.6 0 1 0 16 10',
 ];
 const medals=new Map<number,HTMLCanvasElement>();
-function medal(id:number) {
+export const worldId=(theme:string)=>theme==='alien'?18:theme==='jungle'?19:themes.indexOf(theme);
+export function medal(id:number) {
   let cv=medals.get(id);
   if(cv) return cv;
   cv=document.createElement('canvas');
@@ -258,8 +224,8 @@ function medal(id:number) {
   return cv;
 }
 export function worldCoin(r:Renderer,x:number,y:number,size:number,t:number) {
-  const id=themes.indexOf(r.currentTheme);
-  if (id<0 || id===17) return false;
+  const id=worldId(r.currentTheme);
+  if (id<0 || id===19) return false;
   const phase=t*.055+r.jungleCoinPhase, c=r.ctx;
   const w=size*(.35+.76*Math.abs(Math.cos(phase)));
   c.save();
@@ -287,34 +253,37 @@ export function ledge(c:CanvasRenderingContext2D,theme:string,x:number,y:number,
   const g=c.createLinearGradient(0,y,0,y+h);
   g.addColorStop(0,'#fffbd9b0'); g.addColorStop(.22,'#fffacc00');g.addColorStop(.76,'#10092128');g.addColorStop(1,'#110721cd');
   c.fillStyle=g;c.fillRect(x,y,w,h);
-  c.lineWidth=2;c.strokeStyle='#26162a80';c.stroke();
-  c.fillStyle='#fff9d68c';c.fillRect(x+trim,y+1,w-trim*2,1.2);
-  c.fillStyle='#100c244f';c.fillRect(x+trim,y+h-3,w-trim*2,1.75);
+  c.fillStyle='#100c2470';c.fillRect(x,y+h-3.4,w,3.4);
+  c.lineWidth=3;c.strokeStyle=LOOKS[theme as ThemeName].line;c.stroke();
+  lip(c,theme as ThemeName,x,y,w,trim);
   if (breakable) {
-    c.translate(x+w/2,y+h/2);
-    c.fillStyle='#261631ad';c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.fill();
-    c.strokeStyle='#ffdf76';c.lineWidth=3;c.lineJoin='round';
-    c.beginPath();c.moveTo(-5,-2);c.lineTo(0,3);c.lineTo(5,-2);c.stroke();
+    down(c,x+w/2,y+h/2+1,20);
   }
   c.restore();
   return true;
 }
 
 
+const BREW={
+  lava:['#ff793b','#fff484','#ff9709','#e53a0c','#741724','#ffb62b','#ffd14c','#e87432','#693126'],
+  // The rubbish pits of the city glow poisonous green.
+  slime:['#a8f03c','#f2ffa0','#a4e02a','#3f9a2c','#153f35','#9cf03a','#e2ff7a','#8fa848','#3c4636'],
+};
 // One continuous, animated surface per pit. Its crest follows the hazard line.
-export function lavaPool(c:CanvasRenderingContext2D,x:number,y:number,w:number,t:number) {
+export function lavaPool(c:CanvasRenderingContext2D,x:number,y:number,w:number,t:number,kind:keyof typeof BREW='lava') {
+  const q=BREW[kind];
   c.save();
   c.translate(x,y);
   const heat=c.createLinearGradient(0,-14,0,96);
-  heat.addColorStop(0,'#ff9b0000');
-  heat.addColorStop(.12,'#ff793ba0');
-  heat.addColorStop(.14,'#fff484');
-  heat.addColorStop(.2,'#ff9709');
-  heat.addColorStop(.46,'#e53a0c');
-  heat.addColorStop(.8,'#741724');
+  heat.addColorStop(0,q[0]+'00');
+  heat.addColorStop(.12,q[0]+'a0');
+  heat.addColorStop(.14,q[1]);
+  heat.addColorStop(.2,q[2]);
+  heat.addColorStop(.46,q[3]);
+  heat.addColorStop(.8,q[4]);
   heat.addColorStop(1,'#181529');
   const glow=c.createRadialGradient(w/2,4,0,w/2,4,w*.74);
-  glow.addColorStop(0,'#ffb62b90');glow.addColorStop(1,'#ff5a0000');
+  glow.addColorStop(0,q[5]+'90');glow.addColorStop(1,q[5]+'00');
   c.fillStyle=glow;c.fillRect(-w*.24,-w*.74,w*1.48,w*.82);
   c.fillStyle=heat;c.fillRect(-.5,-14,w+1,110);
   c.beginPath();c.rect(0,-8,w,104);c.clip();
@@ -324,7 +293,7 @@ export function lavaPool(c:CanvasRenderingContext2D,x:number,y:number,w:number,t
   for(let j=0;j<w/5;j++){
     const u=(j*31+Math.sin(j+t*.035)*4)%w;
     const v=((j*19-t*.28)%65+65)%65;
-    c.fillStyle=j%3?'#ffd14c99':'#861b2088';
+    c.fillStyle=j%3?q[6]+'99':q[4]+'88';
     c.beginPath();c.ellipse(u,v+3,2+j%7,1+j%2,0,0,Math.PI*2);c.fill();
   }
   // Crusted basalt softens the banks below the hazard line.
@@ -333,7 +302,7 @@ export function lavaPool(c:CanvasRenderingContext2D,x:number,y:number,w:number,t
     for(let i=0;i<6;i++){
       const v=6+i*16,radius=Math.min(w*.14,5+i*1.3+2*Math.sin(i+side));
       const rock=c.createLinearGradient(0,v,0,v+20);
-      rock.addColorStop(0,'#e87432');rock.addColorStop(.24,'#693126');rock.addColorStop(1,'#231830');
+      rock.addColorStop(0,q[7]);rock.addColorStop(.24,q[8]);rock.addColorStop(1,'#231830');
       c.beginPath();c.moveTo(-1,v-3);c.lineTo(radius,v+2);c.lineTo(radius*.76,v+12);
       c.lineTo(-1,v+20);c.fillStyle=rock;c.fill();
     }
@@ -346,16 +315,9 @@ export function lavaPool(c:CanvasRenderingContext2D,x:number,y:number,w:number,t
 export function pipeMarker(r:Renderer,x:number,y:number,depth:number){
   const c=r.ctx;
   c.save();c.translate(x,y);
-  const gold=c.createLinearGradient(-32,0,32,0);
-  ['#783b17','#ffd570','#fff8cd','#cf7822','#ffde87','#783615'].forEach((v,i)=>gold.addColorStop(i/5,v));
-  c.fillStyle=gold;c.beginPath();c.roundRect(-33,0,66,6,3);c.fill();
   const base=c.createLinearGradient(0,depth-7,0,depth+48);
   base.addColorStop(0,'#18152900');base.addColorStop(1,'#181529');
   c.fillStyle=base;c.fillRect(-32,depth-7,64,55);
-  c.translate(0,16+1.6*Math.sin(r.time*.1));
-  c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.fillStyle='#103341';c.fill();
-  c.strokeStyle=gold;c.lineWidth=1.6;c.stroke();
-  c.beginPath();c.moveTo(-5,-2);c.lineTo(0,3);c.lineTo(5,-2);
-  c.strokeStyle='#ffef9f';c.lineCap=c.lineJoin='round';c.lineWidth=2.7;c.stroke();
+  down(c,0,38+1.8*Math.sin(r.poseTime*.1),22);
   c.restore();
 }

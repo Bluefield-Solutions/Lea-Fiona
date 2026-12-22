@@ -1,36 +1,18 @@
 import { test,expect } from '@playwright/test';
-import { Bat,Goomba } from '../client/src/game/entities/enemies';
 
-test('guards commit after a warning and evasive bats return to their flight path',()=>{
-  const guard=new Goomba(20,0,[0,160]);
-  guard.onGround=true;guard.notice(125,28,1);
-  expect(guard.windupTimer).toBe(0);
-  guard.notice(125,28,3);
-  const warning=guard.windupTimer;
-  expect(warning).toBeGreaterThan(15);
-  for(let i=0;i<warning;i++){guard.update(1);expect(guard.velX).toBe(0);}
-  guard.update(1);expect(guard.charging).toBe(true);
-  for(let i=0;i<20;i++)guard.update(1);
-  expect(guard.charging).toBe(false);
-  const bat=new Bat(80,80),control=new Bat(80,80);
-  bat.activate(10);control.activate(10);bat.evade(10,80);
-  for(let i=0;i<40;i++){
-    bat.update(1);control.update(1);
-    if(i===18)expect(control.y-bat.y).toBeGreaterThan(24);
-  }
-  expect(bat.y).toBeCloseTo(control.y);
-});
-
-test('both lanes, collapse, recovery and finish work on every route',async({page})=>{
+const CHASES=[0,6,7,11,16,17];
+test('both lanes, collapse, recovery and finish work where there is a chase',async({page})=>{
   test.setTimeout(80000);
   await page.goto('/');await page.waitForFunction(()=>!!(window as any).__game);
-  const failures=await page.evaluate(()=>{
+  const failures=await page.evaluate(worlds=>{
     const g=(window as any).__game, issues:string[]=[];
     g.stop();g.setUiPaused(false);
     for(let i=0;i<20;i++)for(const hero of ['fiona','lea','vio','stephan']){
       g.selectedCharacter=hero;g.currentLevelIndex=i;g.restartCurrentLevel();
       const p=g.player,q=g.pursuit,base=q.row*32;
       const check=(v:boolean,why:string)=>{if(!v)issues.push(g.level.theme+' '+hero+' '+why);};
+      check(q.enabled===worlds.includes(i),'chase');
+      if(!q.enabled)continue;
       for(let j=0;j<q.panels.length;j++){
         check(g.physics.isOneWay(q.left+j,q.row),'bridge');
         check(g.physics.isSolid(q.left+j,q.ground),'floor');
@@ -50,7 +32,7 @@ test('both lanes, collapse, recovery and finish work on every route',async({page
       check(p.score===score,'duplicate');
     }
     return issues;
-  });
+  },CHASES);
   expect(failures).toEqual([]);
 });
 

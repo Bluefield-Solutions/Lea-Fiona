@@ -1,7 +1,113 @@
 # Changelog — Lea und Fiona im Abenteuerland
 
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
-Baseline dieser Arbeitsphase: **v259**. Aktueller Stand: **v389**.
+Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
+
+## 22.12.2026: Pakete 4 bis 6, Strecken, Laden, Musik, Menüs (umgesetzt, geprüft und am 22.12.2026 freigegeben)
+- Neue Spielstände öffnen die Welten nacheinander. Bestehende behalten ihre Einstellung, der Schalter „Alle Welten“ bleibt.
+- Im Mathe-Modus geschaffte Welten bleiben offen, wenn man den Modus später ausschaltet.
+- Der Welten-Durchlauf meldet jetzt einen Fehler, wenn eine Welt gar nicht startet. Vorher zählte dann der Zielstand der vorigen Welt.
+- Leveldesign: Die Streckenmitte aller 20 Welten ist neu gebaut, 104 Abschnitte aus 32 Bauarten, jede Welt mit eigener Leitidee. Keine Bauart kommt in derselben Form öfter als zweimal vor, ausgenommen die Verfolgungsjagd in sechs Welten. Alle Karten sind sieben Reihen höher, damit es Türme und Baumkronen gibt.
+- Neue Mechaniken: Fässer, Lianen, Loren, Känguru- und Schlittenritt, wachsende Blätter, brechendes Eis, Taktblöcke, Tauschblöcke, Wind und Strömung, Ebbe und Flut, steigende Lava, Boden wird Decke, Laternen, Hammerblöcke, Fließbänder, schlafender Drache, Sternenklavier.
+- In jeder Welt eine freiwillige Wunderblume, die das Level für einige Sekunden verwandelt.
+- Laden: Besuch nach jedem Level und von der Levelkarte aus. Kleidung mit Farben und Mustern selbst gestalten, Hüte, Brillen, Umhänge, sieben Gadgets, vier Begleiter. Alles bleibt je Figur gespeichert und gilt im nächsten Level. Frühere Käufe aus der Garderobe bleiben erhalten.
+- Kein Level braucht ein Gadget.
+- Weitsprung (aus dem Rutschen abspringen) und Hochsprung (sofort nach einem Bodenstampfer noch einmal springen).
+- Hilfe: Wer dreimal an derselben Stelle ein Leben verliert, Fiona zweimal, startet dort groß, mit Schild und einer Rettungsblase.
+- Musik: 22 eigene Stücke, im Spiel selbst erzeugt statt als Datei. Sie werden dichter bei Gefahr und im Finale. Schritte und Landungen klingen nach Gras, Schnee, Holz, Stein und weiteren Böden.
+- Neue Startseite, Levelkarte, Anzeige und Pausenmenü mit großen Tasten und eigenen Symbolen.
+- Figuren schneller gezeichnet: etwa 4 bis 7 statt 7 bis 11 ms je Bild (Browser ohne Grafikkarte, paarweise gemessen).
+- Auge des Drachen in Welt 17 neu gemalt.
+- Entfernt: `audio-music.ts` und die Skripte der alten Musik (`gen-music`, `add-dragon-music`, `compress-music`).
+- Prüfwerkzeuge kennen die neue Bodenhöhe und die neue Levelkarte. `tools/record-routes.mjs` kann mit `ROUTE_SEED` in anderer Reihenfolge suchen.
+
+## 22.12.2026: Paket 3, Gegner und Bosse (umgesetzt und geprüft, nicht freigegeben)
+- Jeder Gegner hat Ruhe, Ankündigung, Angriff, Treffer und Niederlage. Vor jedem Angriff stehen Ausrufezeichen und Richtungspfeile, je Schwierigkeit 60, 50, 40 oder 32 Bilder lang. Danach folgt eine Pause.
+- Jede Welt hat ein eigenes Verhalten: Krabben graben sich ein, Igelfische blasen sich auf, Bildschirmkäfer tasten mit einem Lichtstrahl, Geister trauen sich nur an, wer wegsieht.
+- Gegner weichen einander aus, erschrecken, wenn neben ihnen einer besiegt wird, halten an Kanten und bewegen sich im Takt der Musik. Besiegte Gegner verabschieden sich mit einer kleinen Bewegung statt zu verschwinden.
+- Finale in allen 20 Welten: 19 Bosse mit Namen und drei Phasen, in Welt 14 eine Kür durch Reifen. Der Ausgang öffnet sich erst danach.
+- Regel für alle Bosse: Zeichen, Angriff, Lücke. In der Lücke sieht der Boss Sterne, nur dann zählt ein Kopfsprung. Einschläge sind vorher auf dem Boden markiert.
+- In der eingeschobenen Streckenmitte jeder Welt stehen jetzt Gegner. Vorher traf Fiona dort auf keinen, Lea auf zwei bis drei.
+- Fionas Bosse brauchen drei statt zwei Treffer, damit sie alle drei Phasen zeigen. In Welt 18 ist der Boss jetzt Pflicht.
+- Behoben: Siegtexte und der Hinweis an der gesperrten Flagge wurden erzeugt, aber nie angezeigt. Beim Verlassen einer Bonusröhre konnte man sofort getroffen werden. Fleischfresserpflanzen kamen beim ersten Mal teils ohne volle Ankündigung.
+- Ein gemeinsamer Zeichenweg statt drei, rund 3.900 Zeilen alter Gegnercode entfernt.
+- Neue Prüfungen: kein Angriff ohne Ankündigung, drei Phasen je Boss, Ausgang bleibt bis zum Finale zu. `tools/enemy-sheet.mjs` zeigt alle Zustände als Bogen.
+
+## 22.12.2026: Lea als Turnerin, ruhigere Bildzeiten (umgesetzt und geprüft, nicht freigegeben)
+- Spagatsprung aus dem Lauf mit gestreckten Beinen.
+- Spezialmove im Stand: Handstand mit Aufschwung über den Spagat, danach Landepose. In Bewegung: Rad oder Überschlag, Hände und Füße bleiben am Boden stehen, wo sie aufsetzen.
+- Am Ziel ein Salto aus dem Stand mit präsentierter Landung.
+- Der Spezialmove löste bei allen Figuren die Schmerzhaltung aus, das ist behoben.
+- Der Boden wird in Vierteln vorbereitet. Die Spitzen beim Zeichnen des Bodens sanken von 300 bis 380 auf höchstens rund 80 je Bild.
+
+## 22.12.2026: Paket 2, Grafik, Licht, Lesbarkeit (umgesetzt und geprüft, nicht freigegeben)
+- Tiefe: Himmel, Ferne und Nähe sind aus den vorhandenen Weltbildern geschnitten und bewegen sich gegeneinander. Dazu kommen Mittelgrund und Vordergrund je Welt, etwa Korallen, Kristalle, Kronleuchter und Lavendel. In zwei Strandbildern bleibt das Weltbild ein Stück, weil Palmen und Takelage sonst einen Schleier zeigen.
+- Lesbarkeit: Die Hintergründe treten im Dunst zurück, Boden und Figuren stehen klar davor. Figuren und Gegner haben eine feine Lichtkante in der Farbe der Welt, jede Lauffläche eine helle Oberkante. Gefahr trägt Rot mit Warndreieck.
+- Der neue Graustufentest misst das in allen 20 Welten und gehört zu den Pflichtprüfungen.
+- Schärfe: Boden, Kacheln und Kulisse werden in der Auflösung des Geräts berechnet. Das Handy zeichnet je nach Leistung mit einfacher, 1,5-facher oder doppelter Auflösung und passt sich selbst an.
+- Gemalte Gegenstände statt Strichzeichnung: Münzen je Welt, Noten, Fragezeichen, Fahnen, Federn, Schalter, Türen, Stacheln, Röhren, Aufzüge, Seile, Ringe, Glocken, Schilder, Feuerkugeln, Verfolger. Gezeichnet bleiben die Tastatur und das Cockpit-Zubehör in Welt 20.
+- Wasser, Lava und Schleim mit eigener Oberfläche. Lichtstrahlen, Pollen, Schnee, Glut, Blasen und Nebel je Welt.
+- Rund 4.000 Zeilen ungenutzter alter Zeichencode entfernt.
+- Kollision, Level und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, vierte Runde, rundere Bewegung (freigegeben am 22.12.2026, auf dem Arbeitszweig, noch nicht live)
+- Ruckeln behoben: Boden und Gegenstände wurden auf ganze Spielpixel gerundet, die Figur nicht. Im Lauf zitterte der Boden deshalb unter den Füßen. Jetzt liegt die ganze Ansicht auf dem Pixelraster des Geräts, und ungenaue Zeitangaben des Browsers werden ausgeglichen. Das gilt für alle Welten und alle Objekte.
+- Laufen: längere Schritte in ruhigerem Takt, Füße setzen weich auf und stoßen weich ab, das Knie schnappt nicht mehr durch. Der Rücken fängt das Wippen ab, der Kopf gleitet mit.
+- Anlaufen und Anhalten: Der erste Schritt drückt vom hinteren Fuß ab. Beim Anhalten schwingt der Schritt aus, erst setzt der eine Fuß auf, dann zieht der andere nach. Arme und Hüfte pendeln nach.
+- Jede Bewegung nimmt jetzt Schwung auf, statt mit einem Ruck zu starten. Im Sprung folgen die Arme kurz nach den Beinen.
+- Im Flug streckt sich die Figur leicht, bei der Landung gibt sie nach.
+- Hände öffnen und schließen sich fließend, vorher sprang das Bild von Faust auf offen. Beim Umdrehen ist kein doppeltes Gesicht mehr zu sehen.
+- Im Stand wandert das Gewicht langsam von einem Bein auf das andere.
+- Lolli und Kochlöffel werden im Lauf höher gehalten. Vorher verdeckte die andere Faust sie bei jedem Schritt.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, dritte Runde, mehr Tiefe für alle vier Figuren (nicht freigegeben, überarbeitet siehe oben)
+- Umdrehen führt durch die Vorderansicht. Vorher wurde das Bild nur schmal gestaucht und wieder breit gezogen.
+- Kopf, Oberkörper, Hose und Rock wandern wie auf einer Rundung: Ohr, Augen und Nase verschieben sich je Kopf nach ausgemessenen Punkten. Arme und Beine kreisen um die Körpermitte und behalten ihre Dicke.
+- Pirouette von Fiona und Vio mit echter Rückansicht, der Hinterkopf ist aus den gemalten Haaren gebaut. Lolli, Kochlöffel und Tasche bleiben dabei in derselben Hand.
+- Weiche Rundung durch Licht und Schatten auf jedem Körperteil. Was näher am Betrachter ist, wird etwas größer gezeichnet.
+- Der Oberkörper dreht sich im Lauf gegen die Hüfte, der Kopf schaut sich im Stand leicht um.
+- Krone und Kochmütze sitzen mitten auf dem Kopf, von vorn sind beide Flügel zu sehen.
+- Dreht die Figur mitten in Salto oder Pirouette um, läuft der Trick in derselben Richtung weiter.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, zweite Runde für alle vier Figuren (nicht freigegeben, überarbeitet siehe oben)
+- Haltung: Die Schulter sitzt weiter hinten, der Rumpf lehnt sich im Lauf nach vorn, die hintere Faust schwingt hinter den Körper. Maßstab sind die gemalten Laufposen.
+- Übergänge: Jede Bewegung läuft weich an und aus. Haare ziehen als Kette vom Ansatz bis zur Spitze nach, der Unterarm folgt dem Oberarm.
+- Umdrehen ist eine Bewegung von wenigen Bildern, der Kopf geht voran. Vorher sprang das Bild auf die andere Seite.
+- Neue Sprünge: aus dem Stand senkrecht mit beiden Armen, im Lauf abwechselnd weiter Sprung und gestreckte Faust, Hocke beim Abprall von Gegnern und Federn. In der Luft bewegen sich Arme und Beine weiter.
+- Doppelsprung: Salto bei Lea und Stephan, Pirouette bei Fiona und Vio. Auch der Sprung vom Trampolin wird in der Hocke gedreht.
+- Im Stand wechseln sich Winken, ein eigener Zeitvertreib je Figur und Strecken ab.
+- Jubelsprünge am Ziel: Die Figur landet, jubelt, und die Ergebniskarte erscheint 1,4 Sekunden später. Neuer Sturz beim Verlust eines Lebens.
+- Die Flügel sitzen fest am Rücken und machen Salto, Pirouette, Umdrehen und Rutschen mit.
+- Fehler behoben (nur Rechner mit Maus): Die Fläche für den Leuchteffekt verdeckte nach dem Ziel und in Menüs das Bild darunter.
+- Weiche Schatten von Kopf, Arm und Saum, Licht von oben, hellere hintere Gliedmaßen. Beim Blinken nach einem Treffer scheinen keine Einzelteile mehr durch.
+- Der Schreck kommt nur noch bei langen Stürzen, nicht mehr bei jedem Sprung.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 1, Fiona, Vio und Stephan neu (erste Runde, nicht freigegeben, überarbeitet siehe oben)
+- Alle drei bestehen wie Lea vollständig aus ihrer gemalten Vorlage. Stephan nutzt die schärfere Vorlage `jungle-papa.webp`.
+- Sternkostüme aus den eigenen Posen: Zuckerkönigin mit Krone, Lolli und schwingendem Rock; Köchin mit Haube, Schürze, Schleife und Kochlöffel; Chef mit Anzug, Sonnenbrille und Aktentasche.
+- Eigene Spezialbewegungen: Fiona schwingt den Lolli, Vio wirbelt den Kochlöffel, Stephan holt mit der Tasche aus.
+- Requisiten hängen mit eigener Trägheit in der Hand und verschwinden an Ranke, Wand und im Wasser.
+- Das erschrockene Gesicht von Vio und Stephan ist aus dem eigenen Gesicht abgeleitet, weil es dafür keine gemalte Vorlage gibt.
+- Feine Spalten in der Kleidung bei starkem Vorbeugen behoben (auch bei Lea).
+
+## 22.12.2026: Paket 1, Lea neu (freigegeben, danach mit der zweiten Runde überarbeitet)
+- Lea besteht jetzt vollständig aus ihrer gemalten Vorlage: Arme, Beine, Haare und Kleidung biegen sich weich, keine Gelenkstücke mehr.
+- Neuer Lauf mit voller Streckung und Flugphase, fünfphasiger Sprung, eigene Haltungen für Bremsen, Rutschen, Ducken, Wand, Ranke, Klettern, Schwimmen, Stampfer, Gleiten, Greifen und Treffer.
+- Fünf Gesichter: Lächeln, Freude, Lachen, Schreck, Blinzeln.
+- Turnkostüm (Stern) aus den eigenen neun Posen, mit Pferdeschwanz.
+- Hut und Brille drehen sich mit dem Kopf, das Greifseil beginnt an der Hand.
+- Kollision und Bewegungswerte unverändert.
+
+## 22.12.2026: Paket 0, Fundament (umgesetzt und geprüft, noch nicht veröffentlicht)
+- Alle zehn Röhren führen wieder in ihren Bonusraum und zurück.
+- Welt 16 ist wieder zu schaffen: Der Boss steckte im Boden und wurde hinter die Bosssperre geschoben, das Ziel blieb verschlossen.
+- Ein Fehler beim Zeichnen hält das Spiel nicht mehr an.
+- Automatischer Durchlauf aller 20 Welten mit allen vier Figuren bis zur Flagge.
+- `npm run qa` prüft alles und steht vor jeder Veröffentlichung.
+- 3,6 MB nie gezeichnete Bilder entfernt (Archiv), Datei 20,3 statt 23,9 MB.
 
 ## Fundament & Balancing (v260–v276)
 - **v260** Hügel-Auflage am Mittelpunkt (kein Schweben) + Kollisionsbreite = 1 Tile (sauberer Block-Abgang).

@@ -15,8 +15,7 @@ const Q = TileType.QUESTION_BLOCK;
  * Mülltonnen (ein Kopfsprung). Sprengbrunnen (Geysire) brechen periodisch nach
  * oben aus — man springt drüber. Ab der Level-Mitte taucht im Hintergrund ein
  * schwarzes Monster über der Skyline auf und ein Zeppelin driftet vorbei.
- * Finale: ein riesiger Ratten-Boss (drei Kopfsprünge) — ABER optional: man kann
- * ihn auch einfach umlaufen und die Zielfahne erreichen (fair für beide Kinder).
+ * Finale: der Rattenkönig, siehe encounters.ts und entities/champion.ts.
  */
 export function createCityLevel(): LevelData {
   const width = 208;
@@ -84,10 +83,6 @@ export function createCityLevel(): LevelData {
   const Gy = (col: number) => entities.push({ type: EntityType.GEYSER, x: col * TILE_SIZE, y: ground * TILE_SIZE - 12 });
   Gy(38); Gy(64); Gy(112); Gy(154);
 
-  // ── Finale: Riesenratten-Boss (optional) + Zielfahne ──
-  // Ohne bossGate → man kann am Boss vorbei direkt ins Ziel laufen.
-  entities.push({ type: EntityType.RAT_BOSS, x: 186 * TILE_SIZE, y: (ground - 3) * TILE_SIZE });
-
   return {
     name: 'Stadt — Über den Dächern',
     theme: 'city',
@@ -101,7 +96,7 @@ export function createCityLevel(): LevelData {
     checkpoint: { col: 92, row: ground },
     signs: [
       { col: 6, row: ground - 1, lines: ['Willkommen in der Stadt!', 'Spring von Dach zu Dach.'] },
-      { col: 90, row: ground - 1, lines: ['Vorsicht: Müllgruben & Geysire!', 'Der Boss ist optional.'] },
+      { col: 90, row: ground - 1, lines: ['Vorsicht: Müllgruben & Geysire!', 'Am Ende wartet der Rattenkönig.'] },
     ],
     heartBlocks: powerBlocks.heart,
     fireBlocks: powerBlocks.fire,

@@ -109,7 +109,7 @@ test.describe('Audit bug-fixes (task #20)', () => {
       const g: any = (window as any).__game;
       const p = g.player;
       p.x = 100;
-      p.y = 13 * 32 - p.height;
+      p.y = g.floorY - p.height;
       p.velX = 0;
       p.velY = 0;
       p.invincibleTimer = 0;
@@ -135,15 +135,15 @@ test.describe('Audit bug-fixes (task #20)', () => {
     await clearEntities(page);
 
     // Place a bolt one tile to the LEFT of the ground row's solid tile
-    // (col 5, row 13 is solid ground in jungle level), aimed RIGHT, then
+    // (col 5, the ground row is solid ground in jungle level), aimed RIGHT, then
     // step. The bolt's center will enter the solid tile and must die.
     const dead = await page.evaluate(() => {
       const g: any = (window as any).__game;
-      // Sanity-check: there's solid ground on row 13.
-      const isSolid = g.physics.isSolid(5, 13);
+      // Sanity-check: there's solid ground on the ground row.
+      const isSolid = g.physics.isSolid(5, g.floorY / 32);
       // Spawn a bolt INSIDE the ground tile so the next tile-check kills it.
       const dirRight = 1; // Direction.RIGHT
-      const bolt = g.acquireMagicBolt(5 * 32 + 8, 13 * 32 + 8, dirRight);
+      const bolt = g.acquireMagicBolt(5 * 32 + 8, g.floorY + 8, dirRight);
       g.entities.push(bolt);
       g.testStep(2);
       return { isSolid, alive: bolt.alive };

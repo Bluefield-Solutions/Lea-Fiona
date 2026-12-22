@@ -251,7 +251,7 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   const special=signature(m,row,id>=4&&!toy,progress,powered);
   const {hip,near,far}=legs(m,style,adult,breath,special);
   const hop=height*.21*special.hop;
-  const wheel=row===0 && (powered || id===4) && progress>0;
+  const turning=m.over+m.flip;
   const angle=Math.atan(m.slope)*(1-m.air)*(1-m.climb);
   const tilt=m.lean+m.crouch*.56-m.slide*1.17+m.dive*.31+m.swim*1.02+m.glide*.31
     -m.grip*.09+m.spring*.026-angle*(1-m.slide)*.84
@@ -265,21 +265,18 @@ export function drawRig(r:Renderer,row:number,id:number,img:HTMLImageElement,wid
   const clearance=r.lowCeiling?height:mix(87,64,m.crouch)*m.size;
   const scale=Math.min(m.size,clearance/Math.max(1,-worldY(crown)));
   const anchor=r.heroAnchor,center=tween(neck,crown,.48);
-  anchor.active=!r.playerFlipAngle && !wheel;
+  anchor.active=!r.playerFlipAngle && !turning;
+  anchor.tilt=anchor.handY=0;anchor.turn=1;
   anchor.headX=(center.x*Math.cos(angle)-center.y*Math.sin(angle))*scale*r.heroFacing;
   anchor.neckY=height-hop+worldY(neck)*scale;
   anchor.crownY=height-hop+worldY(crown)*scale;
   anchor.eyeY=mix(anchor.crownY,anchor.neckY,.56);
   c.save(); c.translate(width/2,height-hop);
-  if(wheel){
-    const roll=tau*2*progress**2*(3-2*progress);
-    const invert=Math.max(0,-Math.cos(roll));
-    c.translate(0,-height*.5-invert*5*scale);c.rotate(roll);c.translate(0,height*.5);
-  }
+  if(turning){c.translate(0,-height*.5);c.rotate(turning);c.translate(0,height*.5);}
   c.scale(scale,scale);c.rotate(angle);
   c.imageSmoothingEnabled=true;
   const shoulder=polar(hip,Math.PI-tilt,spine-4.1);
-  shoulder.y-=m.grip*5+special.wheel*6;
+  shoulder.y-=m.grip*5;
   const twist=Math.sin(m.cycle*tau+.06)*m.gait*1.38-m.twist*1.12+special.action*(special.swing-.5)*3;
   const front=arm(m,{x:shoulder.x-5.8+twist,y:shoulder.y+twist*.31},1,style.arm,special);
   const back=arm(m,{x:shoulder.x+5-twist,y:shoulder.y-twist*.31},-1,style.arm,special);

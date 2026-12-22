@@ -2,6 +2,9 @@ import type { GameEngine } from './engine';
 import { TILE_SIZE as U } from './constants';
 import { audio } from './audio';
 import type { Field } from './journey';
+import { column, put, turn } from './renderer/objects';
+import { glow } from './renderer/vista';
+import { glint } from './renderer/scenery';
 
 export function applyFields(engine:GameEngine,vyBefore:number) {
   const {level,player:p}=engine;
@@ -48,44 +51,67 @@ export function collectCrystals(engine:GameEngine) {
 type Ctx=CanvasRenderingContext2D;
 const hues={lift:'#6dfff5',rush:'#ffca50',float:'#caabff'};
 
+const beams=new Map<string,HTMLCanvasElement>();
+function softBeam(color:string){
+  let cv=beams.get(color);
+  if(cv)return cv;
+  cv=document.createElement('canvas');cv.width=64;cv.height=128;
+  const c=cv.getContext('2d')!,g=c.createLinearGradient(0,128,0,0),s=c.createLinearGradient(0,0,64,0);
+  g.addColorStop(0,color+'b0');g.addColorStop(.4,color+'50');g.addColorStop(1,color+'00');
+  c.fillStyle=g;c.fillRect(0,0,64,128);
+  for(const [at,a] of [[0,'00'],[.3,'a0'],[.5,'ff'],[.7,'a0'],[1,'00']] as const)s.addColorStop(at,'#000000'+a);
+  c.globalCompositeOperation='destination-in';c.fillStyle=s;c.fillRect(0,0,64,128);
+  beams.set(color,cv);return cv;
+}
+// A column of light over a painted grate. The arrows climb or run inside it.
 function drawField(c:Ctx,a:Field,t:number) {
   const color=hues[a.kind],w=a.width,h=a.height;
-  c.fillStyle=color+'16';c.fillRect(0,-h,w,h);
-  c.fillStyle='#192751bb';c.beginPath();c.roundRect(0,-8,w,9,4);c.fill();
-  c.fillStyle=color;c.fillRect(3,-7,w-6,3);
-  c.lineWidth=2.6;c.lineCap='round';c.lineJoin='round';
+  // Soft on all sides: three beams that overlap.
+  const beam=softBeam(color);
+  for(let i=0,n=Math.max(1,Math.round(w/70));i<n;i++){
+    const u=w/n,wide=u*1.9;
+    c.globalAlpha=(a.kind==='float'?.3:.52)+.1*Math.sin(t*.05+i*2);
+    c.drawImage(beam,(i+.5)*u-wide/2,-h*1.04,wide,h*1.04);
+  }
+  c.globalAlpha=1;
+  for(let x=0;x<w-1;x+=40)put(c,'emitter',x,-9,Math.min(40,w-x),12);
+  c.lineCap='round';c.lineJoin='round';
   for(let i=0;i<Math.floor(w/25);i++){
     const f=(t*.013+i*.382)%1,x=14+i*25;
-    c.strokeStyle=color;
-    c.globalAlpha=.32+.68*Math.sin(f*Math.PI);
-    c.beginPath();
     if(a.kind==='float'){
-      c.arc(x+Math.sin(f*9+i)*6,-h*f,3+i%6,0,Math.PI*2);
-    }else if(a.kind==='lift'){
-      for(let k=0;k<3;k++){
-        const y=-14-(h-24)*((f+k/3)%1);
-        c.moveTo(x-6,y+5);c.lineTo(x,y-2);c.lineTo(x+6,y+5);
-      }
-    }else{
-      const px=x+(t*.9%25);
-      c.moveTo(px-9,-34);c.lineTo(px,-26);c.lineTo(px-9,-18);
+      c.globalAlpha=.9*Math.sin(f*Math.PI);const s=9+i%6*2;
+      c.drawImage(glow(color),x+Math.sin(f*9+i)*6-s,-h*f-s,s*2,s*2);continue;
     }
-    c.stroke();
+    const mark=(px:number,py:number,side:boolean)=>{
+      const path=()=>{c.beginPath();if(side){c.moveTo(px-5,py-8);c.lineTo(px+4,py);c.lineTo(px-5,py+8);}else{c.moveTo(px-7,py+4);c.lineTo(px,py-4);c.lineTo(px+7,py+4);}c.stroke();};
+      c.lineWidth=6;c.strokeStyle=color+'50';path();c.lineWidth=2.8;c.strokeStyle='#ffffff';path();
+    };
+    if(a.kind==='lift')for(let k=0;k<3;k++){
+      const u=(f+k/3)%1;c.globalAlpha=.85*Math.sin(u*Math.PI);mark(x,-14-(h-24)*u,false);
+    }else{
+      const u=t*.9%25/25;c.globalAlpha=.4+.5*Math.sin(u*Math.PI);mark(x+u*25-6,-26,true);
+    }
   }
+  c.globalAlpha=1;
 }
 
-function crystal(c:Ctx,x:number,y:number,t:number) {
+function crystal(c:Ctx,x:number,y:number,t:number,s=1) {
   c.save();c.translate(x,y+Math.sin(t*.09)*2.6);
-  c.rotate(Math.sin(t*.067)*.12);
-  c.fillStyle='#34e9ff35';c.beginPath();c.arc(0,0,19,0,Math.PI*2);c.fill();
-  c.beginPath();c.moveTo(-12,-5);c.lineTo(-5,-13);c.lineTo(5,-13);
-  c.lineTo(12,-5);c.lineTo(0,14);c.closePath();
-  c.fillStyle='#2050b5';c.fill();c.strokeStyle='#e3fffc';c.lineWidth=2;c.stroke();
-  c.fillStyle='#65fff9';c.beginPath();c.moveTo(-11,-5);c.lineTo(0,-12);
-  c.lineTo(10,-5);c.lineTo(0,-2);c.closePath();c.fill();
-  c.fillStyle='#1cbced';c.beginPath();c.moveTo(-11,-5);c.lineTo(0,-2);c.lineTo(0,12);c.fill();
-  c.fillStyle='white';c.fillRect(-6,-9,3,6);c.fillRect(-8,-7,7,2);
+  c.globalCompositeOperation='lighter';c.globalAlpha=.4;c.drawImage(glow('#5ad8ff'),-26*s,-26*s,52*s,52*s);
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;
+  turn(c,'gem',0,0,Math.sin(t*.067)*.12,.92*s);
+  glint(c,-6*s,-7*s,Math.max(0,Math.sin(t*.05))**6*7,'#ffffff');
   c.restore();
+}
+
+// The columns of light stand behind finds and figures, so nothing turns milky.
+export function drawFields({camera:cam,renderer:r,level,inBonusRoom}:GameEngine) {
+  if(inBonusRoom)return;
+  for(const a of level.journey?.fields??[]){
+    if(!cam.isVisible(a.x,a.y,a.width,a.height))continue;
+    const p=cam.worldToScreen(a.x,a.y+a.height);
+    r.ctx.save();r.ctx.translate(p.x,p.y);drawField(r.ctx,a,r.stillScenery?0:r.poseTime);r.ctx.restore();
+  }
 }
 
 // World-space markers stay clear of the mobile controls and cost nothing
@@ -94,11 +120,6 @@ export function drawJourney(engine:GameEngine) {
   const {camera:cam,renderer:r,level}=engine,j=level.journey;
   if(!j || engine.inBonusRoom || cam.x+cam.width<(j.start-3)*U || cam.x>(j.start+j.length+3)*U)return;
   const c=r.ctx,t=r.stillScenery?0:r.poseTime;
-  for(const a of j.fields){
-    if(!cam.isVisible(a.x,a.y,a.width,a.height))continue;
-    const p=cam.worldToScreen(a.x,a.y+a.height);
-    c.save();c.translate(p.x,p.y);drawField(c,a,t);c.restore();
-  }
   for(const gem of j.gems){
     if(gem.taken || !cam.isVisible(gem.x-24,gem.y-24,48,48))continue;
     const p=cam.worldToScreen(gem.x,gem.y);
@@ -110,11 +131,10 @@ export function drawJourney(engine:GameEngine) {
     const p=cam.worldToScreen(col*U,floor);
     c.save();c.translate(p.x,p.y-105);
     if(!j.checkpoints.some(cp=>cp.col===col)){
-      c.fillStyle='#673e2f';c.fillRect(-4,8,8,97);c.fillStyle='#dca660';c.fillRect(-3,8,3,97);
+      column(c,'pole',-6,16,89);
     }
-    c.beginPath();c.roundRect(-95,-24,190,49,12);c.fillStyle='#132944';c.fill();
-    c.strokeStyle='#ffdc87';c.lineWidth=2.4;c.stroke();
-    crystal(c,-74,1,t);
+    put(c,'board',-98,-27);
+    crystal(c,-73,0,t);
     c.textAlign='center';c.fillStyle='#fff3c4';c.font='bold 14px system-ui';c.fillText(j.name,11,-4,150);
     c.fillStyle='#87fff9';c.font='bold 12px system-ui';c.fillText(j.collected+'/'+j.gems.length+' Kristalle  ·  +1 Leben',11,14,147);
     c.restore();

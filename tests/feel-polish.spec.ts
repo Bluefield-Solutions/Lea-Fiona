@@ -49,15 +49,15 @@ test.describe('Feel-Polish (Task #19)', () => {
       const g = (window as any).__game;
       const p = g.player;
       p.x = 124 * 32;
-      p.y = 12 * 32 - p.height - 2;
+      p.y = g.floorY - 32 - p.height - 2;
       p.velY = 4;
       p.onGround = false;
       g.testStep(1);
-      return {velocity: p.velY, grounded: p.onGround, feet: p.y + p.height};
+      return {velocity: p.velY, grounded: p.onGround, feet: p.y + p.height - g.floorY};
     });
     expect(result.velocity).toBeLessThan(0);
     expect(result.grounded).toBe(false);
-    expect(result.feet).toBe(12 * TILE);
+    expect(result.feet).toBe(-TILE);
   });
 
   test('Jungle bonus room and return pipe put the character in view on the first frame', async ({page}) => {
@@ -75,7 +75,8 @@ test.describe('Feel-Polish (Task #19)', () => {
         g.input.keys.set('ArrowDown',true);
         g.testStep(1);
         const c = g.camera;
-        const arrived = Math.abs(p.x-to.x)<8 && Math.abs(p.y-to.y)<40;
+        // The arrival is centred on the free tile, so compare centres.
+        const arrived = Math.abs(p.x+p.width/2-to.x-16)<16 && Math.abs(p.y-to.y)<40;
         return arrived && p.x>=c.x && p.x+p.width<=c.x+c.width && p.y>=c.y && p.y+p.height<=c.y+c.height;
       });
     });
@@ -278,9 +279,9 @@ test.describe('Feel-Polish (Task #19)', () => {
       // verifying the next physics frame snaps it up cleanly while
       // preserving velX.
 
-      // Find the first solid floor column at row 13.
+      // Find the first solid floor column of the ground row.
       const tiles = g.level.tiles;
-      const groundRow = 13;
+      const groundRow = g.floorY / TILE;
       // Put player on flat ground at column 4 (clear of pipes/etc).
       p.x = 4 * TILE + 2;
       p.y = groundRow * TILE - p.height;

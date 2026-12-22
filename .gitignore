@@ -26,3 +26,9 @@ lea-fiona-iphone-github.zip
 webapp/
 lea-fiona-webapp.zip
 bundle-*.b64
+
+# Protokolle der Prüfungen
+/qa-logs/
+
+# Python-Zwischenspeicher
+__pycache__/

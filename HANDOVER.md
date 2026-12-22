@@ -1,49 +1,86 @@
-# HANDOVER — Lea und Fiona (Stand v357)
+# Übergabe: Lea und Fiona im Abenteuerland
 
-> Einstiegs-Dokument für einen neuen Chat. Lies zusätzlich: `SKILL-lea-fiona-development.md` (Workflow), `MEMO-bluefield-level.md` (Welt 13), `ARCHITEKTUR-WISSEN.md` (Code-Landkarte + Lektionen), `ANFORDERUNGSKATALOG.md` (Feature-Status), `PROZESS-lea-fiona.md`, `CHANGELOG.md`.
+Stand: 22.12.2026. Ein Produkt der Bluefield IT Solutions GmbH. Der frühere Stand liegt in `docs/alt/HANDOVER-v357.md`.
 
-## Wer & Was
-**Stephan Domke** (GF Bluefield IT Solutions GmbH, Marke #1E48D6, Unterhaching) entwickelt privat das Browser-Jump'n'Run **„Lea und Fiona im Abenteuerland"** (React + TS + Vite, **eigene Canvas-Engine, KEIN Phaser**). 13 Welten; **Welt 13 „Die blaue Wiese"** ist ein Bluefield-Firmenlevel (B2B-Marketing/Lead-Instrument). Zielplattform: **iPhone Querformat** + Browser.
+## Was es ist
+Jump'n'Run im Browser, React, TypeScript und Vite, eigene Canvas-2D-Engine. 20 Welten, vier Figuren: Fiona (leicht, 6 Leben), Lea (mittel, 5), Vio (schwer, 4), Stephan (Profi, 3). Das Ergebnis ist eine einzige HTML-Datei, die ohne Netz läuft.
 
-- Projekt: `/home/claude/lea-fiona` · Outputs: `/mnt/user-data/outputs`
-- Git: sauber, **HEAD = v357**, 80 Tags (v259–v357). Jede akzeptierte Iteration = Commit + Tag.
+## Plan
+`docs/AUDIT-UND-PROJEKTPLAN-2026-12-22.md` enthält Audit, Maßnahmen und sieben Pakete. Der Umsetzungsstand steht dort am Anfang.
 
-## Zusammenarbeit (zwingend)
-- **Deutsch**, knapp. Struktur je Antwort: 1. Management Summary · 2. Detaildarstellung · 3. Fazit · 4. tappbare `ask_user_input_v0`-Optionen.
-- **Pakete so schneiden, dass jedes in ein Antwort-Tokenbudget passt** und vollständig lieferbar ist.
-- Optik/Feel **einzeln** liefern → User urteilt im Browser (👍 commit+Tag · 👎 `git checkout -- .`).
-- Geteilte Renderer nur **additiv** über `currentTheme==='bluefield'`-Zweige; andere Welten nie berühren.
-
-## Liefer-Pipeline (pro Iteration)
+## Bauen und prüfen
 ```bash
-cd /home/claude/lea-fiona
-npx tsc 2>&1 | grep -vE "baseUrl|ignoreDeprecations|Visit https|migration information|Cannot find type definition" | grep -ciE "error"   # 0
-npm run build:standalone 2>&1 | tail -1                                    # ✓ built
-grep -cE 'src="https?://|href="https?://|@import|fetch\("http' dist-standalone/index.html   # 0 (Autarkie)
-node tools/pipeline-check.mjs 2>&1 | grep ERGEBNIS                          # PASS
-npx tsx tools/level-guards.mts 2>&1 | grep SUMME                           # 0 WARN, 4 INFO
-cp dist-standalone/index.html /mnt/user-data/outputs/Lea-und-Fiona.html
-rm -f /mnt/user-data/outputs/lea-und-fiona-v*-src.zip
-zip -qr /mnt/user-data/outputs/lea-und-fiona-vNNN-src.zip . -x "node_modules/*" "dist/*" "dist-standalone/*" ".git/*"
-# dann present_files (HTML + ZIP). Achtung: grep -c → Exit 1 bei 0 Treffern; Befehle mit ; statt && trennen.
+npm ci
+npm run dev                    # Entwicklung auf Port 5000
+npm run build:standalone       # dist-standalone/index.html
+npm run qa                     # bauen und alle Prüfungen, etwa drei Minuten
+npm run qa -- fast             # ohne die langen Durchläufe
+npm run qa:bild -- alt.html    # Bildvergleich zweier Fassungen, Bericht in qa-logs/visual
+npm run qa:routen              # Wege neu suchen, nötig nach jeder Leveländerung
 ```
+Protokolle liegen in `qa-logs/`.
 
-## Aktueller Stand (v357) — kurz
-Große Blöcke:
-1. **Welt 13 = Bluefield-Produktreise** (v335–v347). Komplett umgebaut zu einer **4-Sektionen-Reise** (~284 Spalten, Vorbild Schul-Level, `BLUEFIELD_SECTION_BOUNDS=[71,142,213]`): ① **Willkommen** (blaue Wiese, Portal + Ideen-Baum mit reifenden Produkt-Symbolen, Onboarding-Text) → 🚪 → ② **U1-Optimierer** (WEISSE, vollflächige Kulisse: Rückhol-Terminal/Dashboards/Euro-Strom, Claim „Unser Produkt, der U1-Optimierer") → 🚪 → ③ **MatchSuite** (Blueprint-Look, Berater↔Projekt-Matching) → 🚪 → ④ **GKV-Vergleich** (neblig, „in Planung"). **Schleusentüren** an den Grenzen mit Vordergrund-Durchgangseffekt. **Endkampf**: Stampf-Boss (3× von oben), Flagge erst nach Boss-Sieg frei, Arena-Kulisse (Legacy-System-Server-Racks) + Sieg-Sequenz. Alle Sektions-Kulissen in `renderer/backgrounds.ts` (geclippt, additiv).
-2. **Frühere Basis** (bis v324): Startbildschirm (Zwei-Schritt-Flow), Abschluss-Sterne/Bestwert, Bluefield-Grundsprache. **v325–v334**: Berater-Figur (Größe + 12-Frame-Fix), Ship-it-Dash bricht Gegner durch, Power-Up-Reskins (Prototyp-Kolben/Skalierungs-Chart/GO-LIVE), **Bestzeit pro Level**, Stampf-Boss.
+## Veröffentlichen
+Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröffentlichen. Ist eine Prüfung rot, bleibt die alte Fassung online. Am Pull Request laufen dieselben Prüfungen (`pruefung.yml`). Textpakete `bundle-*.b64` werden weiterhin angenommen.
 
-## Offene / nächste Schritte
-- **Welt-13-Reise-Feinschliff (optional):** Boden pro Sektion einfärben (Spielfläche passt zur Welt); sichtbare Barriere-Wand vor der Flagge (statt nur Flag-Sperre); Türdurchgangs-Sound; weitere Kulissen-Politur (MatchSuite/GKV-Dichte).
-- **Gameplay:** Boss-Arena weiter (Wände/Phasen/Angriffe); echte Bestzeit-Anzeige auch in der Level-Auswahl.
-- **Kopplung beachten:** Deko-Positionen in `backgrounds.ts` (drawProbe cols 100/175/231, Markttest-gaps 220/231/242, Sektions-Szenen, Türen 71/142/213, Boss-Arena col 277) sind an die Welt-13-Geometrie in `levels/bluefield.ts` gebunden — bei Geometrie-Änderungen mitziehen.
-- **Vor Release:** DEV-Freischaltung `settings.unlockAllWorlds` zurücksetzen.
+## Landkarte
+| Ort | Inhalt |
+|---|---|
+| `client/src/game/engine.ts` | Spielschleife, 60 feste Schritte je Sekunde, Anzeige dazwischen interpoliert |
+| `client/src/game/engine_internal/` | Zeichnen, Erzeugen, Kollisionen, Verfolgung |
+| `client/src/game/heroMotion.ts` | Bewegungslogik der Figur: alle Übergänge laufen über Federn (`ease`), deren Ziel selbst weich wandert (`aims`), dazu Umdrehen, Tricks, Zeitvertreib, Jubel und Sturz |
+| `client/src/game/renderer/heroPaint.ts` | Zeichnen der gemalten Figuren (alle vier und ihre vier Sternkostüme): biegsame Bildstreifen statt Gelenkstücke, Gesichter. Die Figur entsteht auf einer eigenen Fläche, damit Schatten nur auf den Körper fallen |
+| `client/src/game/renderer/heroPosture.ts` | Haltungen dazu: Schlüsselposen für Lauf, Sprung und alle Aktionen. `skeleton()` liefert alle Gelenke, Bild und Tests nutzen dieselben Werte |
+| `client/src/game/renderer/heroTurn.ts` | Tiefe: rechnet Gelenke und Bilder auf jeden Blickwinkel um (vorn, Seite, hinten). `forms` enthält je Kopf und Kleidungsstück die ausgemessenen Punkte in Bildpixeln; ändert sich eine Vorlage, müssen sie neu gemessen werden. Ansicht: `ONLY=turn COLUMNS=9 node tools/hero-sheet.mjs fiona` |
+| `client/src/game/camera.ts` | Kamera. `alignTo` legt die Ansicht je Bild auf das Pixelraster des Geräts. Bildschirmpositionen nicht zusätzlich runden, sonst zittert der Boden gegen die Figur |
+| `tools/hero-parts.py` | schneidet eine Figur aus ihren gemalten Posen, erzeugt `attached_assets/rig-*.webp` und `renderer/rig-*.ts` (Python mit pillow, numpy, opencv) |
+| `tools/hero-sheet.mjs` | Bogen mit allen Zuständen einer Figur, auch zwei Builds untereinander (`npm run figur:bogen -- lea bogen.png vorher.html nachher.html`) |
+| `client/src/game/renderer/heroRig.ts` | alter Zusammenbau, nur noch für die Plüschformen und als Ersatz, bis die Bilder geladen sind |
+| `client/src/game/entities/enemies.ts` | alle kleinen Gegner auf der gemeinsamen Klasse `Foe`: Ankündigungszeit (`notice`), Pause (`respite`), Verhalten (`habit`), Rüstung, Abschied. `dice()` ist der eigene Zufall der Gegner |
+| `client/src/game/engine_internal/habits.ts` | was ein Gegner je Verhalten tut, dazu Ausweichen und Erschrecken |
+| `client/src/game/entities/champion.ts` | **ein Eintrag je Boss**: Name, Bild, Größe, Tempo, Angriffe je Phase |
+| `client/src/game/engine_internal/fight.ts` | Ablauf aller Bosskämpfe: Zeichen, Angriff, Lücke |
+| `client/src/game/engine_internal/foe_contact.ts` | was bei Berührung von Figur und Gegner passiert |
+| `client/src/game/encounters.ts` | Gegner in der Streckenmitte und Bühne des Finales |
+| `client/src/game/routine.ts` | Kür mit Reifen in Welt 14 |
+| `client/src/game/renderer/creatures.ts`, `finale.ts` | Zeichnen aller Gegner, Bosse, Ankündigungen und Bodenmarken |
+| `tools/enemy-sheet.mjs` | Bogen mit allen Zuständen: `node tools/enemy-sheet.mjs bogen.png 6,10 lea`, Bosse mit `--bosse` |
+| `client/src/game/renderer/look.ts` | **ein Eintrag je Welt**: Dunst, Ruhe des Hintergrunds, Kantenfarbe, Lichtkante, Wetter, Kulissenteile. Wer eine Welt anders aussehen lassen will, fängt hier an |
+| `client/src/game/renderer/vista.ts` | Himmel, Ferne und Nähe aus dem gemalten Bild, dazu Mittelgrund, Lampen und Vordergrund. Das fertige Bild liegt in Bildschirmauflösung bereit und wird nur neu gemalt, wenn sich die Ebenen gegeneinander verschoben haben |
+| `client/src/game/renderer/ground.ts`, `jungleRocks.ts` | Boden mit heller Oberkante, Plattformen, Wasser, Lava |
+| `client/src/game/renderer/objects.ts` | alle Gegenstände aus `world-objects.webp`: Blöcke, Fahnen, Federn, Stacheln, Röhren, Türen, Seile |
+| `client/src/game/renderer/weather.ts` | Lichtstrahlen, Pollen, Glut, Schnee, Blasen je Welt, nach Leistung gestuft |
+| `client/src/game/renderer/worldArt.ts` | Auswahl der Szenen und Überblendung, Münzen und Siegel |
+| `tools/art/scene_layers.py` | schneidet die Weltbilder in Ebenen und Kulissenteile (`world-depth`, `world-fill`, `world-props`, `propTable.ts`), etwa 20 Sekunden |
+| `tools/art/objects.py` | malt den Bogen der Gegenstände (`world-objects.webp`, `objectTable.ts`), etwa 20 Sekunden |
+| `tools/contrast-check.mjs` | Graustufentest aller Welten: Boden, Figur, Gegner und Fundstücke gegen den Hintergrund |
+| `tools/cold-start.mjs` | zeichnet jede Welt, bevor ihre Bilder geladen sind. Findet Endlosschleifen und Abstürze beim ersten Start |
+| `client/src/game/renderer/backgrounds.ts` | gezeichnete Kulissen, nur noch Überbrückung beim Laden |
+| `client/src/game/course/plans.ts` | **ein Eintrag je Welt**: welche Abschnitte die Streckenmitte hat und welches Wunder. Wer eine Strecke ändern will, fängt hier an |
+| `client/src/game/course/acts.ts`, `kit.ts`, `devices.ts` | Bauarten der Abschnitte, Werkzeugkasten zum Einrichten (`k.by(…)` gibt je Figur einen Wert), bewegliche Geräte |
+| `client/src/game/journey.ts` | Ablauf der Strecke: Rücksetzpunkte, Fahrten, Felder, Wunder, Schwierigkeit je Figur |
+| `client/src/game/outfit.ts` | **ganzes Sortiment des Ladens** mit Preisen: Kleidung, Farben, Muster, Zubehör, Gadgets, Begleiter |
+| `client/src/game/satchel.ts` | Wirkung der Gadgets im Spiel, Begleiter, Münzgutschrift |
+| `client/src/components/game/` | Startseite, Levelkarte, Laden, Einstellungen, Rechenaufgabe |
+| `client/src/game/music/` | `score.ts` Noten je Welt, `band.ts` Instrumente, `player.ts` Ablauf und Übergänge |
+| `tools/course-sheet.mjs` | Bild eines Abschnitts: `node tools/course-sheet.mjs bild.png 10 vio 30 5` |
+| `tools/music-check.mjs` | misst Harmonie, Lautstärke und Schleifen aller Stücke |
+| `client/src/game/levels/` | Leveldaten |
+| `client/src/game/storage.ts` | Spielstände und Einstellungen |
+| `tools/lib/route-bot.js` | spielt Level mit echten Eingaben |
+| `archiv/` | nicht mehr benutzte Bilder und Einmal-Skripte, nicht Teil des Spiels |
 
-## Wichtigste Lektionen (Details in ARCHITEKTUR-WISSEN.md)
-- **groundRowOf-Falle** (Untergrund-Räume) → für Hügel/Kopf-Checks `smoothGroundY` je Spalte; keine verrauschten Guards ausliefern.
-- **Kopf-Hänger über Hügeln** → Blöcke relativ zur Hügel-Oberfläche anheben.
-- **Autarkie**: Assets als Base64 inline (nie externe Dateien).
-- **Player = 12-Frame-Artwork-Pipeline** (fiona/lea/berater), pro-Bild-Aspect, feet-anchored; Default rechts-gerichtet (`direction<0` spiegelt).
-
-## Kopf-Hänger-Audit (Vorlage, hügel-bewusst, bei Bedarf)
-Ad-hoc-`.mts`: je Spalte echte Oberfläche via `smoothGroundY`, dann solide Nicht-Einweg/Nicht-Röhre-Blöcke im Band `[surfRow-2.5, surfRow)` melden. Danach `rm -f *.mts`. (Kein permanenter Guard — zu verrauscht.)
+## Regeln, die Fehler vermeiden
+- Zeichenschleifen über Kacheln nie rückwärts zählen, wenn das Bild fehlen kann. Genau das hat in Welt 20 eine Endlosschleife erzeugt (behoben, `cold-start` wacht darüber).
+- Neue Hintergründe oder hellere Kulissen immer mit `npm run qa -- contrast` prüfen.
+- Kein `ctx.filter` je Bild und keine Verläufe je Kachel. Einmal auf eine Fläche malen, danach nur kopieren.
+- Kollisionsmaße und Bewegungswerte der Figuren nicht für die Optik ändern. `movement-tests` und `gait.spec.ts` wachen darüber.
+- Zufall, der das Verhalten von Gegnern bestimmt, kommt aus `dice()`, nie aus `Math.random()`. Sonst verschieben Funken und Pollen jeden Kampf, und kein Durchlauf ist wiederholbar.
+- Hornissen, Quallen und kleine Raumschiffe sind auf Wunsch entfernt. Alte Leveldaten nennen sie noch, sie werden nicht erzeugt.
+- Wer ein Level, einen Gegner oder einen Boss ändert, sucht die Wege neu, sonst schlägt `world-playthrough` fehl.
+- Findet die Wegsuche nichts, erst `ROUTE_SEED=1` und `ROUTE_BUDGET=80` versuchen, bevor das Level geändert wird.
+- Bodenhöhe nie als feste Zahl schreiben, sondern `level.groundRow` oder `floorY` nehmen.
+- Kein Level darf ein Gadget voraussetzen. Die Durchläufe spielen ohne.
+- Tests greifen auf `data-testid` zu, nie auf Beschriftungen.
+- Bilder werden eingebettet. Obergrenze der HTML-Datei 24 MB, Ziel 20 MB.
+- Neue Spielstände öffnen die Welten nacheinander (`unlockAllWorlds: false` in `storage.ts`). Bestehende behalten ihre Einstellung, auf der Karte gibt es den Schalter „Alle Welten“. Ab Werk ist der Mathe-Modus an, dort öffnet erst die Rechenaufgabe die nächste Welt. Prüfungen, die eine spätere Welt antippen, müssen den Schalter selbst setzen.

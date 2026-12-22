@@ -1,9 +1,30 @@
 import { ThemeName } from './constants';
 import { getSettings, isMuted, setMuted, updateSettings } from './storage';
 import { AUDIO_SAMPLES } from './audio-samples';
-import { MUSIC_LOOPS } from './audio-music';
+import { MusicPlayer } from './music/player';
+import { SONGS } from './music/score';
 
-type Sfx =
+// How the ground sounds underfoot. Hiss: filter, frequency, resonance, length,
+// loudness, delay. Tone: frequency, length, loudness.
+type Hiss = [BiquadFilterType, number, number, number, number, number];
+export type Ground = 'grass' | 'stone' | 'wood' | 'metal' | 'snow' | 'sand' | 'cloth' | 'deep';
+const GROUNDS: Record<Ground, { hiss: Hiss[]; tone: [number, number, number][] }> = {
+  grass: { hiss: [['bandpass', 3200, .7, .06, .05, 0], ['lowpass', 700, .5, .05, .07, 0]], tone: [[95, .05, .05]] },
+  stone: { hiss: [['bandpass', 1900, 1.4, .03, .1, 0]], tone: [[180, .035, .06]] },
+  wood: { hiss: [['bandpass', 1100, 2, .03, .07, 0]], tone: [[230, .05, .08], [410, .035, .03]] },
+  metal: { hiss: [['bandpass', 2600, 3, .025, .06, 0]], tone: [[540, .08, .03], [1310, .1, .012]] },
+  snow: { hiss: [['bandpass', 2300, 1.6, .05, .09, 0], ['bandpass', 3400, 2, .045, .07, .03]], tone: [] },
+  sand: { hiss: [['bandpass', 1500, .6, .08, .08, 0]], tone: [[80, .04, .03]] },
+  cloth: { hiss: [['lowpass', 420, .4, .07, .13, 0]], tone: [[120, .06, .05]] },
+  deep: { hiss: [['lowpass', 520, .8, .09, .1, 0]], tone: [[150, .08, .03]] },
+};
+export const groundOf: Record<ThemeName, Ground> = {
+  jungle: 'grass', plush: 'cloth', forest: 'grass', cave: 'stone', sky: 'cloth', beach: 'sand', australia: 'sand', volcano: 'stone',
+  ice: 'snow', castle: 'stone', underwater: 'deep', space: 'metal', school: 'wood', gym: 'wood', trampoline: 'cloth', bluefield: 'metal',
+  dragon: 'stone', city: 'stone', vacation: 'grass', alien: 'metal',
+};
+
+export type Sfx =
   | 'jump'
   | 'doubleJump'
   | 'land'
@@ -61,220 +82,19 @@ type Sfx =
   // Großes Finale (alle Welten geschafft): längeres, volleres „Ta-daaa"
   | 'milestoneBig';
 
-interface ThemeSong {
-  bpm: number;
-  bassNotes: number[];
-  leadNotes: number[];
-  chord: number[];
-  waveLead: OscillatorType;
-  waveBass: OscillatorType;
-}
-
-// Signed MIDI tonics of the embedded arrangements (negative for minor thirds).
-const loopKeys:Partial<Record<ThemeName,number>>={
-  jungle:-45,cave:-41,sky:48,beach:45,australia:43,volcano:-40,ice:48,castle:-41,
-  underwater:46,space:-40,school:48,gym:48,trampoline:50,bluefield:50,plush:48,dragon:-38,
-};
-
-const THEMES: Record<ThemeName, ThemeSong> = {
-  // Welt 19 „Urlaub": sonnige, entspannte Dur-Melodie (Ferien-Stimmung).
-  vacation: {
-    bpm: 118,
-    bassNotes: [131, 131, 165, 131, 147, 131, 196, 147],
-    leadNotes: [523, 587, 659, 784, 659, 587, 523, 494],
-    chord: [262, 330, 392],
-    waveLead: 'triangle',
-    waveBass: 'sine',
-  },
-  city: {
-    bpm: 128,
-    bassNotes: [98, 98, 131, 98, 116, 98, 131, 87],
-    leadNotes: [392, 440, 466, 523, 466, 440, 392, 349],
-    chord: [196, 233, 294],
-    waveLead: 'square',
-    waveBass: 'sawtooth',
-  },
-  jungle: {
-    bpm: 130,
-    bassNotes: [110, 110, 165, 110, 138, 110, 165, 138],
-    leadNotes: [330, 392, 440, 523, 440, 392, 330, 294],
-    chord: [220, 277, 329],
-    waveLead: 'square',
-    waveBass: 'triangle',
-  },
-  cave: {
-    bpm: 95,
-    bassNotes: [82, 82, 73, 82, 110, 82, 73, 65],
-    leadNotes: [196, 246, 220, 196, 165, 196, 220, 246],
-    chord: [165, 196, 247],
-    waveLead: 'triangle',
-    waveBass: 'sine',
-  },
-  sky: {
-    bpm: 145,
-    bassNotes: [146, 146, 220, 146, 196, 220, 246, 220],
-    leadNotes: [523, 587, 659, 698, 659, 587, 523, 440],
-    chord: [261, 329, 392],
-    waveLead: 'triangle',
-    waveBass: 'sine',
-  },
-  beach: {
-    bpm: 120,
-    bassNotes: [110, 165, 110, 165, 138, 165, 110, 138],
-    leadNotes: [440, 494, 523, 587, 523, 494, 440, 392],
-    chord: [220, 277, 330],
-    waveLead: 'sine',
-    waveBass: 'triangle',
-  },
-  australia: {
-    bpm: 110,
-    bassNotes: [98, 98, 73, 98, 130, 98, 73, 110],
-    leadNotes: [294, 330, 392, 440, 392, 330, 294, 247],
-    chord: [196, 247, 294],
-    waveLead: 'square',
-    waveBass: 'sawtooth',
-  },
-  volcano: {
-    bpm: 150,
-    bassNotes: [73, 73, 65, 87, 65, 73, 87, 98],
-    leadNotes: [220, 247, 261, 311, 261, 247, 220, 196],
-    chord: [147, 175, 220],
-    waveLead: 'sawtooth',
-    waveBass: 'sawtooth',
-  },
-  ice: {
-    bpm: 105,
-    bassNotes: [123, 123, 165, 123, 147, 123, 165, 147],
-    leadNotes: [392, 494, 587, 698, 587, 494, 392, 330],
-    chord: [247, 311, 392],
-    waveLead: 'triangle',
-    waveBass: 'sine',
-  },
-  castle: {
-    bpm: 100,
-    bassNotes: [73, 73, 65, 73, 98, 73, 65, 87],
-    leadNotes: [196, 220, 247, 294, 247, 220, 196, 175],
-    chord: [147, 175, 220],
-    waveLead: 'square',
-    waveBass: 'triangle',
-  },
-  underwater: {
-    bpm: 90,
-    bassNotes: [98, 98, 130, 98, 110, 130, 147, 130],
-    leadNotes: [330, 392, 440, 523, 440, 392, 330, 294],
-    chord: [196, 247, 294],
-    waveLead: 'sine',
-    waveBass: 'sine',
-  },
-  alien: {
-    bpm: 112, bassNotes: [55,82,110,82,65,98,73,82],
-    leadNotes: [330,494,659,587,392,523,440,494],
-    chord:[110,165,247], waveLead:'triangle', waveBass:'sine',
-  },
-  space: {
-    bpm: 120,
-    bassNotes: [55, 55, 73, 55, 65, 73, 87, 73],
-    leadNotes: [220, 261, 329, 392, 329, 261, 220, 174],
-    chord: [110, 138, 165],
-    waveLead: 'sawtooth',
-    waveBass: 'square',
-  },
-  school: {
-    bpm: 138,
-    bassNotes: [131, 131, 196, 131, 175, 196, 220, 196],
-    leadNotes: [392, 440, 523, 587, 523, 494, 440, 392],
-    chord: [262, 330, 392],
-    waveLead: 'square',
-    waveBass: 'triangle',
-  },
-  // Turnhalle „Turnen" — sportlich-treibender Dur-Marsch, hell und rhythmisch
-  // (Wettkampf-/Aufwärm-Stimmung), etwas ruhiger als Superfly.
-  gym: {
-    bpm: 134,
-    bassNotes: [131, 131, 175, 131, 196, 175, 147, 196],
-    leadNotes: [392, 494, 587, 523, 587, 494, 440, 392],
-    chord: [262, 330, 392],
-    waveLead: 'square',
-    waveBass: 'triangle',
-  },
-  trampoline: {
-    bpm: 150,
-    bassNotes: [147, 147, 220, 196, 147, 175, 220, 247],
-    leadNotes: [440, 523, 587, 659, 587, 523, 494, 440],
-    chord: [294, 370, 440],
-    waveLead: 'square',
-    waveBass: 'sawtooth',
-  },
-  // Bluefield „blaue Wiese" — heller, optimistischer Dur-Lauf mit cleanem
-  // sine/triangle-Klang: modern, ruhig-aufbauend, passt zum Labor-Thema.
-  bluefield: {
-    bpm: 128,
-    bassNotes: [147, 147, 196, 147, 165, 196, 220, 196],
-    leadNotes: [440, 554, 659, 587, 659, 554, 494, 440],
-    chord: [294, 370, 440],
-    waveLead: 'triangle',
-    waveBass: 'sine',
-  },
-  // Plüsch-Traumland „Kuschelwelt" — sanftes, langsames Spieluhr-/Wiegenlied:
-  // warmer Dur-Lauf, weiche sine/triangle-Töne, verträumt und beruhigend.
-  plush: {
-    bpm: 96,
-    bassNotes: [131, 131, 165, 147, 175, 165, 147, 131],
-    leadNotes: [523, 494, 440, 392, 440, 494, 587, 523],
-    chord: [262, 330, 392],
-    waveLead: 'sine',
-    waveBass: 'sine',
-  },
-  // Drachenhöhle — dunkel-spannend in Moll: tiefe, langsame Bässe + eine
-  // vorsichtig kletternde Melodie. Abenteuerlich-mystisch, aber nicht gruselig.
-  dragon: {
-    bpm: 104,
-    bassNotes: [73, 73, 98, 73, 87, 73, 98, 110],
-    leadNotes: [220, 261, 293, 261, 349, 293, 261, 220],
-    chord: [147, 175, 220],
-    waveLead: 'triangle',
-    waveBass: 'sawtooth',
-  },
-  // Wald: ruhig-pastoral, warme Dur-Melodie, weiche Sinus-Töne — passt zum
-  // Tag→Dämmerung→Nacht-Bogen (sanft, verträumt, naturnah).
-  // „Wald der Dämmerung" — eigenes, ruhig-pastorales Stück statt des generischen
-  // Loops: eine 16-Schritt-Phrase über G–Em–C–D (I–vi–IV–V), fließende Sinus-
-  // Melodie, warmer Dreiecks-Bass. Langsam (100 bpm) für die verträumte,
-  // wandernde Waldstimmung, die zur Nacht hin ausklingt.
-  forest: {
-    bpm: 100,
-    bassNotes: [98, 98, 147, 98, 82, 82, 123, 82, 131, 131, 98, 131, 147, 147, 110, 147],
-    leadNotes: [392, 494, 440, 587, 494, 440, 392, 330, 330, 392, 440, 523, 494, 440, 392, 294],
-    chord: [196, 247, 294],
-    waveLead: 'sine',
-    waveBass: 'triangle',
-  },
-};
-
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
-  /** AP 1.9: Gain des zweiten (Intensitäts-)Musik-Stems, 0..1 gefadet. */
-  private layerGain: GainNode | null = null;
   /** AP 1.9: Pan (-1..1) für die SFX des aktuellen playSfx-Aufrufs. */
   private sfxPan = 0;
   /** Tonhöhen-Faktor (1 = normal) für die SFX des aktuellen playSfx-Aufrufs. */
   private sfxPitch = 1;
-  private musicTimer: number | null = null;
-  private musicStep = 0;
-  // Startbildschirm-Musik (eigener, sanfter Loop, unabhängig vom Theme-Song).
-  private titleTimer: number | null = null;
-  private titleStep = 0;
-  private currentTheme: ThemeName | null = null;
+  private music: MusicPlayer | null = null;
   private inited = false;
   /** Eingebettete, offline-gerenderte SFX-Samples (base64 WAV → AudioBuffer). */
   private sampleBuffers: Record<string, AudioBuffer> = {};
-  /** Eingebettete, nahtlos loopbare Hintergrund-Musik (base64 WAV → AudioBuffer). */
-  private musicLoopBuffers: Record<string, AudioBuffer> = {};
-  /** Laufende Musik-Loop-Quelle (falls für das Theme eine Loop existiert). */
-  private musicLoopSource: AudioBufferSourceNode | null = null;
   /** Wald-Nacht: Grillenzirpen-Ambient. Timer + Ziel-Lautstärke (0..1). */
   private cricketTimer: number | null = null;
   private cricketLevel = 0;
@@ -296,14 +116,14 @@ class AudioEngine {
       this.master = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
-      // AP 1.9: Intensitäts-Stem hängt am Musik-Bus (erbt musicVolume + Mute),
-      // startet stumm und wird situativ eingefadet.
-      this.layerGain = this.ctx.createGain();
-      this.layerGain.gain.value = 0;
-      this.layerGain.connect(this.musicGain);
       this.musicGain.connect(this.master);
       this.sfxGain.connect(this.master);
-      this.master.connect(this.ctx.destination);
+      this.music = new MusicPlayer(this.ctx, this.musicGain);
+      // Catches the loud moments, when a boss, coins and the full band meet.
+      const limit = this.ctx.createDynamicsCompressor();
+      limit.threshold.value = -9; limit.knee.value = 8; limit.ratio.value = 6;
+      limit.attack.value = .004; limit.release.value = .16;
+      this.master.connect(limit); limit.connect(this.ctx.destination);
       this.applyVolume();
       this.inited = true;
       // P0 (Touch-Profil): den schweren Base64-Decode (~1,9 MB atob + 19×
@@ -317,7 +137,6 @@ class AudioEngine {
         else setTimeout(fn, delay);
       };
       defer(() => this.decodeSamples(), 0);
-      defer(() => this.decodeMusicLoops(), 30);
     } catch {
       this.ctx = null;
     }
@@ -333,30 +152,6 @@ class AudioEngine {
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         this.ctx.decodeAudioData(bytes.buffer, (buf) => { this.sampleBuffers[name] = buf; }, () => {});
-      } catch { /* Fallback bleibt der Synth */ }
-    }
-  }
-
-  /** Base64-WAV-Musikloops asynchron dekodieren; nach Fertigstellung ggf. auf die
-   *  Loop des laufenden Themes umschalten. Fehlertolerant → Fallback ist der Synth. */
-  private decodeMusicLoops() {
-    if (!this.ctx) return;
-    for (const [name, dataUrl] of Object.entries(MUSIC_LOOPS)) {
-      try {
-        const b64 = dataUrl.split(',')[1];
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        this.ctx.decodeAudioData(bytes.buffer, (buf) => {
-          this.musicLoopBuffers[name] = buf;
-          // Wenn dieses Theme gerade (noch über den Synth-Fallback) läuft, sauber
-          // auf die dekodierte Loop umschalten. Direkt startMusicLoop statt
-          // startMusic, da startMusic bei laufendem Synth früh zurückkehrt.
-          if (this.currentTheme === name && this.musicLoopSource === null) {
-            if (this.musicTimer !== null) { clearInterval(this.musicTimer); this.musicTimer = null; }
-            this.startMusicLoop(name as ThemeName);
-          }
-        }, () => {});
       } catch { /* Fallback bleibt der Synth */ }
     }
   }
@@ -378,29 +173,6 @@ class AudioEngine {
     node.connect(this.sfxGain);
     src.start();
     return true;
-  }
-
-  /** Startet die eingebettete Loop für ein Theme (falls dekodiert). false → Synth-Loop. */
-  private startMusicLoop(theme: ThemeName): boolean {
-    if (!this.ctx || !this.musicGain) return false;
-    const buf = this.musicLoopBuffers[theme];
-    if (!buf) return false;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.connect(this.musicGain);
-    this.beatStart=this.ctx.currentTime;
-    src.start(this.beatStart);
-    this.musicLoopSource = src;
-    return true;
-  }
-
-  private stopMusicLoop() {
-    if (this.musicLoopSource) {
-      try { this.musicLoopSource.stop(); } catch { /* egal */ }
-      try { this.musicLoopSource.disconnect(); } catch { /* egal */ }
-      this.musicLoopSource = null;
-    }
   }
 
   resume() {
@@ -745,15 +517,10 @@ class AudioEngine {
     osc.stop(now + 0.2);
   }
 
-  /** AP 1.9: blendet den Intensitäts-Stem (0..1) weich ein/aus. */
-  setMusicIntensity(level: number) {
-    if (!this.ctx || !this.layerGain) return;
-    const target = Math.max(0, Math.min(1, level)) * 0.07;
-    const now = this.ctx.currentTime;
-    this.layerGain.gain.cancelScheduledValues(now);
-    this.layerGain.gain.setValueAtTime(this.layerGain.gain.value, now);
-    this.layerGain.gain.linearRampToValueAtTime(target, now + 0.4);
-  }
+  /** Lets the driving instruments join in: 0 calm … 1 chase or boss. */
+  setMusicIntensity(level: number) { this.music?.drive(Math.max(0, Math.min(1, level))); }
+  /** Muffles the music while the hero is under water. */
+  setDiving(on: boolean) { this.music?.dive(on); }
 
   /**
    * Wald-Nacht-Ambient: Grillenzirpen. `level` (0..1) folgt dem Nacht-Anteil des
@@ -928,6 +695,35 @@ class AudioEngine {
     this.ascend(f1, f2, dur, type, gain, when);
   }
 
+  private hiss: AudioBuffer | null = null;
+  private stepped = 0;
+  /** A foot on the ground. force: 0 tiptoe, 1 a full sprint, more for a landing. */
+  step(ground: Ground, force: number, pan = 0, pitch = 1) {
+    const ctx = this.ctx;
+    if (!this.inited || !ctx || !this.sfxGain || ctx.currentTime - this.stepped < .06) return;
+    const now = this.stepped = ctx.currentTime;
+    if (!this.hiss) {
+      this.hiss = ctx.createBuffer(1, ctx.sampleRate >> 1, ctx.sampleRate);
+      const d = this.hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const out = ctx.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this.sfxGain);
+    const loud = .3 + .7 * Math.min(1.6, force), vary = pitch * (.93 + Math.random() * .14);
+    for (const [type, freq, q, length, gain, late] of GROUNDS[ground].hiss) {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = this.hiss; f.type = type; f.frequency.value = freq * vary; f.Q.value = q;
+      g.gain.setValueAtTime(0, now + late); g.gain.linearRampToValueAtTime(gain * loud, now + late + .003);
+      g.gain.exponentialRampToValueAtTime(.0004, now + late + length);
+      s.connect(f); f.connect(g); g.connect(out); s.start(now + late, Math.random() * .3, length + .02);
+    }
+    for (const [freq, length, gain] of GROUNDS[ground].tone) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(freq * vary * 1.25, now); o.frequency.exponentialRampToValueAtTime(freq * vary, now + .02);
+      g.gain.setValueAtTime(gain * loud, now); g.gain.exponentialRampToValueAtTime(.0004, now + length);
+      o.connect(g); g.connect(out); o.start(now); o.stop(now + length + .02);
+    }
+  }
+
   private noise(dur: number, when: number, gain: number) {
     if (!this.ctx || !this.sfxGain) return;
     const sr = this.ctx.sampleRate;
@@ -944,169 +740,37 @@ class AudioEngine {
     src.start(when);
   }
 
-  private beatStart=0;
-
-  // gen-music.mjs writes four bars in 4/4. Use the actual decoded length,
-  // including codec padding, so the pulse stays locked even on long runs.
-  private beatSeconds(theme:ThemeName){
-    const loop=this.currentTheme===theme && this.musicLoopSource?.buffer;
-    return loop ? loop.duration/16 : 60/THEMES[theme].bpm;
-  }
+  tempo(theme:ThemeName){return SONGS[theme].bpm;}
   beat(theme:ThemeName,frame:number){
-    const time=this.currentTheme===theme && this.ctx?.state==='running' ?
-      this.ctx.currentTime-this.beatStart : frame/60;
-    return time/this.beatSeconds(theme);
+    const m=this.music, live=m?.name===theme && m.playing && this.ctx?.state==='running';
+    return (live ? this.ctx!.currentTime-m!.start : frame/60)*SONGS[theme].bpm/60;
   }
 
   playMelody(theme:ThemeName,step:number,accent=false){
-    if(!this.ctx || this.ctx.state!=='running' || isMuted())return;
-    const now=this.ctx.currentTime, beat=this.beatSeconds(theme);
-    const chord=THEMES[theme].chord;
-    const key=this.musicLoopSource && loopKeys[theme];
-    const root=key?440*2**((Math.abs(key)+24-69)/12):chord[0]*2;
-    const note=key ? root*2**((step===0?0:step===1?(key<0?3:4):7)/12) : chord[step]*2;
+    if(!this.ctx || !this.music || this.ctx.state!=='running' || isMuted())return;
+    const m=this.music, now=this.ctx.currentTime, eighth=m.beatSeconds(theme)/2;
+    const start=m.name===theme&&m.playing?m.start:now;
+    // Always a note of the chord that is sounding, so it can never be wrong.
+    const tones=m.chord(theme,(now-start)/eighth/2).map(n=>440*2**((n+24-69)/12)), note=tones[step%3];
     // Immediate touch feedback, with the answering note on a subdivision.
     this.tone(note,accent?.08:.18,'sine',accent?.045:.14,now,.004,.12);
     if(accent)return;
-    const eighth=beat/2;
-    const reply=this.beatStart+Math.ceil((now+.07-this.beatStart)/eighth)*eighth;
-    this.tone(step===2?root*2:note*2,.15,'sine',.075,reply,.01,.16);
-    if(step===2)this.tone(root,.26,'triangle',.08,reply,.02,.22);
+    const reply=start+Math.ceil((now+.07-start)/eighth)*eighth;
+    this.tone(step===2?tones[0]*2:note*2,.15,'sine',.075,reply,.01,.16);
+    if(step===2)this.tone(tones[0],.26,'triangle',.08,reply,.02,.22);
   }
 
-  startMusic(theme: ThemeName) {
-    if (!this.inited) return;
-    if (this.currentTheme === theme && (this.musicLoopSource !== null || this.musicTimer !== null)) return;
-    this.stopMusic();
-    this.currentTheme = theme;
-    this.beatStart=this.ctx?.currentTime??0;
-    this.musicStep = 0;
-    // Bevorzugt die nahtlose, eingebettete Audio-Loop; sonst prozeduraler Synth.
-    if (this.startMusicLoop(theme)) return;
-    const song = THEMES[theme] ?? THEMES.jungle;
-    const interval = (60 / song.bpm) * 1000 / 2;
-    const tick = () => {
-      this.playMusicStep(song);
-      this.musicStep = (this.musicStep + 1) % song.bassNotes.length;
-    };
-    tick();
-    this.musicTimer = window.setInterval(tick, interval);
-  }
-
-  private playMusicStep(song: ThemeSong) {
-    if (!this.ctx || !this.musicGain) return;
-    const now = this.ctx.currentTime;
-    const stepDur = (60 / song.bpm) / 2;
-    // bass
-    {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = song.waveBass;
-      osc.frequency.setValueAtTime(song.bassNotes[this.musicStep], now);
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.18, now + 0.005);
-      g.gain.linearRampToValueAtTime(0, now + stepDur * 0.95);
-      osc.connect(g);
-      g.connect(this.musicGain);
-      osc.start(now);
-      osc.stop(now + stepDur);
-    }
-    // lead on every beat
-    {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = song.waveLead;
-      osc.frequency.setValueAtTime(song.leadNotes[this.musicStep], now);
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.10, now + 0.01);
-      g.gain.linearRampToValueAtTime(0, now + stepDur * 0.85);
-      osc.connect(g);
-      g.connect(this.musicGain);
-      osc.start(now);
-      osc.stop(now + stepDur);
-    }
-    // AP 1.9: Intensitäts-Stem — eine Oktave über dem Lead, dreieckig und
-    // leiser, läuft über layerGain (situativ ein-/ausgefadet via
-    // setMusicIntensity). Bei layerGain≈0 unhörbar.
-    if (this.layerGain) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(song.leadNotes[this.musicStep] * 2, now);
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.5, now + 0.02);
-      g.gain.linearRampToValueAtTime(0, now + stepDur * 0.7);
-      osc.connect(g);
-      g.connect(this.layerGain);
-      osc.start(now);
-      osc.stop(now + stepDur);
-    }
-  }
-
-  // ── Startbildschirm-Musik ────────────────────────────────────────────
-  // Sanfter, ruhiger Ambient-Loop für den Titelscreen: weiche Sinus-Bässe
-  // mit einem zarten Arpeggio darüber, deutlich leiser und langsamer als
-  // die lebhafte In-Game-Musik. Läuft über musicGain (erbt musicVolume +
-  // Mute). Beruhigende Akkordfolge C–a–F–G.
-  startTitleMusic() {
-    if (!this.inited || !this.ctx) return;
-    if (this.titleTimer !== null) return; // läuft bereits
-    // Bass je Akkord (zwei Schritte pro Akkord), tiefe, weiche Grundtöne.
-    const bass = [131, 131, 110, 110, 87, 87, 98, 98];        // C3 a2 F2 G2
-    // Zartes Arpeggio darüber (pentatonisch, schwebend).
-    const lead = [523, 659, 587, 784, 440, 523, 494, 587];    // C5 E5 D5 G5 …
-    const bpm = 60;                                            // ruhig
-    const interval = (60 / bpm) * 1000;
-    const tick = () => {
-      if (!this.ctx || !this.musicGain) return;
-      const now = this.ctx.currentTime;
-      const dur = 60 / bpm;
-      const i = this.titleStep % bass.length;
-      // Weicher, langer Bass-Pad-Ton.
-      this.softVoice(bass[i], dur * 1.9, 'sine', 0.085, now, 0.12, 0.6);
-      // Zarte Quinte für Fülle (sehr leise).
-      this.softVoice(bass[i] * 1.5, dur * 1.9, 'sine', 0.035, now, 0.12, 0.6);
-      // Arpeggio-Ton (weich, kurz nachklingend).
-      this.softVoice(lead[i], dur * 1.1, 'triangle', 0.05, now + 0.04, 0.06, 0.4);
-      // Sanfte Oktav-Glocke auf jedem zweiten Schritt für etwas Glanz.
-      if (i % 2 === 0) this.softVoice(lead[i] * 2, dur * 0.8, 'sine', 0.022, now + 0.08, 0.04, 0.4);
-      this.titleStep++;
-    };
-    tick();
-    this.titleTimer = window.setInterval(tick, interval);
-  }
-
-  stopTitleMusic() {
-    if (this.titleTimer !== null) {
-      clearInterval(this.titleTimer);
-      this.titleTimer = null;
-    }
-    this.titleStep = 0;
-  }
-
-  // Weiche Einzelstimme über den Musik-Bus, mit sanfter Attack/Release-
-  // Hüllkurve (für den Title-Ambient-Loop).
-  private softVoice(freq: number, dur: number, type: OscillatorType, gain: number, when: number, attack: number, release: number) {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, when);
-    g.gain.setValueAtTime(0, when);
-    g.gain.linearRampToValueAtTime(gain, when + attack);
-    g.gain.linearRampToValueAtTime(0, when + dur + release);
-    osc.connect(g);
-    g.connect(this.musicGain);
-    osc.start(when);
-    osc.stop(when + dur + release + 0.05);
+  startMusic(theme: ThemeName) { this.music?.play(theme); }
+  startTitleMusic() { this.music?.play('title'); }
+  stopTitleMusic() { if (this.music?.name === 'title' || this.music?.name === 'shop') this.music.stop(); }
+  /** The shop has a tune of its own; afterwards the title goes on. */
+  shopMusic(open: boolean) {
+    if (open) this.music?.play('shop');
+    else if (this.music?.name === 'shop') this.music.stop();
   }
 
   stopMusic() {
-    if (this.musicTimer !== null) {
-      clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    this.stopMusicLoop();
+    this.music?.stop();
     // Grillen-Ambient beenden (z. B. beim Levelwechsel weg vom Wald).
     if (this.cricketTimer !== null) {
       window.clearTimeout(this.cricketTimer);
@@ -1118,22 +782,10 @@ class AudioEngine {
       try { src.stop(); } catch { /* noop */ }
       if (g) g.disconnect();
     }
-    this.currentTheme = null;
   }
 
-  pauseMusic() {
-    if (this.musicTimer !== null) {
-      clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    this.stopMusicLoop();
-  }
-
-  resumeMusic(theme: ThemeName) {
-    if (this.musicTimer === null && this.musicLoopSource === null && this.inited) {
-      this.startMusic(theme);
-    }
-  }
+  pauseMusic() { this.music?.hold(true); }
+  resumeMusic(theme: ThemeName) { this.music?.play(theme); }
 }
 
 export const audio = new AudioEngine();

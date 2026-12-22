@@ -17,7 +17,11 @@ export class Physics {
     this.worldHeight = worldHeight;
   }
 
+  /** Number of rows in the mirror image of the world, 0 = the right way up. */
+  mirror = 0;
+
   getTile(col: number, row: number): TileType {
+    if (this.mirror) row = this.mirror-1-row;
     if (row < 0 || row >= this.tiles.length || col < 0 || col >= this.tiles[0].length) {
       return TileType.EMPTY;
     }
@@ -35,7 +39,7 @@ export class Physics {
   }
 
   isOneWay(col: number, row: number): boolean {
-    return isOneWayPlatform(this.getTile(col, row));
+    return !this.mirror && isOneWayPlatform(this.getTile(col, row));
   }
 
   isSlope(col: number, row: number): boolean {

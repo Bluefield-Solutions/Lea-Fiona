@@ -7,7 +7,7 @@ import {
   VINE_RELEASE_VX_CAP, VINE_JUMP_VY, VINE_JUMP_VX, VINE_GRAB_COOLDOWN,
   Direction, EntityType, FRICTION, GRAVITY, PLAYER_GRAVITY_RISE,
   GRAVITY_APEX, GRAVITY_FALLING, GROUND_POUND_LOCK_FRAMES, GROUND_POUND_MIN_AIRTIME,
-  ICE_FRICTION, JUMP_BUFFER_TIME, MAGNET_DURATION_FRAMES, MAX_FALL_SPEED,
+  ICE_FRICTION, JUMP_BUFFER_TIME, LONG_JUMP_FORCE, LONG_JUMP_SPEED, REBOUND_FRAMES, REBOUND_JUMP_BOOST, MAGNET_DURATION_FRAMES, MAX_FALL_SPEED,
   PLAYER_BOUNCE_FORCE, PLAYER_FIREBALL_COOLDOWN, PLAYER_JUMP_FORCE, PLAYER_RUN_SPEED,
   PLAYER_SPEED, POWERED_DUCK_HEIGHT, P_METER_FRAMES, P_METER_JUMP_BOOST,
   RUN_ACCELERATION, SLIDE_FRICTION, STAR_DURATION_FRAMES, VARIABLE_JUMP_FRAMES,
@@ -45,6 +45,9 @@ export class Player extends Entity {
   readonly motion = new HeroMotion();
   groundDistance = 0;
   coyoteTimer = 0;
+  /** A jump with a name of its own: 'weit' out of a slide, 'hoch' after a pound. */
+  jumpKind: '' | 'weit' | 'hoch' = '';
+  private reboundTimer = 0;
   jumpBufferTimer = 0;
   // One-way platform drop-through (Down + Jump). While dropThroughTimer > 0
   // the physics step ignores one-way landings so the player falls through.
@@ -58,15 +61,13 @@ export class Player extends Entity {
   // Gewählte Spielfigur: 'fiona' (Standard) oder 'lea'. Bestimmt das Sprite-Set
   // unabhängig von der Power-Größe (isPoweredUp). Wird aus dem Speicher gesetzt.
   character: 'fiona' | 'lea' | 'stephan' | 'vio' = 'fiona';
-  // Boutique (E3): angelegte Brille (Slot 'brille') oder null — als Gesichts-
-  // Overlay auch im Spiel getragen.
-  cosmeticGlasses: string | null = null;
-  // Boutique (E3): angelegtes Hals-Accessoire (Slot 'accessoire') oder null.
-  cosmeticAccessory: string | null = null;
-  // Kuschel-Shop: angelegter Kosmetik-Hut (ID aus cosmetics.ts) oder null.
-  // Rein visuell; wird beim Levelstart aus dem Speicher gesetzt.
-  cosmetic: string | null = null;
   growTimer = 0;
+  /** Inside a barrel: not drawn, not hit. */
+  concealed = false;
+  /** Shot along a straight line for t ticks. */
+  flight: { vx: number; vy: number; t: number } | null = null;
+  /** Down is up: the hero moves in a mirror image of the world. 0 = off. */
+  gravityAxis = 0;
   canDoubleJump = true;
   hasDoubleJumped = false;
   // Paket 2: Doppelsprung ist eine freispielbare Fähigkeit (Flügel in Welt 1).
@@ -114,6 +115,7 @@ export class Player extends Entity {
   swingVX = 0;
   swingVY = 0;
   swingDir = 1;        // Absprungrichtung (aus der Blickrichtung beim Greifen)
+  ringChain = -1;      // zuletzt losgelassener Ring: der nächste greift sich von selbst
   swingTimer = 0;      // Sicherheits-Zähler: Auto-Loslassen, nie festhängen
   nearSwingRing = false;
   swingGrabIndex = -1;
@@ -241,6 +243,8 @@ export class Player extends Entity {
   // Lost on hit AFTER fire-mode is consumed (cascade order: fire → cape
   // → powered → small → dead). Gives a generous traversal tool.
   hasCape = false;
+  /** Federschirm aus dem Shop: gleitet wie der Umhang, geht aber nicht verloren. */
+  hasParasol = false;
   // Schutzschild-Blase: 0 or 1. Absorbs the next playerHit() and pops.
   shieldCharges = 0;
   // Zeitlupen-Uhr: while >0 every freezable enemy skips their update.
@@ -330,6 +334,7 @@ export class Player extends Entity {
     if (this.dropThroughTimer > 0) { this.dropThroughTimer--; if (this.dropThroughTimer === 0) this.dropThrough = false; }
     if (this.isDead) {
       this.deathTimer++;
+      this.motion.collapse();
       this.velY += GRAVITY * 0.5;
       this.y += this.velY;
       return;
@@ -393,16 +398,19 @@ export class Player extends Entity {
   // Falling = velY > 0 AND not on ground. The actual gravity swap happens
   // in applyGravity() — this getter exists for renderer / FX cues.
   get isGliding(): boolean {
-    return this.hasCape && this.jumpHeld && this.velY > 0 && !this.onGround && !this.isGroundPounding;
+    return (this.hasCape || this.hasParasol) && this.jumpHeld && this.velY > 0 && !this.onGround && !this.isGroundPounding;
   }
 
   // A checkpoint starts a fresh movement sequence. Keep the hero, outfit,
   // inventory and score, but no attachment or impulse from the previous room.
   resetMovement() {
+    this.concealed = false;this.flight = null;this.gravityAxis = 0;
     this.velX = this.velY = this.slope = 0;
     this.onGround = this.wasOnGround = this.onIce = this.inPool = this.onOneWayGround = false;
     this.isJumping = this.jumpHeld = this.hasDoubleJumped = this.dropThrough = false;
     this.canDoubleJump = true;
+    this.jumpKind = '';
+    this.reboundTimer = 0;
     this.jumpTimer = this.noJumpCutTimer = this.jumpBufferTimer = this.coyoteTimer = this.dropThroughTimer = 0;
     this.isRunning = this.isPCharged = this.isSliding = this.isSkidding = this.isWallSliding = false;
     this.wallContactDir = this.wallSlideLatchDir = 0;
@@ -412,6 +420,7 @@ export class Player extends Entity {
     this.grappleActive = this.isClimbing = this.onRope = this.isSwinging = this.isVineSwinging = false;
     this.nearSwingRing = this.nearVine = false;
     this.swingRingIndex = this.swingGrabIndex = this.vineIndex = this.vineGrabIndex = -1;
+    this.ringChain = -1;
     this.swingTimer = this.vineTimer = this.vineGrabCooldown = this.vineFlingTimer = this.vineChainCount = 0;
     this.dashTimer = this.dashCooldown = this.superMoveTimer = this.airComboCount = 0;
     this.dashTrail.length = 0;
@@ -444,14 +453,14 @@ export class Player extends Entity {
     if (this.vineFlingTimer > 0) this.vineFlingTimer--;
     if (this.vineGrabCooldown > 0) this.vineGrabCooldown--;
     // Bodenkontakt beendet eine Schwing-Kette (nächstes Seil zählt wieder frisch).
-    if (this.onGround) this.vineChainCount = 0;
+    if (this.onGround) { this.vineChainCount = 0; this.ringChain = -1; }
     // Paket 3 · Bodenstampfer bewusster machen: nur ein FRISCHER Runter-Druck
     // in der Luft löst den Stampfer aus, kein bloßes Gedrückt-Halten (Ducken).
     // So kann ein Kind nicht mehr versehentlich stampfen, wenn es geduckt
     // vom Rand springt oder Runter hält.
     const downEdge = input.down && !this.prevDown;
     this.prevDown = input.down;
-    if (this.isDead) return;
+    if (this.isDead || this.concealed || this.flight) return;
 
     // Snapshot the slide/skid state at the START of the frame so the
     // coyote-time decrement check can detect a "lift-off via slide or
@@ -489,10 +498,10 @@ export class Player extends Entity {
       if (input.jumpPressed || this.swingTimer > 180) {
         // Loslassen: fester Vorwärts-Absprung (garantiert über die Grube) +
         // etwas Schwung-Bonus aus der aktuellen Bewegungsrichtung.
-        this.isSwinging = false; this.swingTimer = 0;
+        this.isSwinging = false; this.swingTimer = 0; this.ringChain = this.swingRingIndex;
         const bonus = this.swingVX * this.swingDir > 0 ? this.swingVX * 0.6 : 0;
         this.velX = this.swingDir * SWING_RELEASE_VX + bonus;
-        this.velY = SWING_RELEASE_VY;
+        this.velY = SWING_RELEASE_VY; this.noJumpCutTimer = 30;
         this.isJumping = true;
         this.direction = this.swingDir < 0 ? Direction.LEFT : Direction.RIGHT;
         return;
@@ -511,7 +520,7 @@ export class Player extends Entity {
       this.velX = 0; this.velY = 0;
       this.onGround = false; this.isJumping = true; this.wantsUnduck = this.isDucking; this.isSliding = false;
       return;
-    } else if (this.nearSwingRing && input.jump) {
+    } else if (this.nearSwingRing && (input.jump || this.ringChain >= 0) && this.swingGrabIndex !== this.ringChain) {
       // Greifen: Ring in der Luft berührt und Sprung/Hoch gedrückt.
       this.isSwinging = true;
       this.swingRingIndex = this.swingGrabIndex;
@@ -634,6 +643,7 @@ export class Player extends Entity {
         this.isGroundPounding = false;
         this.groundPoundLandedThisFrame = true;
         this.poundLockTimer = GROUND_POUND_LOCK_FRAMES;
+        this.reboundTimer = REBOUND_FRAMES;
         this.velX = 0;
       } else {
         this.velY = GROUND_POUND_SPEED;
@@ -659,7 +669,9 @@ export class Player extends Entity {
       return;
     }
 
-    const speed = input.run ? PLAYER_RUN_SPEED : PLAYER_SPEED;
+    if (this.reboundTimer > 0) this.reboundTimer--;
+    const long = this.jumpKind === 'weit' && !this.onGround;
+    const speed = Math.max(input.run ? PLAYER_RUN_SPEED : PLAYER_SPEED, long ? Math.abs(this.velX) : 0);
     // Ground accel = run-vs-walk; air accel is reduced when the jump was
     // launched at sprint speed (Mario-typical "stay committed" feel) so
     // mid-air direction changes can't fully cancel high horizontal momentum.
@@ -714,7 +726,7 @@ export class Player extends Entity {
       if (this.wallSlideLatch === 0) this.wallSlideLatchDir = 0;
     }
 
-    if (input.down && !this.inPool && (this.onGround || this.isDucking)) {
+    if (input.down && !this.inPool && !long && (this.onGround || this.isDucking)) {
       // Holding Down resets any pending unduck-buffer so a rapid double-tap
       // never sneaks through a half-frame stand-up.
       this.unduckBufferTimer = 0;
@@ -909,6 +921,7 @@ export class Player extends Entity {
 
     if (this.onGround) {
       this.coyoteTimer = COYOTE_TIME;
+      this.jumpKind = '';
       this.isJumping = false;
       this.canDoubleJump = true;
       this.hasDoubleJumped = false;
@@ -955,7 +968,7 @@ export class Player extends Entity {
     // One-way platform drop-through: Down + Jump while standing on a
     // semisolid platform falls through instead of jumping. Setting these
     // to non-jumping values makes the whole jump cascade below no-op.
-    if (input.down && input.jumpPressed && this.onGround && this.onOneWayGround) {
+    if (input.down && input.jumpPressed && this.onGround && this.onOneWayGround && !this.isSliding) {
       this.dropThrough = true;
       this.dropThroughTimer = 12;
       this.onGround = false;
@@ -1009,6 +1022,18 @@ export class Player extends Entity {
         // boost for free. The player must re-charge by sprinting again.
         this.runChargeTimer = 0;
         this.isPCharged = false;
+      }
+      this.jumpKind = '';
+      if (this.reboundTimer > 0) {
+        this.jumpKind = 'hoch';
+        jumpForce *= REBOUND_JUMP_BOOST;
+        this.reboundTimer = 0;
+      } else if (this.isSliding && Math.abs(this.velX) > PLAYER_SPEED) {
+        this.jumpKind = 'weit';
+        jumpForce = PLAYER_JUMP_FORCE * LONG_JUMP_FORCE;
+        this.velX = Math.sign(this.velX) * Math.max(LONG_JUMP_SPEED, Math.abs(this.velX));
+        this.isSliding = false;
+        this.wantsUnduck = true;
       }
       this.velY = jumpForce;
       this.isJumping = true;

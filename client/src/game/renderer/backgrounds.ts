@@ -6648,15 +6648,6 @@ function drawCityBackground(this: Renderer, camera: Camera) {
   const sstepCity = (a: number, b: number, v: number) => { const c = Math.max(0, Math.min(1, (v - a) / (b - a))); return c * c * (3 - 2 * c); };
   const dawnW = sstepCity(0.26, 0.50, prog);   // Tag → Dämmerung
   const nightW = sstepCity(0.60, 0.86, prog);  // Dämmerung → Nacht
-  {
-    const F = this.cityBgFrames;
-    const prevS = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
-    blitVacationPanorama(ctx, F[0], VW, bandH, prog, 1);                        // Tag (Basis)
-    if (dawnW > 0.001) blitVacationPanorama(ctx, F[1], VW, bandH, prog, dawnW);     // → Dämmerung
-    if (nightW > 0.001) blitVacationPanorama(ctx, F[2], VW, bandH, prog, nightW);   // → Nacht
-    ctx.imageSmoothingEnabled = prevS;
-  }
-
   // #2 · Tag-Wolken-Parallax: eine sehr dezente zweite Wolkenebene driftet am Tag
   // langsam über den Foto-Himmel (Lebendigkeit). Nur am Tag (kein Nacht-Anteil),
   // weich & additiv-hell, auf 'low' aus.
@@ -6739,51 +6730,6 @@ function drawCityBackground(this: Renderer, camera: Camera) {
     ctx.restore();
   }
 
-  // #1 · Dämmerungs-Akzente: warme Lampen-/Fenster-Glühpunkte am DÄMMERUNGS-Foto
-  // (Bild 1) — damit der Übergang durchgehend lebt (nicht erst nachts). Dezenter
-  // als nachts (Dämmerung ist heller), nur im Dämmerungs-Fenster, auf 'low' aus.
-  const duskF = dawnW * (1 - nightW);
-  if (duskF > 0.06 && cityFx0 > 0.02 && this.quality !== 'low') {
-    const img = this.cityBgFrames[1];
-    if (img && img.width) {
-      const scale = bandH / img.height;
-      const panoW = img.width * scale;
-      const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * prog;
-      const DLIGHTS: [number, number, number][] = [   // u, v, Radius (Dämmerungs-Foto)
-        [0.883, 0.30, 20], [0.807, 0.41, 16], [0.971, 0.50, 22], [0.045, 0.59, 15], [0.848, 0.26, 15],
-      ];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (const [u, v, r] of DLIGHTS) {
-        const sx = panX + u * panoW;
-        if (sx < -r || sx > VW + r) continue;
-        const sy = v * bandH;
-        const pulse = 0.85 + 0.15 * Math.sin(t * 0.05 + u * 40);
-        const a = 0.34 * duskF * cityFx0 * pulse;
-        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-        g.addColorStop(0, `rgba(255,216,150,${a.toFixed(3)})`);
-        g.addColorStop(0.45, `rgba(255,196,120,${(a * 0.4).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(255,190,110,0)');
-        ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
-      }
-      // ein paar Dämmerungs-Fenster-Flimmer
-      for (let i = 0; i < 7; i++) {
-        const u = 0.10 + pseudoRandom(i * 3.3 + 9) * 0.82;
-        const v = 0.32 + pseudoRandom(i * 4.7 + 2) * 0.26;
-        const sx = panX + u * panoW;
-        if (sx < -4 || sx > VW + 4) continue;
-        const sy = v * bandH;
-        const on = 0.5 + 0.5 * Math.sin(t * 0.033 + i * 2.1);
-        const lit = on > 0.66 ? (on - 0.66) / 0.34 : 0;
-        if (lit < 0.05) continue;
-        const a = 0.5 * lit * duskF * cityFx0;
-        ctx.fillStyle = `rgba(255,222,150,${a.toFixed(3)})`;
-        ctx.fillRect(sx, sy, 2, 3);
-      }
-      ctx.restore();
-    }
-  }
-
   // Nacht-Akzente: wenige weiche, warm „atmende" Fenster-Glühpunkte über der
   // Foto-Skyline — NUR nachts (nightW), dezent, mit Effekt-Regler; auf 'low' aus.
   // Das Foto trägt die Fenster selbst; das hier gibt der Skyline nachts nur etwas
@@ -6806,104 +6752,6 @@ function drawCityBackground(this: Renderer, camera: Camera) {
       ctx.fillStyle = g; ctx.fillRect(gx - r, gy - r, r * 2, r * 2);
     }
     ctx.restore();
-  }
-
-  // #1 · Signatur-Lichter: weiche Bloom-Höfe GENAU auf den hellsten Foto-Lichtern
-  // des Nacht-Panoramas (String-Lights, Laterne, Neon, Reflexe) — an das pannende
-  // Bild verankert, additiv, nur nachts (nightW), mit Effekt-Regler, auf 'low' aus.
-  if (nightW > 0.05 && cityFx > 0.02 && this.quality !== 'low') {
-    const img = this.cityBgFrames[2];
-    if (img && img.width) {
-      const scale = bandH / img.height;
-      const panoW = img.width * scale;
-      const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * prog;
-      const LIGHTS: [number, number, number][] = [   // u, v (Bildanteil), Radius
-        [0.860, 0.30, 26], [0.955, 0.46, 30], [0.828, 0.26, 20],
-        [0.390, 0.60, 18], [0.140, 0.61, 16], [0.045, 0.58, 16],
-      ];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (const [u, v, r] of LIGHTS) {
-        const sx = panX + u * panoW;
-        if (sx < -r || sx > VW + r) continue;
-        const sy = v * bandH;
-        const pulse = 0.82 + 0.18 * Math.sin(t * 0.05 + u * 40);
-        const a = 0.5 * nightW * cityFx * pulse;
-        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-        g.addColorStop(0, `rgba(255,226,166,${a.toFixed(3)})`);
-        g.addColorStop(0.4, `rgba(255,210,140,${(a * 0.42).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(255,200,120,0)');
-        ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
-      }
-      ctx.restore();
-    }
-  }
-
-  // #3 · Fenster-Flimmern: einzelne Foto-Fenster gehen nachts ganz sanft an/aus
-  // (diskretes Blinken, zusätzlich zu den Bloom-Höfen) → mehr Leben in der Skyline.
-  // Am pannenden Panorama verankert, nur nachts, mit Effekt-Regler, auf 'low' aus.
-  if (nightW > 0.05 && cityFx > 0.02 && this.quality !== 'low') {
-    const img = this.cityBgFrames[2];
-    if (img && img.width) {
-      const scale = bandH / img.height;
-      const panoW = img.width * scale;
-      const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * prog;
-      ctx.save();
-      for (let i = 0; i < 11; i++) {
-        const u = 0.06 + pseudoRandom(i * 2.7 + 1.3) * 0.88;
-        const v = 0.30 + pseudoRandom(i * 5.1 + 0.7) * 0.30;
-        const sx = panX + u * panoW;
-        if (sx < -4 || sx > VW + 4) continue;
-        const sy = v * bandH;
-        // diskretes Blinken: langsame Rechteckwelle mit individueller Phase
-        const on = 0.5 + 0.5 * Math.sin(t * 0.035 + i * 2.3);
-        const lit = on > 0.62 ? (on - 0.62) / 0.38 : 0;                // 0..1, meist aus
-        if (lit < 0.05) continue;
-        const warm = pseudoRandom(i * 3.9) < 0.75;
-        const col = warm ? '255,222,150' : '150,205,255';
-        const a = 0.7 * lit * nightW * cityFx;
-        const g = ctx.createRadialGradient(sx + 1, sy + 1.5, 0, sx + 1, sy + 1.5, 6);
-        g.addColorStop(0, `rgba(${col},${(a * 0.6).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${col},0)`);
-        ctx.fillStyle = g; ctx.fillRect(sx - 5, sy - 4, 12, 12);
-        ctx.fillStyle = `rgba(${col},${a.toFixed(3)})`;
-        ctx.fillRect(sx, sy, 2, 3);
-      }
-      ctx.restore();
-    }
-  }
-
-  // #1 · Laternen-Lichtkegel: von zwei Foto-Laternen fällt nachts ein weicher,
-  // volumetrischer Lichtkegel in den Regen bis auf den Dachboden — verankert am
-  // pannenden Panorama, additiv, mit sanftem Flackern; nur nachts, auf 'low' aus.
-  if (nightW > 0.06 && cityFx > 0.02 && this.quality !== 'low') {
-    const img = this.cityBgFrames[2];
-    if (img && img.width) {
-      const scale = bandH / img.height;
-      const panoW = img.width * scale;
-      const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * prog;
-      const CONES: [number, number, number, number][] = [   // u, v(Lampe), topHalf, botHalf
-        [0.955, 0.44, 5, 34], [0.140, 0.60, 4, 26],
-      ];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (const [u, v, th, bhw] of CONES) {
-        const sx = panX + u * panoW;
-        if (sx < -bhw || sx > VW + bhw) continue;
-        const sy = v * bandH;
-        const flick = 0.86 + 0.14 * Math.sin(t * 0.13 + u * 30) + 0.04 * Math.sin(t * 0.37 + u * 11);
-        const a = 0.14 * nightW * cityFx * flick;
-        const g = ctx.createLinearGradient(0, sy, 0, bandH);
-        g.addColorStop(0, `rgba(255,226,170,${a.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(255,214,150,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(sx - th, sy); ctx.lineTo(sx + th, sy);
-        ctx.lineTo(sx + bhw, bandH); ctx.lineTo(sx - bhw, bandH); ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
   }
 
   // Unter der Bodenlinie (Lücken zwischen Boden-Segmenten): dunkle Tiefe.
@@ -7043,71 +6891,8 @@ function rrPathBg(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
   ctx.closePath();
 }
 
-// Welt 19 „Urlaub": echtes Panorama-Foto als Kulisse, nahtlos gekachelt mit
-// sanftem Parallax. Bis das Bild geladen ist, trägt ein Himmelverlauf.
-// Gebackener, an den Nähten weich überblendeter Urlaubs-Panorama-Streifen.
-// Einmal erzeugt (sobald alle 6 Kacheln geladen sind), danach gecacht. Jede
-// Kachel wird um `overlap` px mit der vorigen überlappt und über eine
-// horizontale Alpha-Rampe eingeblendet → aus harten Szenen-Schnitten wird ein
-// weicher Übergang. Rein statisch → kein Frame-Kostenanteil außer 1 Blit.
-let _vacPanoStrip: HTMLCanvasElement | null = null;
-let _vacPanoStripReady = false;
-let _vacBottomFill = '#c9b784';                    // Farbe zum Auffüllen unter der Bildunterkante
-let _vacTopFill = '#bfe0f2';                        // Bild-Himmelfarbe zum Auffüllen ÜBER der Bildoberkante (Hochsprung-Fix)
-function getVacationPanoStrip(frames: (HTMLImageElement | HTMLCanvasElement | null)[]): HTMLCanvasElement | null {
-  if (_vacPanoStripReady) return _vacPanoStrip;
-  const F = frames;
-  if (!F || F.length === 0) return null;
-  for (let i = 0; i < F.length; i++) { const f = F[i]; if (!f || !(f as HTMLImageElement).width) return null; }
-  const W = (F[0] as HTMLImageElement).width, H = (F[0] as HTMLImageElement).height;
-  // Voll-Höhe (KEIN Crop) — der Weg ist im Bild eingearbeitet und soll erhalten
-  // bleiben. Die N Kacheln werden mit einer schmalen, weichen Naht-Überblendung
-  // (~4 %) zu EINEM Streifen gebacken; die Bilder sind nicht pixelgenau nahtlos,
-  // aber die weiche Naht + der uniforme Vordergrund-Sandstreifen kaschieren das.
-  const ov = Math.round(W * 0.04);
-  const xs = [0];
-  for (let i = 1; i < F.length; i++) xs.push(xs[i - 1] + (W - ov));
-  const stripW = xs[F.length - 1] + W;
-  const cv = document.createElement('canvas'); cv.width = stripW; cv.height = H;
-  const ctx = cv.getContext('2d'); if (!ctx) return null;
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(F[0] as CanvasImageSource, 0, 0);
-  const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
-  const tctx = tmp.getContext('2d');
-  for (let i = 1; i < F.length && tctx; i++) {
-    tctx.clearRect(0, 0, W, H);
-    tctx.globalCompositeOperation = 'source-over';
-    tctx.drawImage(F[i] as CanvasImageSource, 0, 0);
-    tctx.globalCompositeOperation = 'destination-in';
-    const gr = tctx.createLinearGradient(0, 0, W, 0);
-    gr.addColorStop(0, 'rgba(0,0,0,0)');
-    gr.addColorStop(ov / W, 'rgba(0,0,0,1)');
-    gr.addColorStop(1, 'rgba(0,0,0,1)');
-    tctx.fillStyle = gr; tctx.fillRect(0, 0, W, H);
-    tctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(tmp, xs[i], 0);
-  }
-  // Auffüll-Farbe unter der Bildunterkante: die gemessene Kantenfarbe ist oft
-  // grelles Gras-Grün → das wirkt als heller Fremd-Balken unter dem Sandweg.
-  // Deshalb kräftig zu einem warmen, gedämpften Sandton mischen und abdunkeln,
-  // damit der Untergrund ruhig/dezent zurücktritt ("fast weg") statt zu leuchten.
-  try {
-    const d = ctx.getImageData(Math.floor(stripW * 0.5), H - 3, 1, 1).data;
-    const SAND = [176, 156, 116];                  // warmer, entsättigter Sandton
-    const mix = (a: number, s: number) => Math.round((a * 0.35 + s * 0.65) * 0.82);
-    _vacBottomFill = `rgb(${mix(d[0], SAND[0])},${mix(d[1], SAND[1])},${mix(d[2], SAND[2])})`;
-    // Bild-Himmelfarbe (oberste Zeile) → füllt beim Hochspringen den Bereich ÜBER
-    // der Bildoberkante, sodass keine harte Kante über dem Himmel erscheint.
-    const t = ctx.getImageData(Math.floor(stripW * 0.5), 1, 1, 1).data;
-    _vacTopFill = `rgb(${t[0]},${t[1]},${t[2]})`;
-  } catch { /* cross-origin o.ä. → Default behalten */ }
-  _vacPanoStrip = cv; _vacPanoStripReady = true;
-  return cv;
-}
-
-// Solange kein sauberer Foto-Panorama-Satz vorliegt: prozedurale Fallback-Kulisse
-// benutzen (nahtlos garantiert). Auf `true` stellen, sobald neue Bilder eingebaut
-// sind (tools/pano-import.mjs kann das mit umlegen).
+// Die gemalte Urlaubskulisse bringt eigene Palmen und Schirme mit. `true` hält
+// die gezeichneten Doppelgänger aus dem Bild.
 export const USE_VACATION_PHOTO = true;
 
 // Ruhige, prozedurale Sommer-Kulisse: warmer Himmel + Sonne, weich driftende Wolken,
@@ -7187,34 +6972,9 @@ function drawVacationBackground(this: Renderer, camera: Camera) {
   const prog = Math.max(0, Math.min(1, camera.x / span));      // 0 = Levelstart, 1 = Ende
   const prev = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = true;
-  if (USE_VACATION_PHOTO) {
-    // Voll-Höhe-Kulisse mit EINGEARBEITETEM Weg: die illustrierten Szenen werden zu
-    // einem weich überblendeten Streifen gebacken und so gezeichnet, dass der
-    // Vordergrund-Sandstreifen (Weg) auf der Spiel-Bodenlinie liegt — die Figur läuft
-    // darauf, ein separater gezeichneter Weg entfällt. Vertikal ist der Weg an
-    // `groundY` verankert (folgt der Kamera beim Springen, KONSTANTER Maßstab → kein
-    // Zoom); horizontal wird über den Level-Fortschritt geschwenkt (Sand ist gleich-
-    // förmig → Parallax unkritisch fürs „Auf-dem-Weg-Stehen").
-    const strip = getVacationPanoStrip(this.vacationBgFrames);
-    if (strip) {
-      const PATH = 0.885;                             // Höhen-Anteil im Bild, wo der Weg (Sand) liegt — Figur etwas tiefer auf den Weg
-      const s = VH / (0.78 * strip.height);           // konstanter Maßstab, Bild ~1.28× Bildschirmhöhe (Oberkante bleibt beim Springen länger außer Sicht)
-      const drawW = strip.width * s, drawH = strip.height * s;
-      const topY = groundY - PATH * drawH;            // so, dass PATH-Zeile auf groundY liegt
-      const panX = drawW <= VW ? (VW - drawW) / 2 : -(drawW - VW) * prog;
-      ctx.drawImage(strip, 0, 0, strip.width, strip.height, Math.round(panX), Math.round(topY), Math.ceil(drawW), Math.ceil(drawH));
-      // ÜBER der Bildoberkante mit der Himmelfarbe auffüllen → keine harte Kante beim
-      // Hochspringen; UNTER der Unterkante mit dem gedämpften Sandton.
-      const botY = Math.floor(topY + drawH);
-      if (topY > 0) { ctx.fillStyle = _vacTopFill; ctx.fillRect(0, 0, VW, Math.ceil(topY)); }
-      if (botY < VH) { ctx.fillStyle = _vacBottomFill; ctx.fillRect(0, botY, VW, VH - botY); }
-    }
-  } else {
-    // FALLBACK: ruhige, rein prozedural gezeichnete Sommer-Kulisse. Per Definition
-    // NAHTLOS (Canvas-Mathematik, keine Foto-Kacheln) — Übergangslösung, bis die
-    // neuen, sauberen Panorama-Bilder da sind. Zurück auf Foto: USE_VACATION_PHOTO=true.
-    drawVacationProceduralBackdrop(ctx, camera, VW, groundY, this.time, prog);
-  }
+  // Bis die gemalte Kulisse (worldBackdrop) dekodiert ist, trägt diese
+  // nahtlose, rein gezeichnete Sommer-Kulisse.
+  drawVacationProceduralBackdrop(ctx, camera, VW, groundY, this.time, prog);
   ctx.imageSmoothingEnabled = prev;
 
   // #2 · Mittelgrund-Deko: Strandschirme am Sandstrand (nur Tropen/Küste),
@@ -7526,24 +7286,6 @@ function drawTravelCar(ctx: CanvasRenderingContext2D, cx: number, cy: number, s:
   // Scheinwerfer
   ctx.fillStyle = 'rgba(255,240,180,0.95)'; ctx.fillRect(22, -1, 3, 2);
   ctx.restore();
-}
-
-// Blittet EIN Urlaubs-Panorama, an der Bodenlinie verankert. `localFrac` (0..1)
-// schwenkt die Szene über den Abschnitt (0 = linker Rand, 1 = rechter Rand);
-// `alpha` steuert die Überblendung. Kein Kacheln → keine sichtbare Naht.
-function blitVacationPanorama(
-  ctx: CanvasRenderingContext2D, img: HTMLImageElement | null,
-  VW: number, bandH: number, localFrac: number, alpha: number,
-) {
-  if (!img || !img.width || alpha <= 0.01) return;
-  const scale = bandH / img.height;
-  const panoW = img.width * scale;
-  const lf = Math.max(0, Math.min(1, localFrac));
-  const panX = panoW <= VW ? (VW - panoW) / 2 : -(panoW - VW) * lf;
-  const prevA = ctx.globalAlpha;
-  if (alpha < 1) ctx.globalAlpha = alpha;
-  ctx.drawImage(img, 0, 0, img.width, img.height, Math.round(panX), 0, Math.ceil(panoW) + 1, bandH);
-  ctx.globalAlpha = prevA;
 }
 
 export const backgroundsMethods

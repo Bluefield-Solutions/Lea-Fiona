@@ -10,7 +10,7 @@
 // (Wasser/Lava/Stacheln) sind KEINE Landeflächen. Findet echte Sackgassen wie „Weg
 // zu breit", „Flagge auf isoliertem Pfeiler", „unsichtbare Grube" (Welt-19-Bug).
 //
-// Nutzung:  npm run build:standalone && cp dist-standalone/index.html /tmp/real.html
+// Nutzung:  npm run build:standalone
 //           node tools/level-reachability.mjs
 // Exit 0 = alle Level bis zur Flagge erreichbar. Exit ≠0 = mindestens ein Level
 // nicht erreichbar (Details je Level ausgegeben) → vor Release prüfen.
@@ -27,9 +27,9 @@ const standTop = (t) => t !== undefined && (!NONSOLID.has(t) || t === ONEWAY) &&
 const isStand = (t) => (t !== undefined && !NONSOLID.has(t)) || t === ONEWAY;
 const isPassable = (t) => t === undefined || NONSOLID.has(t) || t === ONEWAY; // Figur kann die Zelle betreten
 
-const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE , args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const pg = await b.newPage({ viewport: { width: 554, height: 369 } });
-await pg.goto(process.env.MOVEMENT_HTML || 'file:///tmp/real.html'); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
+await pg.goto(process.env.MOVEMENT_HTML || new URL('../dist-standalone/index.html', import.meta.url).href); await pg.waitForFunction(() => window.__game, { timeout: 20000 });
 
 // ── 1) Sprung-Envelope EINMAL empirisch messen (Standsprung-Höhe + Laufsprung-Weite)
 const env = await pg.evaluate(() => {
@@ -72,7 +72,7 @@ const levels = await pg.evaluate(() => {
     const start = g.level.playerStart ? { c: Math.round(g.level.playerStart.x / TS), r: Math.round(g.level.playerStart.y / TS) } : { c: 2, r: gr - 1 };
     const flag = g.level.flagPosition ? { c: Math.round(g.level.flagPosition.x / TS), r: Math.round(g.level.flagPosition.y / TS) } : { c: W - 3, r: gr - 1 };
     const mp = (g.level.movingPlatforms || []).map(p => ({ col: p.centerCol, row: p.centerRow, w: p.widthTiles, amp: p.amplitudeTiles || 0, path: p.path }));
-    out.push({ hero, idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp });
+    out.push({ hero, idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp, steps: g.level.journey?.steps ?? [] });
   }
   return out;
 });
@@ -93,6 +93,8 @@ function analyse(L, env) {
     if (p.path === 'horizontal') { const r = Math.round(p.row); for (let c = Math.round(p.col - p.amp); c <= Math.round(p.col + p.amp) + p.w - 1; c++) if (c >= 0 && c < W) stand.add(key(r, c)); }
     else { for (let rr = Math.round(p.row - p.amp); rr <= Math.round(p.row + p.amp); rr++) for (let c = p.col; c < p.col + p.w; c++) if (c >= 0 && c < W && rr >= 0 && rr < H) stand.add(key(rr, c)); }
   }
+  // Geräte der Strecken (Fass, Lore, Taktblock, Seil …) melden ihre Haltepunkte selbst.
+  for (const [c, r] of L.steps) if (c >= 0 && c < W && r >= 0 && r < H) stand.add(key(Math.round(r), Math.round(c)));
   // Startzelle: erste Standzelle unter/at start
   const findGround = (c, r) => { for (let rr = Math.max(0, r); rr < H; rr++) if (stand.has(key(rr, c))) return rr; return -1; };
   let sc = L.start.c, sr = findGround(L.start.c, L.start.r - 1); if (sr < 0) { for (let d = 1; d < 6 && sr < 0; d++) { sr = findGround(L.start.c + d, 0); if (sr >= 0) sc = L.start.c + d; else { sr = findGround(L.start.c - d, 0); if (sr >= 0) sc = L.start.c - d; } } }

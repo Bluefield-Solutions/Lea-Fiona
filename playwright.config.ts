@@ -54,7 +54,8 @@ const chromiumExecutable = resolveChromium();
 
 export default defineConfig({
   testDir: './tests',
-  timeout: 15_000,
+  // Three checks share the computer in `npm run qa`, there a click takes twice as long.
+  timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,
   workers: 1,

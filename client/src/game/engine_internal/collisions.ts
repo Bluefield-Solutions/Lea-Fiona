@@ -1,34 +1,11 @@
-import {
-  Entity, Koopa, Goomba, Boss, Bat, Spider, Crab, Kangaroo, Snake,
-  Jellyfish, Fish, Ghost, SpikeBall, Hornet,
-} from '../entities';
+import { Koopa, Boss } from '../entities';
+import { Foe } from '../entities/enemies';
+import { isShellKillable } from '../util/enemy-tags';
 import { ENEMY_KILL_SCORE, GameState, TILE_SIZE } from '../constants';
 import { LEVELS, groundRowOf } from '../level';
 import { audio } from '../audio';
-import { setUnlocked, getStickers, getSettings } from '../storage';
+import { setUnlocked, getStickers } from '../storage';
 import type { GameEngine } from '../engine';
-
-type Ctor = new (...args: any[]) => Entity;
-
-// Shell-kill mechanics table. Membership here mirrors SHELL_KILLABLE in
-// util/enemy-tags (isShellKillable) — that predicate is the trait query
-// for the rest of the codebase; this table additionally carries the
-// per-type vulnerability guard and whether a stomp-particle burst plays.
-// Behavior is preserved 1:1 from the original instanceof chain.
-const SHELL_TARGETS: Array<{ ctor: Ctor; vulnerable: (e: any) => boolean; particles: boolean }> = [
-  { ctor: Goomba,    vulnerable: e => !e.isDead, particles: true },
-  { ctor: Koopa,     vulnerable: () => true,     particles: true },
-  { ctor: Bat,       vulnerable: e => e.active,  particles: false },
-  { ctor: Spider,    vulnerable: e => e.active,  particles: false },
-  { ctor: Crab,      vulnerable: e => !e.isDead, particles: true },
-  { ctor: Kangaroo,  vulnerable: e => !e.isDead, particles: true },
-  { ctor: Snake,     vulnerable: e => !e.isDead, particles: false },
-  { ctor: Jellyfish, vulnerable: e => e.active,  particles: false },
-  { ctor: Fish,      vulnerable: e => e.active,  particles: false },
-  { ctor: Ghost,     vulnerable: e => e.active,  particles: false },
-  { ctor: SpikeBall, vulnerable: e => !e.isDead, particles: true },
-  { ctor: Hornet,    vulnerable: e => !e.isDead, particles: false },
-];
 
 /**
  * One Koopa shell vs every other entity. A live shell kills any enemy it
@@ -46,8 +23,7 @@ export function runShellCollisions(engine: GameEngine, shell: Koopa): void {
     if (entity === shell || !entity.alive) continue;
     if (!shell.intersects(entity)) continue;
 
-    const cfg = SHELL_TARGETS.find(t => entity instanceof t.ctor);
-    if (!cfg || !cfg.vulnerable(entity)) continue;
+    if (!isShellKillable(entity) || !(entity instanceof Foe) || entity.isDead || !entity.awake || entity.ghost) continue;
 
     entity.hitFlash = 7;
     entity.alive = false;
@@ -72,7 +48,7 @@ export function runShellCollisions(engine: GameEngine, shell: Koopa): void {
       audio.playSfx('oneUp');
     }
 
-    if (cfg.particles) {
+    if (entity.grounded) {
       engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height);
     }
   }
@@ -108,9 +84,9 @@ export function runFlagCollision(engine: GameEngine): boolean {
     const bossAlive = engine.entities.some(
       e => e instanceof Boss && !e.isDead && e.alive,
     );
-    if (bossAlive) {
+    if (bossAlive || engine.routine.running) {
       if (engine.renderer.time % 48 === 0) {
-        engine.acquireFloatingText(flagX - 24, flagY + 24, level.theme==='alien' ? 'Erst das Alien besiegen!' : level.theme==='dragon' ? 'Erst den Drachen besiegen!' : 'Erst das Legacy-System besiegen!');
+        engine.particles.push(engine.acquireFloatingText(flagX - 24, flagY + 24, 'Erst das Finale schaffen!'));
       }
       return false;
     }
@@ -121,9 +97,9 @@ export function runFlagCollision(engine: GameEngine): boolean {
     // sobald der Drain durch ist (oder der Spieler "Weiter" drückt).
     engine.setTimeBonus(Math.ceil(engine.time));
     const nextUnlock = Math.min(LEVELS.length, engine.currentLevelIndex + 2);
-    // Mathe-Modus: NICHT automatisch freischalten — das Rechen-Quiz nach dem Level
-    // ist das Tor (eigene Progression über settings.mathUnlocked in der UI).
-    if (!getSettings().mathMode && nextUnlock > engine.unlockedLevels) {
+    // Im Mathe-Modus zählt die Karte settings.mathUnlocked, dort öffnet erst das
+    // Rechen-Quiz. Die Welt gilt trotzdem als geschafft, falls er später aus ist.
+    if (nextUnlock > engine.unlockedLevels) {
       engine.unlockedLevels = nextUnlock;
       setUnlocked(engine.unlockedLevels);
       engine.emitEvent('unlock');

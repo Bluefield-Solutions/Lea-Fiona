@@ -1,47 +1,7 @@
 import { EnemyPose } from './enemyMotion';
 import { TILE_SIZE, TileType, CANVAS_WIDTH, CANVAS_HEIGHT } from './constants.ts';
 import { Camera } from './camera.ts';
-import { BERATER_FRAME_URLS, BERATER_DUCK_URL } from './assets/beraterSprites.ts';
-import { AFFE_FRAME_URLS } from './assets/affeSprites.ts';
-import { PANDA_FRAME_URLS } from './assets/pandaSprites.ts';
-import { ELEFANT_FRAME_URLS } from './assets/elefantSprites.ts';
 import { DRACHE_FRAME_URLS } from './assets/dracheSprites.ts';
-import { DINO_WALK_URLS } from './assets/dinoWalkSprites.ts';
-import { REH_FRAME_URLS } from './assets/rehSprites.ts';
-import { REH_BROWN_FRAME_URLS } from './assets/rehBrownSprites.ts';
-import { SCHAF_FRAME_URLS } from './assets/schafSprites.ts';
-import { SCHILDKROETE_FRAME_URLS } from './assets/schildkroeteSprites.ts';
-import { MAUS_FRAME_URLS } from './assets/mausSprites.ts';
-import { SCHLANGE_FRAME_URLS } from './assets/schlangeSprites.ts';
-import { STEPHAN_FRAME_URLS } from './assets/stephanSprites.ts';
-import { VACATION_BG_URLS } from './assets/vacationBg.ts';
-import { CITY_BG_URLS } from './assets/cityBg.ts';
-import fiona01 from '@assets/fiona_01.webp';
-import fiona02 from '@assets/fiona_02.webp';
-import fiona03 from '@assets/fiona_03.webp';
-import fiona04 from '@assets/fiona_04.webp';
-import fiona05 from '@assets/fiona_05.webp';
-import fiona06 from '@assets/fiona_06.webp';
-import fiona07 from '@assets/fiona_07.webp';
-import fiona08 from '@assets/fiona_08.webp';
-import fiona09 from '@assets/fiona_09.webp';
-import fiona10 from '@assets/fiona_10.webp';
-import fiona11 from '@assets/fiona_11.webp';
-import fiona12 from '@assets/fiona_12.webp';
-import fionaDuck from '@assets/fiona_duck.webp';
-import leaDuck from '@assets/lea_n_duck.webp';
-import leaN00 from '@assets/lea_n00_stand.webp';
-import leaN01 from '@assets/lea_n01_runA.webp';
-import leaN02 from '@assets/lea_n02_runZwA.webp';
-import leaN03 from '@assets/lea_n03_runB.webp';
-import leaN04 from '@assets/lea_n04_runZwB.webp';
-import leaN05 from '@assets/lea_n05_takeoff.webp';
-import leaN06 from '@assets/lea_n06_airborne.webp';
-import leaN07 from '@assets/lea_n07_landing.webp';
-const FIONA_FRAME_PATHS = [fiona01, fiona02, fiona03, fiona04, fiona05, fiona06, fiona07, fiona08, fiona09, fiona10, fiona11, fiona12];
-// Neues Lea-Set (dünne Figur). Reihenfolge = pickPlayerFrame-Lea-Mapping:
-// 0=Stand 1=LaufA 2=ZwischenA 3=LaufB 4=ZwischenB 5=Absprung 6=Flugphase 7=Landung
-const LEA_FRAME_PATHS = [leaN00, leaN01, leaN02, leaN03, leaN04, leaN05, leaN06, leaN07];
 
 import { backgroundsMethods } from './renderer/backgrounds.ts';
 import { bgLayersMethods } from './renderer/bg-layers.ts';
@@ -57,8 +17,7 @@ import { tilesPlushMethods } from './renderer/tiles-plush.ts';
 import { tilesTrampolineMethods } from './renderer/tiles-trampoline.ts';
 import { tilesForestMethods } from './renderer/tiles-forest.ts';
 import { playerMethods } from './renderer/player.ts';
-import { enemiesCoreMethods } from './renderer/enemies-core.ts';
-import { enemiesExtraMethods } from './renderer/enemies-extra.ts';
+import { hazardMethods } from './renderer/hazards.ts';
 import { itemsMethods } from './renderer/items.ts';
 import { effectsMethods } from './renderer/effects.ts';
 import { hudMethods } from './renderer/hud.ts';
@@ -103,11 +62,16 @@ export class Renderer {
   poseTime = 0;
   readonly enemyPose=new EnemyPose();
   heroPose: ReturnType<import('./heroMotion').HeroMotion['sample']> | null = null;
-  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0 };
+  /** Wings on the hero's back, drawn behind the figure and moved by it. */
+  heroMantle: ((c: CanvasRenderingContext2D, w: number, h: number) => void) | null = null;
+  heroOutfit: import('./outfit').Outfit|null = null;
+  heroAnchor = { active:false, headX:0, crownY:0, eyeY:0, neckY:0, tilt:0, turn:1, handX:0, handY:0 };
   heroFacing=1;
   stillScenery = false;
   cachedGrade = true;
   heroLight=0;
+  /** Called once the scenery is painted, before the play surface. For measurements. */
+  afterBackdrop?: () => void;
   lowCeiling = false;
   jungleCoinPhase = 0;
   playerLean = 0; // geglätteter Bewegungs-Tilt der Spielfigur
@@ -139,41 +103,8 @@ export class Renderer {
   // Effekt-Helfer (Faux-Licht, interaktives Gras) drosseln/deaktivieren sich
   // bei 'low'. Default 'high' bis die Engine den echten Wert pusht.
   quality: 'low' | 'mid' | 'high' = 'high';
-  // Player animation: 12 frames per character (stand → run A/B → jump →
-  // air → landing). Fiona = small/base form, Lea = powered form.
-  fionaFrames: (HTMLImageElement | null)[] = new Array(12).fill(null);
-  leaFrames: (HTMLImageElement | null)[] = new Array(8).fill(null);
-  // Echte Duck-Sprites. Sobald geladen, wird beim Ducken das jeweilige
-  // Sprite gezeichnet, statt die Steh-Pose vertikal zu stauchen.
-  fionaDuckArr: (HTMLImageElement | null)[] = [null];
-  leaDuckArr: (HTMLImageElement | null)[] = [null];
-  // Welt-13-Berater: eigenes 12-Frame-Set + Duck (immer in Welt 13 verwendet).
-  beraterFrames: (HTMLImageElement | null)[] = new Array(12).fill(null);
-  beraterDuckArr: (HTMLImageElement | null)[] = [null];
-  // Plüsch-Welt: Äffchen-Sprites (User-Upload). 0 idle · 1-4 laufen · 5 auf ·
-  // 6 apex · 7 fallend · 8 ducken.
-  affeFrames: (HTMLImageElement | null)[] = new Array(9).fill(null);
-  // Plüsch-Welt: Panda-Sprites (große Form, Süßigkeit). Gleiche Index-Belegung.
-  pandaFrames: (HTMLImageElement | null)[] = new Array(9).fill(null);
-  // Plüsch-Welt: Elefant-Sprites (Feuerblume-Form). Gleiche Index-Belegung.
-  elefantFrames: (HTMLImageElement | null)[] = new Array(9).fill(null);
   // Welt 16: Drachen-Boss-Sprites. 0-3 Laufzyklus · 4 Brüllen.
   dracheFrames: (HTMLImageElement | null)[] = new Array(5).fill(null);
-  dinoWalkFrames: (HTMLImageElement | null)[] = new Array(6).fill(null);
-  // Wald: Eisreh-Gegner. 0 stand · 1-2 walk · 3 run · 4-5 leap · 6 recovery.
-  rehFrames: (HTMLImageElement | null)[] = new Array(7).fill(null);
-  // Wald: braunes Reh (gleiche Frame-Reihenfolge wie das Eisreh).
-  rehBrownFrames: (HTMLImageElement | null)[] = new Array(7).fill(null);
-  // Wolkenwelt: Schaf · Tiefsee: Schildkröte · Wiese: Maus (je 10 Frames).
-  schafFrames: (HTMLImageElement | null)[] = new Array(10).fill(null);
-  turtleFrames: (HTMLImageElement | null)[] = new Array(10).fill(null);
-  mausFrames: (HTMLImageElement | null)[] = new Array(10).fill(null);
-  // Australien: Schlangen-Boss (10 Frames, Lunge-Attacke).
-  schlangeFrames: (HTMLImageElement | null)[] = new Array(10).fill(null);
-  // Welt 19 „Urlaub": Stephan-Spielfigur (15 Frames) + 3 Panorama-Hintergründe.
-  stephanFrames: (HTMLImageElement | null)[] = new Array(15).fill(null);
-  vacationBgFrames: (HTMLImageElement | null)[] = new Array(VACATION_BG_URLS.length).fill(null);
-  cityBgFrames: (HTMLImageElement | null)[] = new Array(3).fill(null);
   // Welche Urlaubs-Kulisse (0 Alpen · 1 Tropen · 2 Küste) — pro Abschnitt/Level setzbar.
   vacationBgIndex = 0;
   // Stadt: „Näherkommen"-Puls des schwarzen Monsters (0..1, klingt weich ab).
@@ -195,20 +126,6 @@ export class Renderer {
       step: number; bw: number; baseY: number; hMin: number; hVar: number; N: number;
     }>;
   } | null = null;
-  // Avatar/preview still draws a single standing image (Lea's stand frame).
-  playerImage: HTMLImageElement | null = null;
-  playerImageLoaded = false;
-  playerOffscreen: HTMLCanvasElement | null = null;
-  playerOffCtx: CanvasRenderingContext2D | null = null;
-  // DPR the offscreen buffer is currently sized for. Tracked so we can
-  // re-allocate when the device pixel ratio changes (window moved between
-  // displays) and so the player sprite stays crisp on retina screens.
-  playerOffDpr = 1;
-  // Grafik-Feinschliff: Silhouetten-Puffer für das Spieler-Rim-Light (getönte
-  // Umriss-Kopie, leicht vergrößert hinter den Sprite geblittet → Lesbarkeit vor
-  // unruhigen Hintergründen). Nur die Figur → eine Extra-Blit-Kette/Frame.
-  playerRimOffscreen: HTMLCanvasElement | null = null;
-  playerRimCtx: CanvasRenderingContext2D | null = null;
   // Sun rendering cache (originally near drawSun)
   sunCache: HTMLCanvasElement | null = null;
   sunCacheX = 0;
@@ -238,233 +155,13 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     // Pixel-perfect: disable smoothing globally on the main context.
     this.ctx.imageSmoothingEnabled = false;
-    // Load the 12-frame animation sets. Frames are pre-processed (clean
-    // alpha, uniform crop), so a plain Image load is enough — no bg-keying.
-    FIONA_FRAME_PATHS.forEach((p, i) => this.loadFrame(p, this.fionaFrames, i));
-    LEA_FRAME_PATHS.forEach((p, i) => this.loadFrame(p, this.leaFrames, i));
-    this.loadFrame(fionaDuck, this.fionaDuckArr, 0);
-    this.loadFrame(leaDuck, this.leaDuckArr, 0);
-    BERATER_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.beraterFrames, i));
-    AFFE_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.affeFrames, i));
-    PANDA_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.pandaFrames, i));
-    ELEFANT_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.elefantFrames, i));
     DRACHE_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.dracheFrames, i));
-    DINO_WALK_URLS.forEach((p, i) => this.loadFrame(p, this.dinoWalkFrames, i));
-    REH_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.rehFrames, i));
-    REH_BROWN_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.rehBrownFrames, i));
-    SCHAF_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.schafFrames, i));
-    SCHILDKROETE_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.turtleFrames, i));
-    MAUS_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.mausFrames, i));
-    SCHLANGE_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.schlangeFrames, i));
-    STEPHAN_FRAME_URLS.forEach((p, i) => this.loadFrame(p, this.stephanFrames, i));
-    VACATION_BG_URLS.forEach((p, i) => this.loadFrame(p, this.vacationBgFrames, i));
-    CITY_BG_URLS.forEach((p, i) => this.loadFrame(p, this.cityBgFrames, i));
-    this.loadFrame(BERATER_DUCK_URL, this.beraterDuckArr, 0);
   }
 
   loadFrame(path: string, arr: (HTMLImageElement | null)[], idx: number) {
     const img = new Image();
-    img.onload = () => {
-      arr[idx] = img;
-      // Lea's stand frame doubles as the menu/profile avatar.
-      if (arr === this.leaFrames && idx === 0) {
-        this.playerImage = img;
-        this.playerImageLoaded = true;
-      }
-    };
+    img.onload = () => { arr[idx] = img; };
     img.src = path;
-  }
-
-  loadPlayerSprite(spritePath: string, onLoaded: (img: HTMLImageElement) => void) {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.width;
-      const h = img.height;
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = w;
-      srcCanvas.height = h;
-      const srcCtx = srcCanvas.getContext('2d')!;
-      srcCtx.drawImage(img, 0, 0);
-
-      const imageData = srcCtx.getImageData(0, 0, w, h);
-      const data = imageData.data;
-
-      // Pixels with alpha below this are treated as fully transparent.
-      const ALPHA_THRESHOLD = 32;
-
-      // ── Step 1: alpha-halo cleanup ─────────────────────────────────────
-      // Source PNGs from common image-export pipelines ship with a real
-      // alpha channel where almost every pixel has *some* non-zero alpha
-      // (anti-aliasing halo). Without clamping, the bbox pass would grab
-      // nearly the full image instead of the character. Detect an existing
-      // alpha channel and clamp near-transparent pixels to fully
-      // transparent.
-      let hasRealAlpha = false;
-      for (let i = 3; i < data.length; i += 4) {
-        const a = data[i];
-        if (a > 0 && a < 250) { hasRealAlpha = true; break; }
-      }
-      if (hasRealAlpha) {
-        for (let i = 3; i < data.length; i += 4) {
-          if (data[i] < ALPHA_THRESHOLD) data[i] = 0;
-        }
-      }
-
-      // ── Step 2: auto-detect dominant background colors from the border ─
-      // Sample every border pixel and bucket its colour into a coarse RGB
-      // cube (16 levels per channel). Any bucket that covers ≥5 % of the
-      // border is treated as a background colour, so this works for
-      // white/blue/green/etc. backgrounds without per-image tuning.
-      const bucketCounts = new Map<
-        number,
-        { r: number; g: number; b: number; count: number }
-      >();
-      let borderOpaqueCount = 0;
-      const sampleEdge = (x: number, y: number) => {
-        const i = (y * w + x) * 4;
-        const a = data[i + 3];
-        if (a < ALPHA_THRESHOLD) return;
-        borderOpaqueCount++;
-        const r = data[i], g = data[i + 1], b = data[i + 2];
-        const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-        const entry = bucketCounts.get(key);
-        if (entry) {
-          entry.r += r; entry.g += g; entry.b += b; entry.count++;
-        } else {
-          bucketCounts.set(key, { r, g, b, count: 1 });
-        }
-      };
-      for (let x = 0; x < w; x++) { sampleEdge(x, 0); sampleEdge(x, h - 1); }
-      for (let y = 0; y < h; y++) { sampleEdge(0, y); sampleEdge(w - 1, y); }
-
-      const bgColors: { r: number; g: number; b: number }[] = [];
-      if (borderOpaqueCount > 0) {
-        for (const e of bucketCounts.values()) {
-          if (e.count / borderOpaqueCount >= 0.05) {
-            bgColors.push({
-              r: e.r / e.count,
-              g: e.g / e.count,
-              b: e.b / e.count,
-            });
-          }
-        }
-      }
-
-      // Tolerance in squared-RGB distance for "same as background".
-      const COLOR_DIST_SQ = 45 * 45;
-      const isBackground = (i: number) => {
-        const a = data[i + 3];
-        // Already-transparent pixels count as background so the flood-fill
-        // can travel through alpha gaps to reach interior pockets.
-        if (a < ALPHA_THRESHOLD) return true;
-        const r = data[i], g = data[i + 1], b = data[i + 2];
-        for (const c of bgColors) {
-          const dr = r - c.r, dg = g - c.g, db = b - c.b;
-          if (dr * dr + dg * dg + db * db < COLOR_DIST_SQ) return true;
-        }
-        // Safety-net heuristics for typical export backgrounds even when
-        // they aren't the *dominant* border colour (e.g. a thin frame).
-        if (r < 25 && g < 25 && b < 25) return true;            // near-black
-        if (r > 220 && g > 220 && b > 220) return true;          // near-white
-        if (r > 200 && g < 60 && b < 60) return true;            // pure red
-        if (r > 200 && g > 200 && b < 60) return true;           // pure yellow
-        if (r < 60 && g > 180 && b < 80) return true;            // chroma green
-        return false;
-      };
-
-      // ── Step 3: flood-fill background from all four borders ────────────
-      const visited = new Uint8Array(w * h);
-      const queue: number[] = [];
-      const enqueueIfBg = (idx: number) => {
-        if (!visited[idx] && isBackground(idx * 4)) {
-          visited[idx] = 1;
-          queue.push(idx);
-        }
-      };
-      for (let x = 0; x < w; x++) {
-        enqueueIfBg(x);
-        enqueueIfBg((h - 1) * w + x);
-      }
-      for (let y = 0; y < h; y++) {
-        enqueueIfBg(y * w);
-        enqueueIfBg(y * w + (w - 1));
-      }
-
-      let qi = 0;
-      while (qi < queue.length) {
-        const idx = queue[qi++];
-        const px = idx % w;
-        const py = Math.floor(idx / w);
-        data[idx * 4 + 3] = 0;
-
-        const neighbors = [
-          px > 0 ? idx - 1 : -1,
-          px < w - 1 ? idx + 1 : -1,
-          py > 0 ? idx - w : -1,
-          py < h - 1 ? idx + w : -1,
-        ];
-        for (const ni of neighbors) {
-          if (ni >= 0 && !visited[ni] && isBackground(ni * 4)) {
-            visited[ni] = 1;
-            queue.push(ni);
-          }
-        }
-      }
-
-      srcCtx.putImageData(imageData, 0, 0);
-
-      // ── Step 4: compute tight crop bbox ────────────────────────────────
-      let minX = w, minY = h, maxX = 0, maxY = 0;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (data[(y * w + x) * 4 + 3] >= ALPHA_THRESHOLD) {
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      // Safety net: degenerate bbox (e.g. fully-transparent input) → fall
-      // back to the full image instead of dividing by zero or cropping
-      // nothing.
-      if (minX > maxX || minY > maxY) {
-        minX = 0; minY = 0; maxX = w - 1; maxY = h - 1;
-      }
-
-      const cropW = maxX - minX + 1;
-      const cropH = maxY - minY + 1;
-
-      // Dev-mode warning when the bbox stays suspiciously close to the
-      // full source image — almost always a sign that background detection
-      // failed and the sprite will appear to "float" above the ground.
-      if (import.meta.env.DEV) {
-        const areaRatio = (cropW * cropH) / (w * h);
-        if (areaRatio > 0.9) {
-          console.warn(
-            `[loadPlayerSprite] Suspicious crop for "${spritePath}": ` +
-            `bbox ${cropW}×${cropH} of ${w}×${h} ` +
-            `(${(areaRatio * 100).toFixed(1)}% area). ` +
-            `Background detection may have failed — check that the source ` +
-            `PNG has a uniform background colour or a real alpha channel. ` +
-            `See docs/player-sprite-guidelines.md for requirements.`
-          );
-        }
-      }
-
-      const cropCanvas = document.createElement('canvas');
-      cropCanvas.width = cropW;
-      cropCanvas.height = cropH;
-      const cropCtx = cropCanvas.getContext('2d')!;
-      cropCtx.drawImage(srcCanvas, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
-
-      const cleanImg = new Image();
-      cleanImg.onload = () => {
-        onLoaded(cleanImg);
-      };
-      cleanImg.src = cropCanvas.toDataURL();
-    };
-    img.src = spritePath;
   }
 
   clear() {
@@ -607,8 +304,7 @@ export interface Renderer
     Methods<typeof tilesTrampolineMethods>,
     Methods<typeof tilesForestMethods>,
     Methods<typeof playerMethods>,
-    Methods<typeof enemiesCoreMethods>,
-    Methods<typeof enemiesExtraMethods>,
+    Methods<typeof hazardMethods>,
     Methods<typeof itemsMethods>,
     Methods<typeof effectsMethods>,
     Methods<typeof hudMethods>,
@@ -630,8 +326,7 @@ Object.assign(
   tilesTrampolineMethods,
   tilesForestMethods,
   playerMethods,
-  enemiesCoreMethods,
-  enemiesExtraMethods,
+  hazardMethods,
   itemsMethods,
   effectsMethods,
   hudMethods,

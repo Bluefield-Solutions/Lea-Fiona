@@ -21,10 +21,9 @@ import { test, expect, Page } from '@playwright/test';
 const TILE = 32;
 // Jungle level (level 1) layout used by the tests:
 //   width 240 cols, height 15 rows, ground = height - 2 = 13
-//   Solid ground tiles fill row 13 (y = 416).
-//   Player is small (height 68), so y = 416 - 68 = 348 means "feet on ground".
-const GROUND_Y = 13 * TILE;          // top of the ground row, in world px
-const PLAYER_FEET_Y = GROUND_Y - 68; // player.y when standing on the ground
+//   The ground starts at g.floorY; the row depends on the height of the map.
+//   Never hard-code the resulting y: hero height changes with the art.
+//   Place heroes with y = g.floorY - p.height.
 
 /**
  * Common preamble: load the page, wait for the engine to be exposed on
@@ -67,7 +66,7 @@ async function clearEntities(page: Page) {
 }
 
 test.describe('Mario-feel movement regressions', () => {
-  test('P-Meter charges after ~1s of sustained sprint and HUD shows "P!"', async ({ page }) => {
+  test('P-Meter charges after ~1s of sustained sprint and the HUD shows it', async ({ page }) => {
     await bootEngine(page);
     // Clear enemies so the sprint can't be interrupted by a stomp/hit
     // partway through the 60-frame charge window.
@@ -81,7 +80,7 @@ test.describe('Mario-feel movement regressions', () => {
       const p = g.player;
       g.physics.terrainHills = []; // Isolate the 60-frame charge on level ground.
       p.x = 100;
-      p.y = 348;          // PLAYER_FEET_Y
+      p.y = g.floorY - p.height;
       p.velX = 6.8;       // PLAYER_RUN_SPEED — start saturated
       p.velY = 0;
       p.onGround = true;
@@ -99,13 +98,8 @@ test.describe('Mario-feel movement regressions', () => {
     expect(initial.isPCharged, 'isPCharged should flip true after 60 frames of sprinting').toBe(true);
     expect(initial.runChargePct).toBeGreaterThanOrEqual(0.99);
 
-    // HUD reflects the charged P-meter as "P!" (vs. plain "P" while charging).
-    // game.tsx polls engine.getStats() every 250ms, so we use Playwright's
-    // auto-retrying matcher with a generous-but-still-fast timeout instead
-    // of a single innerText() snapshot that could race the poll.
-    await expect(page.locator('[data-testid="text-pmeter"]')).toContainText('P!', {
-      timeout: 2000,
-    });
+    // The sprint bar in the HUD fills up. game.tsx asks every 250 ms.
+    await expect(page.getByTestId('text-pmeter')).toHaveAttribute('data-full', 'true', { timeout: 2000 });
   });
 
   test('P-Meter-charged jump reaches a higher peak than a non-charged jump', async ({ page }) => {
@@ -120,7 +114,7 @@ test.describe('Mario-feel movement regressions', () => {
         const g: any = (window as any).__game;
         const p = g.player;
         p.x = 200;
-        p.y = 348;
+        p.y = g.floorY - p.height;
         p.velX = 0;
         p.velY = 0;
         p.onGround = true;
@@ -150,7 +144,7 @@ test.describe('Mario-feel movement regressions', () => {
           if (i === 12) g.input.keys.set(' ', false);
           if (p.velY > 0 && p.y >= peakY + 1) break;
         }
-        return { peakY, jumpFromY: 348 };
+        return { peakY, jumpFromY: g.floorY - p.height };
       }, charged);
 
     const noP = await runJump(false);
@@ -172,7 +166,7 @@ test.describe('Mario-feel movement regressions', () => {
       const g: any = (window as any).__game;
       const p = g.player;
       p.x = 200;
-      p.y = 348;
+      p.y = g.floorY - p.height;
       p.velX = 5;       // > PLAYER_SPEED (3.5) → slide-eligible
       p.velY = 0;
       p.onGround = true;
@@ -270,8 +264,7 @@ test.describe('Mario-feel movement regressions', () => {
         p.invincibleTimer = 0;
         p.isJumping = true;
         p.jumpHeld = false;
-        // Spawn a goomba on the flat ground. ground row = 13, y = 416.
-        // Goomba is 28 px tall → spawn at y = 416 - 28 = 388.
+        // A goomba below the player; it need not touch the ground.
         return g.testSpawnGoomba(gx, 388);
       };
 
@@ -347,7 +340,7 @@ test.describe('Mario-feel movement regressions', () => {
     const afterPass = await page.evaluate(() => {
       const g: any = (window as any).__game;
       g.player.x = g.checkpointSpawn.x + 8;
-      g.player.y = 348;
+      g.player.y = g.floorY - g.player.height;
       g.player.velX = 0;
       g.player.velY = 0;
       g.player.onGround = true;
@@ -463,6 +456,9 @@ test.describe('Mario-feel movement regressions', () => {
     // Spieler an die Flagge teleportieren und LEVEL_COMPLETE auslösen.
     const result = await page.evaluate(() => {
       const g: any = (window as any).__game;
+      // The finale is over: the gate in front of the flag is open.
+      g.entities = g.entities.filter((e: any) => !e.maxHp);
+      g.testStep(1);
       g.player.x = g.level.flagPosition.x;
       g.player.y = g.level.flagPosition.y;
       g.testStep(2); // Flag-Touch + setTimeBonus

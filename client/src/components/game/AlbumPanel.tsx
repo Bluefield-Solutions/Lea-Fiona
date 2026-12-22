@@ -1,5 +1,8 @@
 import { LEVELS } from '../../game/level';
 import { ACHIEVEMENTS } from '../../game/achievements';
+import { Badge } from './Badge';
+import { StarRow } from './WorldMap';
+import { Coin } from './HeroShop';
 import type { AchievementDef } from '../../game/achievements';
 import { getSpecialCoinsCollected, getLevelStars } from '../../game/storage';
 
@@ -23,10 +26,10 @@ function categoryOf(id: string): 'worlds' | 'collect' | 'tricks' {
   if (id.startsWith('coins_') || COLLECT_IDS.has(id)) return 'collect';
   return 'tricks';
 }
-const GROUPS: { key: 'worlds' | 'collect' | 'tricks'; title: string; icon: string }[] = [
-  { key: 'worlds', title: 'Welten', icon: '🗺️' },
-  { key: 'collect', title: 'Sammel-Ziele', icon: '🎒' },
-  { key: 'tricks', title: 'Kunststücke', icon: '✨' },
+const GROUPS: { key: 'worlds' | 'collect' | 'tricks'; title: string }[] = [
+  { key: 'worlds', title: 'Welten' },
+  { key: 'collect', title: 'Sammel-Ziele' },
+  { key: 'tricks', title: 'Kunststücke' },
 ];
 
 export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
@@ -61,7 +64,7 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
             : 'rgba(255,255,255,0.06)',
           border: `3px solid ${have ? '#ffd54a' : 'rgba(255,255,255,0.16)'}`,
           boxShadow: have ? '0 4px 14px rgba(255,158,199,0.35)' : 'none',
-          opacity: have ? 1 : 0.6, textAlign: 'center',
+          textAlign: 'center',
         }}
       >
         {have && (
@@ -71,18 +74,12 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
             animation: 'albumShine 3.2s ease-in-out infinite', pointerEvents: 'none',
           }} />
         )}
-        <div style={{
-          fontSize: 42, marginBottom: 6, lineHeight: 1,
-          filter: have ? 'drop-shadow(0 2px 3px rgba(0,0,0,0.15))' : 'grayscale(1)',
-          animation: have ? 'albumPop 0.4s ease both' : 'none',
-        }}>
-          {have ? a.icon : '❔'}
-        </div>
-        <div style={{ fontSize: 12, fontWeight: 800, color: have ? '#6a4a1a' : 'rgba(255,255,255,0.6)', lineHeight: 1.15 }}>
+        <Badge id={a.id} on={have} size={66}/>
+        <div style={{ fontSize: 15, marginTop: 9, fontWeight: 800, color: have ? '#6a4a1a' : 'rgba(255,255,255,0.6)', lineHeight: 1.15 }}>
           {a.name}
         </div>
-        <div style={{ fontSize: 10, color: have ? 'rgba(90,70,30,0.75)' : 'rgba(255,255,255,0.5)', marginTop: 3, lineHeight: 1.2 }}>
-          {have ? a.description : '❓ Noch zu finden'}
+        <div style={{ fontSize: 14, color: have ? '#5a4420' : 'rgba(255,255,255,0.75)', marginTop: 3, lineHeight: 1.2 }}>
+          {have ? a.description : 'Noch zu finden'}
         </div>
       </div>
     );
@@ -106,8 +103,8 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
 
       {/* Fortschrittsbalken */}
       <div style={{ marginBottom: 14 }}>
-        <p data-testid="text-album-progress" style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 800, color: '#ffd54a' }}>
-          ⭐ {got} von {total} Stickern gefunden!
+        <p data-testid="text-album-progress" style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#ffd54a' }}>
+          {got} von {total} Stickern gefunden!
         </p>
         <div style={{
           height: 18, borderRadius: 999, background: 'rgba(255,255,255,0.14)',
@@ -129,13 +126,13 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
         const gGot = list.filter(a => set.has(a.id)).length;
         return (
           <div key={g.key} style={{ marginBottom: 18 }}>
-            <h3 style={{ margin: '4px 0 8px', fontSize: 15, fontWeight: 800, color: '#ffd54a', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>{g.icon} {g.title}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.6)' }}>{gGot}/{list.length}</span>
+            <h3 style={{ margin: '4px 0 8px', fontSize: 18, fontWeight: 800, color: '#ffd54a', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>{g.title}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: 'rgba(255,255,255,0.75)' }}>{gGot}/{list.length}</span>
             </h3>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(138px, 1fr))',
               gap: 12,
             }}>
               {list.map(renderSticker)}
@@ -145,10 +142,10 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
       })}
 
       {/* Sonder-Münzen pro Welt */}
-      <h3 style={{ margin: '4px 0 4px', fontSize: 15, fontWeight: 800, color: '#ffd54a' }}>🪙 Sonder-Münzen</h3>
+      <h3 style={{ margin: '4px 0 4px', fontSize: 18, fontWeight: 800, color: '#ffd54a' }}>Große Münzen</h3>
       <p
         data-testid="text-album-special-coins"
-        style={{ margin: '0 0 10px', fontSize: 12, color: 'rgba(255,255,255,0.8)' }}
+        style={{ margin: '0 0 10px', fontSize: 15, color: 'rgba(255,255,255,0.8)' }}
       >
         Münzen: {totalCoins} / {LEVELS.length * 3} · Sterne: {totalStars} / {LEVELS.length * 3}
       </p>
@@ -156,7 +153,7 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
         data-testid="grid-album-special-coins"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
           gap: 8,
         }}
       >
@@ -172,19 +169,15 @@ export function AlbumPanel({ unlocked }: { unlocked: string[] }) {
                 padding: 9, borderRadius: 12,
                 background: done ? 'linear-gradient(160deg,rgba(255,215,74,0.22),rgba(255,158,199,0.18))' : 'rgba(0,0,0,0.3)',
                 border: `2px solid ${done ? '#ffd54a' : 'rgba(255,255,255,0.12)'}`,
-                fontSize: 11, color: 'rgba(255,255,255,0.9)',
+                fontSize: 15, color: '#fff',
               }}
             >
-              <div style={{ fontWeight: 'bold', marginBottom: 5, fontSize: 11, lineHeight: 1.1 }}>
-                {done ? '🎉 ' : ''}{i + 1}. {lv.name.replace(/^World \d+:\s*/, '')}
+              <div style={{ fontWeight: 'bold', marginBottom: 5, fontSize: 15, lineHeight: 1.1 }}>
+                {i + 1}. {lv.name.replace(/^World \d+:\s*/, '')}
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                <span style={{ letterSpacing: 2, fontSize: 14 }}>
-                  {sc.map((gc, k) => <span key={k}>{gc ? '🪙' : '·'}</span>)}
-                </span>
-                <span style={{ color: stars > 0 ? '#ffd54a' : 'rgba(255,255,255,0.3)', fontSize: 13 }}>
-                  {'★'.repeat(stars)}{'☆'.repeat(3 - stars)}
-                </span>
+                <span style={{ display: 'inline-flex', gap: 3 }}>{sc.map((gc, k) => <span key={k} style={{ opacity: gc ? 1 : .22, filter: gc ? 'none' : 'grayscale(1)' }}><Coin/></span>)}</span>
+                <StarRow n={stars}/>
               </div>
             </div>
           );

@@ -8,7 +8,7 @@ export const tween=(a:Point,b:Point,t:number)=>({x:mix(a.x,b.x,t),y:mix(a.y,b.y,
 
 // The two links keep their lengths, even with a fully tucked knee. Keep a
 // little flex at extension to avoid an abrupt reversal of joint velocity.
-function hinge(root:Point,goal:Point,len:number,bend:number) {
+export function hinge(root:Point,goal:Point,len:number,bend:number) {
   const dx=goal.x-root.x,dy=goal.y-root.y;
   const dist=Math.hypot(dx,dy);
   const reach=clamp(dist,.12*len,1.995*len);
@@ -24,7 +24,7 @@ function curve(a:number,b:number,u:number,v:number,t:number) {
   return a+t*(u+t*(3*(b-a)-2*u-v+t*(2*(a-b)+u+v)));
 }
 
-const smooth=(t:number)=>clamp(t)**2*(3-2*clamp(t));
+export const smooth=(t:number)=>clamp(t)**2*(3-2*clamp(t));
 const rad=Math.PI/180;
 
 // Sagittal-plane angles, measured from the downward vertical. A free leg
@@ -48,7 +48,7 @@ function sample(track:number[],phase:number){
   return curve(a,b,(b-before)*.5,(after-a)*.5,u-i)*rad;
 }
 
-export function stepAt(cycle:number,period:number,pace:number) {
+export function stepAt(cycle:number,period:number,pace:number,sprint=jog) {
   const phase=cycle-Math.floor(cycle);
   const distance=(phase>.5?phase-1:phase)*period;
   const run=smooth((pace-.16)/.65);
@@ -56,9 +56,9 @@ export function stepAt(cycle:number,period:number,pace:number) {
   // distant ankle target used to pull both knees nearly straight.
   const contact=mix(9.1,7,run);
   const free=smooth((Math.abs(distance)-contact*.72)/(contact*.92));
-  const thigh=mix(sample(walk.thigh,phase),sample(jog.thigh,phase),run);
-  const shin=mix(sample(walk.shin,phase),sample(jog.shin,phase),run);
-  const roll=mix(sample(walk.shoe,phase),sample(jog.shoe,phase),run)*free;
+  const thigh=mix(sample(walk.thigh,phase),sample(sprint.thigh,phase),run);
+  const shin=mix(sample(walk.shin,phase),sample(sprint.shin,phase),run);
+  const roll=mix(sample(walk.shoe,phase),sample(sprint.shoe,phase),run)*free;
   return {thigh,shin,roll,free,distance};
 }
 
@@ -68,18 +68,17 @@ export function signature(m:Pose,row:number,suit:boolean,progress:number,powered
   const action=smooth(progress*6)*smooth((1-progress)*6);
   const apex=smooth(1-Math.abs(m.vertical+1)/10)*m.leap*m.air*(1-m.brace);
   const accent=Math.max(suit?apex:.34*apex,action);
-  const wheel=row===0 && (powered || suit) ? action : 0;
-  const split=row===0 ? Math.max(suit?apex:0,wheel*.72) : 0;
   const beat=progress*3*Math.PI;
-  const hop=(row===1 || (!powered && !suit))?Math.sin(beat)**2:0;
+  // The gymnast has figures of her own, see HeroMotion.
+  const hop=row && (row===1 || (!powered && !suit))?Math.sin(beat)**2:0;
   const swing=progress>0 ? Math.sin(progress*tau-Math.PI*.5)*.5+.5 : apex;
-  return {row,progress,action,accent,wheel,split,hop,swing,apex};
+  return {row,progress,action,accent,hop,swing,apex};
 }
 export type Signature=ReturnType<typeof signature>;
 
 // A hand holds one point on the rope for half a cycle. Traversing the
 // same path in reverse on descent keeps both hands in sync with the rope.
-function hold(phase:number) {
+export function hold(phase:number) {
   const f=phase-Math.floor(phase);
   return f<.5 ? (f-.25)*44 : curve(11,-11,22,22,(f-.5)*2);
 }
@@ -96,7 +95,7 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
   const transfer=.9*m.twist-m.drive*1.2-m.recoil*1.6;
   const hip={x:transfer-3.2*m.balance-3.8*crouch-6*m.slide+2*m.brake-4*m.wall-6*m.swim+2*lunge,
     y:-(2*len+4.6)-breath*.18-spring+m.spring+1.6*m.turn+2.6*m.brake
-      +m.load*2.35+m.drive*1.7+m.recoil*1.8+m.coast*1.5+m.balance*1.35+crouch*11.7+m.slide*17.4+m.dive*4.7+s.wheel*3+m.impact*1.6+3*lunge};
+      +m.load*2.35+m.drive*1.7+m.recoil*1.8+m.coast*1.5+m.balance*1.35+crouch*11.7+m.slide*17.4+m.dive*4.7+m.impact*1.6+3*lunge};
   hip.y=Math.min(-10,hip.y);
   const drive=smooth(.56-m.vertical*.047);
   const activity=Math.max(m.air,m.climb,m.swim,m.grip,m.slide,m.wall,m.dive,m.glide,s.action);
@@ -181,12 +180,6 @@ export function legs(m:Pose,style:typeof styles.lea,adult:boolean,breath:number,
     const shin=Math.atan2(chain.tip.x-chain.joint.x,chain.tip.y-chain.joint.y);
     let upper=mix(thigh,f.foot.thigh,free);
     let lower=mix(shin,f.foot.shin,free);
-    if(s.split>0){
-      const sign=side*m.lead;
-      upper=mix(upper,sign>0?1.68:-1.27,s.split);
-      lower=mix(lower,sign>0?1.42:-1.54,s.split);
-      f.roll=mix(f.roll,sign>0?.26:1.04,s.split);
-    }
     const joint=polar(root,upper,len);
     const tip=polar(joint,lower,len);
     // Keep the sole tangent to the floor while changing from joint
@@ -234,9 +227,7 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
   bend=mix(bend,.72,m.crouch);
   bend=mix(bend,.22,m.glide);
   if(s.row===0){
-    swing=mix(swing,front?2.26:-2.17,Math.max(s.split,s.accent));
-    swing=mix(swing,-side*2.91,s.wheel);
-    bend=mix(bend,.12,Math.max(s.wheel,s.split));
+    swing=mix(swing,front?2.26:-2.17,s.accent);
   }else if(s.row===1){
     swing=mix(swing,side>0?-1.35:1.4+.54*s.swing,s.accent);
     bend=mix(bend,side>0?.55:.38,s.accent);
@@ -251,7 +242,7 @@ export function arm(m:Pose,root:Point,side:number,strength:number,s:Signature) {
     swing=mix(swing,side>0?-1.64:.73+1.38*s.swing,s.accent);
     bend=mix(bend,side>0?.41:.68,s.accent);
   }
-  const len=10.6+m.grip*3.25+s.wheel*4.5;
+  const len=10.6+m.grip*3.25;
   const elbow=polar(root,swing,len);
   let wrist=polar(elbow,swing+bend,len);
   const brace=Math.max(m.push,m.recoil);

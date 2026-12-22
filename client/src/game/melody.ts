@@ -2,7 +2,6 @@ import type { GameEngine } from './engine';
 import { audio } from './audio';
 import { Coin, SpecialCoin, PowerUp } from './entities/pickups';
 import { TILE_SIZE as U, type ThemeName } from './constants';
-import { SPAN } from './journey';
 import { groundRowOf } from './level';
 import { smoothGroundY } from './terrain';
 
@@ -73,7 +72,7 @@ export class Melody {
     const first=Math.floor(l.playerStart.x/U)+7;
     place(first,Math.min(first+26,(j?.start??l.width)-6));
     if(j){
-      for(let end=j.start+2*SPAN;end<=j.start+j.length;end+=SPAN*2)place(end-7,end-5);
+      for(let i=1;i<j.acts.length;i+=2)place(j.acts[i][1]-7,j.acts[i][1]-5);
       if(!this.phrases.length)place(j.start,j.start+j.length-5);
     }
   }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MAX_PROFILES, type Profile } from '../../game/storage';
-import { smallBtn } from './ui-helpers';
+import { AdventureIcon } from './AdventureIcon';
 import { ModalOverlay } from './ModalOverlay';
 
 export function ProfilesPanel({
@@ -61,16 +61,12 @@ export function ProfilesPanel({
                   onKeyDown={(e) => { if (e.key === 'Enter') submitRename(); }}
                   autoFocus
                   maxLength={20}
-                  style={{
-                    flex: 1, padding: '4px 8px', borderRadius: 4,
-                    border: '1px solid #888', background: '#222', color: '#fff',
-                    fontFamily: 'monospace', fontSize: 13,
-                  }}
+                  className="lf-field"
                   aria-label="Profilname"
                 />
               ) : (
-                <span style={{ flex: 1, fontSize: 14, fontWeight: isActive ? 'bold' : 'normal', color: isActive ? '#ffd54a' : '#fff' }}>
-                  {isActive ? '👤 ' : ''}{p.name}
+                <span style={{ flex: 1, fontSize: 18, fontWeight: isActive ? 'bold' : 'normal', color: isActive ? '#ffd54a' : '#fff' }}>
+                  {isActive && <AdventureIcon name="profile"/>} {p.name}
                 </span>
               )}
               {isEditing ? (
@@ -78,10 +74,10 @@ export function ProfilesPanel({
                   type="button"
                   data-testid={`button-rename-save-${p.id}`}
                   onClick={submitRename}
-                  style={smallBtn('#3ab54a')}
+                  className="lf-small"
                   aria-label="Namen speichern"
                 >
-                  ✓
+                  <AdventureIcon name="check"/>
                 </button>
               ) : (
                 <>
@@ -90,7 +86,7 @@ export function ProfilesPanel({
                       type="button"
                       data-testid={`button-switch-${p.id}`}
                       onClick={() => onSwitch(p.id)}
-                      style={smallBtn('#FFD700')}
+                      className="lf-small"
                       aria-label={`Zu Profil ${p.name} wechseln`}
                     >
                       Wählen
@@ -100,20 +96,20 @@ export function ProfilesPanel({
                     type="button"
                     data-testid={`button-rename-${p.id}`}
                     onClick={() => { setEditId(p.id); setEditName(p.name); }}
-                    style={smallBtn('#88ccff')}
+                    className="lf-small" data-tone="calm"
                     aria-label={`Profil ${p.name} umbenennen`}
                   >
-                    ✎
+                    <AdventureIcon name="pen"/>
                   </button>
                   {profiles.length > 1 && (
                     <button
                       type="button"
                       data-testid={`button-delete-${p.id}`}
                       onClick={() => setConfirmDeleteId(p.id)}
-                      style={smallBtn('#ff6666')}
+                      className="lf-small" data-tone="stop"
                       aria-label={`Profil ${p.name} löschen`}
                     >
-                      🗑
+                      <AdventureIcon name="bin"/>
                     </button>
                   )}
                 </>
@@ -131,11 +127,7 @@ export function ProfilesPanel({
             onKeyDown={(e) => { if (e.key === 'Enter') submitCreate(); }}
             placeholder="Neuer Profilname"
             maxLength={20}
-            style={{
-              flex: 1, padding: '6px 8px', borderRadius: 4,
-              border: '1px solid #888', background: '#222', color: '#fff',
-              fontFamily: 'monospace', fontSize: 13,
-            }}
+            className="lf-field"
             aria-label="Neuer Profilname"
           />
           <button
@@ -143,7 +135,7 @@ export function ProfilesPanel({
             data-testid="button-create-profile"
             onClick={submitCreate}
             disabled={newName.trim().length === 0}
-            style={smallBtn(newName.trim() ? '#3ab54a' : '#555')}
+            className="lf-small"
           >
             + Anlegen
           </button>
@@ -158,16 +150,16 @@ export function ProfilesPanel({
             title="Profil löschen?"
             onClose={() => setConfirmDeleteId(null)}
           >
-            <p style={{ margin: '0 0 16px', fontSize: 14 }}>
+            <p style={{ margin: '0 0 16px', fontSize: 17 }}>
               Profil <strong style={{ color: '#ffd54a' }}>{target.name}</strong> wirklich löschen?
-              Sticker, Achievements und Highscores gehen verloren.
+              Sticker, Sterne, Münzen und Kleidung gehen verloren.
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
               <button
                 type="button"
                 data-testid="button-confirm-delete"
                 onClick={() => { onDelete(confirmDeleteId); setConfirmDeleteId(null); }}
-                style={smallBtn('#ff6666')}
+                className="lf-small" data-tone="stop"
               >
                 Ja, löschen
               </button>
@@ -175,7 +167,7 @@ export function ProfilesPanel({
                 type="button"
                 data-testid="button-cancel-delete"
                 onClick={() => setConfirmDeleteId(null)}
-                style={smallBtn('#666')}
+                className="lf-small" data-tone="calm"
               >
                 Abbrechen
               </button>

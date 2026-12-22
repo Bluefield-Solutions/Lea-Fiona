@@ -200,6 +200,11 @@ export class WebGLPostProcessor {
   }
 
   /** Backing-Store des WebGL-Canvas + Half-Res-FBOs an Anzeigegröße anpassen. */
+  show(on: boolean) {
+    const visibility = on ? 'visible' : 'hidden';
+    if (this.canvas.style.visibility !== visibility) this.canvas.style.visibility = visibility;
+  }
+
   resize(displayW: number, displayH: number, dpr: number) {
     if (!this.available || !this.gl) return;
     const gl = this.gl;
