@@ -12,7 +12,7 @@ try {
     await page.waitForFunction(() => window.__game);
     await page.waitForTimeout(500);
     console.log((await page.locator('body').innerText()).split('\n')[0]);
-    await page.getByText('Vio', { exact: true }).first().tap();
+    await page.getByTestId('hero-vio').tap();
     await page.locator('[data-testid^="button-level-"]').first().tap();
     const cd = await page.context().newCDPSession(page);
     const touch = async (type, ...points) => cd.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });

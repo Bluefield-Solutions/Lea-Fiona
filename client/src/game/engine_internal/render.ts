@@ -3256,7 +3256,8 @@ function tintBluefieldGround(engine: GameEngine): void {
 // three viewport-adjacent strips. Each one is painted in world coordinates
 // with the same border sampling, so a join never cuts a slope or a gap.
 const stripWidth=64*TILE_SIZE;
-const strips:{canvas:HTMLCanvasElement;index:number}[]=[];
+// Filled up front: a camera cut may use slot 2 before slot 1 ever existed.
+const strips=Array.from({length:3},()=>({canvas:null as HTMLCanvasElement|null,index:-1}));
 let terrainToken='';
 const TERRAIN_CACHE_THEMES = new Set(['jungle','beach','australia','bluefield','sky','ice','forest']);
 
@@ -3280,8 +3281,8 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
   for(let i=Math.floor(left/stripWidth);i*stripWidth<right;i++){
     const x=i*stripWidth;
     const slot=i%3;
-    const cached=strips[slot]??={canvas:document.createElement('canvas'),index:-1};
-    const cv=cached.canvas;
+    const cached=strips[slot];
+    const cv=cached.canvas??=document.createElement('canvas');
     if(cached.index!==i){
       cv.width=stripWidth;cv.height=height;
       const ctx=cv.getContext('2d');

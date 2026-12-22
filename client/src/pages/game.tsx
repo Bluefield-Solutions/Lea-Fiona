@@ -136,7 +136,7 @@ function CharacterChooser({ value, onChange, variant = 'compact', noSelection = 
           {opts.map((o,i) => {
 
             return (
-              <button key={o.id} type="button" className="lf-hero-card"
+              <button key={o.id} type="button" className="lf-hero-card" data-testid={`hero-${o.id}`}
                 aria-pressed={!noSelection && value === o.id} aria-label={`Figur ${o.label}, ${difficulties[o.id].label}`}
                 style={{ '--accent':o.color } as React.CSSProperties}
                 onClick={() => onChange(o.id)}>

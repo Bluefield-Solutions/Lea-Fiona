@@ -75,7 +75,8 @@ test.describe('Feel-Polish (Task #19)', () => {
         g.input.keys.set('ArrowDown',true);
         g.testStep(1);
         const c = g.camera;
-        const arrived = Math.abs(p.x-to.x)<8 && Math.abs(p.y-to.y)<40;
+        // The arrival is centred on the free tile, so compare centres.
+        const arrived = Math.abs(p.x+p.width/2-to.x-16)<16 && Math.abs(p.y-to.y)<40;
         return arrived && p.x>=c.x && p.x+p.width<=c.x+c.width && p.y>=c.y && p.y+p.height<=c.y+c.height;
       });
     });

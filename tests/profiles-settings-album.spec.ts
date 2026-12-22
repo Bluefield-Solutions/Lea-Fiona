@@ -139,7 +139,7 @@ test.describe('Profiles, settings, and sticker album', () => {
     });
     await bootPage(page);
 
-    await page.getByLabel('Figur Lea', {exact:true}).click();
+    await page.getByTestId('hero-lea').click();
     // Sanity: A is active → level 4 is unlocked, level 5 is locked.
     await expect(page.locator('[data-testid="button-level-4"]')).toHaveAttribute('aria-disabled', 'false');
     await expect(page.locator('[data-testid="button-level-5"]')).toHaveAttribute('aria-disabled', 'true');
@@ -284,16 +284,15 @@ test.describe('Profiles, settings, and sticker album', () => {
     // Complete level 1 by teleporting the player onto the flag rect and
     // running a single physics step. The rAF loop is already stopped by
     // bootPage, so testStep() is the sole driver.
-    await page.getByLabel('Figur Lea', {exact:true}).click();
+    await page.getByTestId('hero-lea').click();
     await page.getByTestId('button-level-0').click();
     await page.evaluate(() => {
       const g: any = (window as any).__game;
       // Re-stop after startLevel re-enters the engine state machine.
       g.stop();
       const p = g.player;
-      // Jungle level: flagPosition = { x: 235*32, y: (13-10)*32 }.
-      p.x = 235 * 32 + 1;       // overlap the 8-px-wide flag pole
-      p.y = 250;                // anywhere within the 320-px tall flag rect
+      p.x = g.level.flagPosition.x + 1;   // overlap the 8-px-wide flag pole
+      p.y = g.level.flagPosition.y + 150; // anywhere within the 320-px tall flag rect
       p.velX = 0;
       p.velY = 0;
       // One frame is enough: runFlagCollision() fires, grants the sticker,

@@ -22,7 +22,8 @@ const TILE = 32;
 // Jungle level (level 1) layout used by the tests:
 //   width 240 cols, height 15 rows, ground = height - 2 = 13
 //   Solid ground tiles fill row 13 (y = 416).
-//   Player is small (height 68), so y = 416 - 68 = 348 means "feet on ground".
+//   Never hard-code the resulting y: hero height changes with the art.
+//   Place heroes with y = 416 - p.height.
 const GROUND_Y = 13 * TILE;          // top of the ground row, in world px
 const PLAYER_FEET_Y = GROUND_Y - 68; // player.y when standing on the ground
 
@@ -81,7 +82,7 @@ test.describe('Mario-feel movement regressions', () => {
       const p = g.player;
       g.physics.terrainHills = []; // Isolate the 60-frame charge on level ground.
       p.x = 100;
-      p.y = 348;          // PLAYER_FEET_Y
+      p.y = 416 - p.height;
       p.velX = 6.8;       // PLAYER_RUN_SPEED — start saturated
       p.velY = 0;
       p.onGround = true;
@@ -120,7 +121,7 @@ test.describe('Mario-feel movement regressions', () => {
         const g: any = (window as any).__game;
         const p = g.player;
         p.x = 200;
-        p.y = 348;
+        p.y = 416 - p.height;
         p.velX = 0;
         p.velY = 0;
         p.onGround = true;
@@ -150,7 +151,7 @@ test.describe('Mario-feel movement regressions', () => {
           if (i === 12) g.input.keys.set(' ', false);
           if (p.velY > 0 && p.y >= peakY + 1) break;
         }
-        return { peakY, jumpFromY: 348 };
+        return { peakY, jumpFromY: 416 - p.height };
       }, charged);
 
     const noP = await runJump(false);
@@ -172,7 +173,7 @@ test.describe('Mario-feel movement regressions', () => {
       const g: any = (window as any).__game;
       const p = g.player;
       p.x = 200;
-      p.y = 348;
+      p.y = 416 - p.height;
       p.velX = 5;       // > PLAYER_SPEED (3.5) → slide-eligible
       p.velY = 0;
       p.onGround = true;
@@ -347,7 +348,7 @@ test.describe('Mario-feel movement regressions', () => {
     const afterPass = await page.evaluate(() => {
       const g: any = (window as any).__game;
       g.player.x = g.checkpointSpawn.x + 8;
-      g.player.y = 348;
+      g.player.y = 416 - g.player.height;
       g.player.velX = 0;
       g.player.velY = 0;
       g.player.onGround = true;

@@ -795,8 +795,35 @@ export class GameEngine {
     return g;
   }
 
+  /** Distinct errors the loop survived. A single bad frame must never stop the
+   * game for good; the error still reaches window.onerror (and the test gates). */
+  readonly loopErrors = new Set<string>();
+
   private gameLoop = (timestamp: number) => {
     if (!this.running) return;
+    try {
+      this.runFrame(timestamp);
+    } catch (error) {
+      this.recoverFrame(error);
+    }
+    // update() may have stopped the engine during this frame.
+    if (this.running) this.rafId = requestAnimationFrame(this.gameLoop);
+  };
+
+  private recoverFrame(error: unknown) {
+    this.accumulator = 0;
+    this.previousCamera = null;
+    // Resizing drops every save(), clip and transform the aborted frame left.
+    const canvas = this.renderer.ctx.canvas;
+    canvas.width = canvas.width;
+    const key = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    if (this.loopErrors.has(key)) return;
+    this.loopErrors.add(key);
+    if (typeof reportError === 'function') reportError(error);
+    else console.error(error);
+  }
+
+  private runFrame(timestamp: number) {
 
     // P0 (Touch-Profil): Bei offenem Menü/Modal (uiPaused) oder verstecktem Tab
     // NICHT updaten/rendern — die Engine gibt den Main-Thread an die UI frei
@@ -806,7 +833,6 @@ export class GameEngine {
       this.lastTimestamp = timestamp;
       this.accumulator = 0;
       this.previousCamera = null;
-      this.rafId = requestAnimationFrame(this.gameLoop);
       return;
     }
 
@@ -882,8 +908,7 @@ export class GameEngine {
       && Math.abs(this.camera.x - this.previousX) < TILE_SIZE
       && Math.abs(this.camera.y - this.previousY) < TILE_SIZE;
     this.render(continuous ? 1 - this.accumulator / this.fixedDt : 0);
-    this.rafId = requestAnimationFrame(this.gameLoop);
-  };
+  }
 
   private update() {
     if (this.input.muteToggle) {
@@ -1718,9 +1743,11 @@ export class GameEngine {
     // Warp-Röhren-Teleport: auf einer Pipe-Mündung stehen + "down" drücken
     // teleportiert in die Bonus-Kammer (oder über eine Rück-Röhre zurück).
     // Der Cooldown verhindert sofortiges Re-Warpen direkt am Zielort.
+    // player.update() hat die Schwerkraft dieses Ticks schon addiert, deshalb
+    // ist velY im Stand > 0. Nur ein Aufwärtsimpuls (Absprung) schließt aus.
     if (this.warpCooldown > 0) this.warpCooldown--;
     if (this.warpFlash > 0) this.warpFlash--;
-    if (this.level?.warpPipes && this.player.onGround && this.input.down && this.warpCooldown <= 0 && Math.abs(this.player.velY) < 1) {
+    if (this.level?.warpPipes && this.player.onGround && this.input.down && this.warpCooldown <= 0 && this.player.velY >= 0) {
       const footRow = Math.round((this.player.y + this.player.height) / TILE_SIZE);
       const pcol = Math.floor((this.player.x + this.player.width / 2) / TILE_SIZE);
       for (const wp of this.level.warpPipes) {

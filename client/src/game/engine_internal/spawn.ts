@@ -102,6 +102,11 @@ export function spawnLevelEntities(engine: GameEngine): void {
           boss.y -= (newH - boss.height);
           boss.height = newH;
           boss.width = newW;
+        } else {
+          // Spawn rows address one tile, the boss is taller. Sunk into the floor
+          // the collision solver pushed it sideways, straight through the gate:
+          // the flag stayed locked and the world could not be finished.
+          boss.y = spawn.y + TILE_SIZE - boss.height;
         }
         engine.entities.push(boss);
         break;

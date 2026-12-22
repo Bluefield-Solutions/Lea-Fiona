@@ -22,7 +22,7 @@ try {
     };
     await page.goto(url);
     await page.waitForFunction(()=>window.__game);
-    const select = page.getByLabel('Figur '+name,{exact:true});
+    const select = page.getByTestId('hero-'+name.toLowerCase());
     await select.waitFor();
     await page.waitForTimeout(380);
     await capture('title');

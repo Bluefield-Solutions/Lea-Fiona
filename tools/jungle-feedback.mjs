@@ -7,7 +7,7 @@ const page=await b.newPage({viewport:{width:1180,height:620}});
 page.on('pageerror',e=>console.log(e.message));
 await page.goto(pathToFileURL(process.argv[2]||"dist-standalone/index.html").href);
 await page.waitForFunction(()=>window.__game);
-await page.getByLabel("Figur Vio",{exact:true}).click();
+await page.getByTestId('hero-vio').click();
 await page.locator('[aria-label^="Level 1:"]').first().click();
 await page.waitForFunction(()=>window.__game.state==="playing");
 await page.evaluate(()=>window.__game.stop());
