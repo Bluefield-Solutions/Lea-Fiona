@@ -27,7 +27,7 @@ export const SCALES={
   major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],dorian:[0,2,3,5,7,9,10],lydian:[0,2,4,6,7,9,11],mixolydian:[0,2,4,5,7,9,10],
 };
 
-export type SongName=ThemeName|'title'|'shop';
+export type SongName=ThemeName|'title'|'shop'|'concert1'|'concert2'|'concert3'|'concert4';
 export const SONGS:Record<SongName,Song>={
   // The girls' own tune: a call upwards, an answer downwards.
   title:{key:48,scale:'major',bpm:112,bar:8,
@@ -40,6 +40,27 @@ export const SONGS:Record<SongName,Song>={
     bridge:"6 . 6 5 4 . . 4|5 . 5 4 3 . . 3|4 . 4 3 2 . 4 .|3 5 . 5 5 - . .|6 . 6 5 4 . . 6|1' . 1' 7 6 . . 3|2 . 4 . 6 . 4 .|5 . 5 . 5 . . .",bridgeChords:'4 1 2 1 4 6 2 5',
     lead:'vibes',answer:'clarinet',comp:'guitar',pad:'organ',bass:'upright',bassline:'1 . 3 . 5 . 3 .',strum:'....x.......x...',
     drums:{kick:'x.......x.......',brush:'....x.......x...',hat:'x...x.o.x...x.o.',wood:'......o.......o.'}},
+  // Four songs to run and jump along to, see concert.ts.
+  concert1:{key:45,scale:'major',bpm:112,bar:8,
+    tune:"1 . 3 . 5 . 5 6|5 . 3 . 1 - . .|4 . 4 5 6 . 4 .|5 - 3 . 5 . . .|1 . 3 . 5 . 5 6|1' . 6 . 5 - . 3|4 3 2 . 5 . 4 2|1 . 1 . 1 - . .",chords:'1 1 4 1 1 6/1 2/5 1',
+    bridge:"1' . 1' 6 . 5 6 .|1' . 1' 6 . 5 3 .|4 . 4 6 . 5 4 .|5 . 6 . 7 . . .|1' . 1' 6 . 5 6 .|3' . 2' 1' . 6 5 .|6 . 5 4 . 3 2 .|5 . 5 . 7 . 2' .",bridgeChords:'6 1 4 5 6 1 2 5',
+    lead:'marimba',answer:'flute',comp:'kalimba',pad:'strings',bass:'upright',bassline:'1 . 1 5 . 5 1 .',strum:'1.3.x.3.1.3.x.4.',
+    drums:{kick:'x...x...x...x...',conga:'..x..xo.x.x..xox',low:'x.....x.....x.x.',shaker:'xoxoxoxoxoxoxoxo',clap:'....x.......x...'}},
+  concert2:{key:43,scale:'major',bpm:120,bar:8,
+    tune:"5 . 5 3 . 5 6 5|. 3 . 1 3 - . .|6 . 6 4 . 6 1' 6|. 5 . 3 5 - . .|5 . 5 3 . 5 1' .|2' . 1' 6 . 5 6 .|4 . 5 6 . 5 4 2|1 . 3 . 1 . . .",chords:'1 1 4 1 1 4 2/5 1',
+    bridge:"6 - . 4 6 . 1' .|5 - . 3 5 . 1' .|4 - . 2 4 . 6 .|5 . 6 . 7 - . .|6 - . 4 6 . 1' .|3' - . 1' 5 . 1' .|2' . 1' 6 . 7 . 2'|1' . 1' . 1' . . .",bridgeChords:'4 1 2 5 4 1 2/5 1',
+    lead:'steelpan',answer:'marimba',comp:'guitar',pad:'organ',bass:'electric',bassline:'1 . . 3 5 . 5 .',strum:'..x...x...x...x.',
+    drums:{kick:'x...x...x...x...',stick:'x..x..x...x..x..',shaker:'xoxoxoxoxoxoxoxo',conga:'......x...x...x.',clap:'....x.......x...'}},
+  concert3:{key:45,scale:'minor',bpm:138,bar:6,
+    tune:"1 - 3 - 5 -|4 - 3 - 2 -|3 - 5 - 1' -|7 - 5 - - .|6 - 1' - 6 -|5 - 3 - 1 -|4 - 3 - 2 -|1 - 5 - 1' .",chords:'1 4 1 3 6 1 5M 1',
+    bridge:"1' - 7 - 6 -|5 - 3 - 5 -|6 - 5 - 4 -|3 - 1 - 3 -|4 - 6 - 1' -|2' - 1' - 7 -|6 - 4 - 2 -|5 - #7 - 2' .",bridgeChords:'6 3 4 1 4 7 4 5M',
+    lead:'harpsi',answer:'choir',comp:'musicbox',pad:'strings',bass:'tuba',bassline:'1 - . . . .',strum:'....x...x...',
+    drums:{kick:'x...........',stick:'....x...x...',brush:'....x...x...',timpani:'x...........',triangle:'x...........'}},
+  concert4:{key:40,scale:'dorian',bpm:132,bar:8,
+    tune:"1 . 1 3 . 4 5 .|7 . 5 . 4 5 . .|1 . 1 3 . 4 5 .|1' . 7 5 4 . . .|6 . 6 5 . 4 5 .|7 . 1' . 5 - . .|4 . 5 4 . 3 1 .|3 4 5 . 1 . . .",chords:'1 3 1 4 4 3 4 1',
+    bridge:"3' - . 2' 1' . 7 .|5 - . 7 2' . 7 .|3' - . 2' 1' . 6 .|4 . 5 . 6 . 7 .|3' - . 2' 1' . 7 .|5 . 7 . 3' . 5' .|4' . 3' . 2' . 1' .|2' . 7 . 5 . . .",bridgeChords:'1 5 4 7 1 3 4 5',
+    lead:'lead',answer:'brass',comp:'organ',pad:'synthpad',bass:'synth',bassline:'1 1 8 1 1 8 1 5',strum:'x..x..x.x..x..x.',
+    drums:{kick:'x...x...x...x.x.',snare:'....x.......x...',hat:'x.x.x.x.x.x.x.x.',open:'..x...x...x...x.',tom:'..............xx'}},
   jungle:{key:45,scale:'dorian',bpm:126,bar:8,
     tune:"5 . 5 4 . 3 . 1|3 . 4 5 - - . .|6 . 6 5 . 4 . 3|4 . 3 1 - - . .|5 . 5 4 . 3 . 5|1' . 7 5 - - . .|6 5 4 3 4 . 2 .|1 - - . 1 . 1 .",chords:'1 1 4 4 1 3 4 1',
     bridge:"1' - . 7 . 5 . 7|1' - . 2' . 1' 7 .|6 - . 6 . 4 . 6|5 - - - - . . .|3' . 2' 1' . 7 . 5|6 . 5 4 . 2 . 4|5 . 5 5 7 . 6 5|4 3 2 7, 1 . . .",bridgeChords:'1 1 4 5 3 4 5 1',

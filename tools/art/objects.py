@@ -374,18 +374,10 @@ def lantern(on):
     a.put(a.box(6, 12, 18, 22, 7), *(('#fff6b8', '#ffa52a') if on else ('#6f86a8', '#2c3a58')), bevel=4, dome=5, gloss=.8, line=DARK, hot=nd.gaussian_filter(a.oval(15, 24, 4.6, 6.5), 9) * 1.2 if on else None)
     for x in (10.6, 19.4): m, h = a.tube([(x, 13), (x, 33)], .9); a.put(m, *GOLD, height=h, line=INK, width=.5)
     gold(a, a.box(4, 9.4, 22, 5, 2)); gold(a, a.box(4, 33, 22, 5.5, 2)); return a
-def wonder():
-    a = Art(64, 64); cols = ('#ff5a8a', '#ff9a3a', '#ffe04a', '#6ae07a', '#4ac8ff', '#a07aff')
-    for i in range(6):
-        t = i * math.pi / 3 - .5; a.put(a.oval(32 + 16.5 * math.cos(t), 32 + 16.5 * math.sin(t), 13), '#ffffff', cols[i], bevel=4, dome=5, gloss=.6, line=DARK, width=1.3)
-        a.over(np.dstack([np.broadcast_to(rgb(cols[i]), a.px.shape[:2] + (3,)), nd.gaussian_filter(a.oval(32 + 17 * math.cos(t), 32 + 17 * math.sin(t), 9.5), 14) * .62]))
-    gold(a, a.oval(32, 32, 11), 4, dome=5)
-    for x in (28, 36): a.put(a.oval(x, 31, 1.7, 2.7), '#3a1420', '#200a14', bevel=1.4, gloss=.9, width=0)
-    m, h = a.tube([(28.5, 36), (30, 37.6), (32, 38.2), (34, 37.6), (35.5, 36)], .9); a.put(m, '#7a2418', height=h, width=0); return a
-def bud():
-    a = Art(34, 34); a.put(a.oval(17, 14, 10.5, 12), '#ff9ac8', '#d8327a', bevel=4, dome=4, gloss=.7, line='#4a0c30', width=1.2)
-    m, h = a.tube([(17, 3.5), (13.6, 10), (17, 17)], .8); a.put(m, '#8a1448', height=h, width=0)
-    a.put(a.poly((4, 20), (11, 17.6), (17, 24), (23, 17.6), (30, 20), (23, 31), (11, 31)), '#8ade48', '#2a8a34', bevel=2.6, gloss=.4, line='#12401c', width=1.1); return a
+def relic():
+    a = Art(34, 46); gold(a, a.poly((17, 1.6), (32, 21), (17, 44.4), (2, 21)), 3.4, dome=1)
+    a.put(a.poly((17, 7), (27.6, 21), (17, 38), (6.4, 21)), '#c79bff', '#4a22b8', bevel=5, dome=4, gloss=1, line='#1c0c4a', width=1)
+    a.put(a.poly((17, 9), (17, 21), (8.4, 21)), '#f0e2ff', '#a878f4', bevel=1, width=0); a.put(a.poly((17, 21), (25.4, 21), (17, 35)), '#6a3ae0', '#34149a', bevel=1, width=0); return a
 def flail():
     a = Art(44, 44)
     for i in range(8): t = i * math.pi / 4 + .2; c, q = math.cos(t), math.sin(t); a.put(a.poly((22 + 12 * c - 5 * q, 22 + 12 * q + 5 * c), (22 + 21 * c, 22 + 21 * q), (22 + 12 * c + 5 * q, 22 + 12 * q - 5 * c)), '#ffe8b0', '#c88a4a', bevel=2, line=DARK)
@@ -508,7 +500,7 @@ LIST = dict(note=(note,), pearl=(pearl, True), pearlOff=(pearl, False), pad=(pad
     pipeTop=(pipe_top,), pipeBody=(pipe_body,), pole=(pole,), foot=(foot,), ball=(ball,), star=(star,), cloth=(cloth,), spikes=(spikes,), warn=(warn,), gem=(gem,),
     plank=(plank,), bell=(bell,), clock=(clock,), board=(board,), spent=(spent,), hoop=(hoop, '#ff6a4a', '#c2243a'), hoopBlue=(hoop, '#5aa8ff', '#2450c8'), emitter=(emitter,), wheel=(wheel,), grin=(grin,),
     barrel=(barrel,), sun=(swap, '#ff8a5a', '#d02c4c', 'sun'), moon=(swap, '#6aa8ff', '#3438c0', 'moon'), bigleaf=(bigleaf,), shard=(shard,), lantern=(lantern, False), lanternOn=(lantern, True),
-    wonder=(wonder,), bud=(bud,), flail=(flail,), link=(link,), stamp=(stamp,), cart=(cart,), wagon=(wagon,), log=(log,), comet=(comet,), sled=(sled,), balloon=(balloon,), bumper=(bumper,), gong=(gong,), eye=(eye, False), lid=(eye, True), floe=(floe,), puff=(puff,), slab=(slab,), surf=(surf,))
+    relic=(relic,), flail=(flail,), link=(link,), stamp=(stamp,), cart=(cart,), wagon=(wagon,), log=(log,), comet=(comet,), sled=(sled,), balloon=(balloon,), bumper=(bumper,), gong=(gong,), eye=(eye, False), lid=(eye, True), floe=(floe,), puff=(puff,), slab=(slab,), surf=(surf,))
 def run(item): name, (f, *arg) = item; return name, f(*arg).image()
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-import { difficulties } from '../journey';
+import { grades } from '../grades';
 // Builds the live entities[] for a freshly-loaded level by mapping the
 // level's EntitySpawn records onto concrete entity instances. Pulled out
 // of engine.startLevel() so the (long) per-type spawn switch lives in
@@ -210,7 +210,7 @@ export function spawnLevelEntities(engine: GameEngine): void {
 
   const rank=engine.level.journey?.rank??0;
   for(const actor of engine.entities){
-    if(actor instanceof Boss)actor.hp=actor.maxHp=difficulties[engine.selectedCharacter].bossHits;
+    if(actor instanceof Boss)actor.hp=actor.maxHp=grades[rank].bossHits;
     // Not everybody starts on the same foot.
     if(actor instanceof Foe && !(actor instanceof Boss)){
       actor.frame=Math.floor(Math.abs(actor.x*.7))%90;

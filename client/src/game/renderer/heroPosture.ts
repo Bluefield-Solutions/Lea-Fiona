@@ -1,4 +1,4 @@
-import { clamp, mix, strideDistance, styles } from '../heroMotion';
+import { clamp, effort, mix, strideDistance, styles } from '../heroMotion';
 import { hinge, hold, polar, smooth, stepAt, tau, tween, type Point, type Pose, type Signature } from './heroKinematics';
 
 // Posture of the painted heroes. Feet on the ground are solved from the foot
@@ -9,9 +9,9 @@ export const bones={thigh:11.3,arm:8.7,sole:7.3};
 
 // Full extension at the end of the push, high heel behind, knee drive, reach.
 const sprint={
-  thigh:[20,-8,-36,-42,-10,36,68,80,72,46,20],
-  shin: [-20,-46,-64,-92,-108,-84,-44,-6,24,18,-20],
-  shoe: [0,24,62,80,60,30,6,-14,-30,-16,0],
+  thigh:[18,-14,-46,-50,-10,44,82,94,82,50,18],
+  shin: [-18,-46,-68,-104,-126,-104,-56,-8,20,14,-18],
+  shoe: [0,28,66,88,72,36,8,-12,-26,-16,0],
 };
 
 type LegPose=[thigh:number,shin:number,shoe:number];
@@ -117,10 +117,10 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
   const L=bones.thigh, w=flight(m);
   const period=strideDistance(style.period,m.pace);
   const calm=(1-m.brake)*(1-m.slide)*(1-m.turn*.7), gait=m.gait*calm;
-  const run=smooth((m.pace-.16)/.65);
+  const run=smooth((m.pace-.1)/.42);
   const crouch=m.crouch*(1-m.slide);
   const beat=Math.cos((m.cycle-.03)*tau*2);
-  const bounce=mix(.1,1.9,run)*beat*gait*mix(1,style.spring,.6);
+  const bounce=mix(.1,2.6,run)*beat*gait*mix(1,style.spring,.6);
   const idle=(1-m.gait)*(1-m.air)*(1-m.crouch)*(1-m.slide);
   const squash=Math.max(0,m.spring)*.75+Math.min(0,m.spring)*.55;
   const hip:Point={
@@ -258,9 +258,11 @@ export function reach(m:Pose,root:Point,side:number,style:typeof styles.lea,s:Si
   // Relaxed: shoulders back, the arms hang loose beside the body.
   // They swing on when the body stops, and stay behind when it sets off.
   let swing=(side>0?-.18:.09)+m.fling, bend=(side>0?.34:.26)+Math.abs(m.fling)*.5;
-  const wide=side>0?.4+.36*m.pace:.42+.42*m.pace;
-  swing+=amount*(pump*wide-(side>0?.3:.16)*m.pace);
-  bend+=amount*(.3+m.pace*(side>0?.12:.95)+(.12+(side>0?.56:.26)*m.pace)*ahead*(side>0?1:style.fold*.4+.7));
+  // At a run the elbows stay bent and the whole arm drives from the shoulder:
+  // fist in front of the chest, never over the face, and the elbow high behind.
+  const drive=effort(m.pace), wide=.42+.74*drive;
+  swing+=amount*(pump*wide*(pump>0?1-.3*drive:1)-(side>0?.36:.2)*drive);
+  bend+=amount*(.3+drive*(side>0?.66:.8)+(.12-.42*drive)*ahead*(side>0?1:style.fold*.4+.7));
   const to=(a:number,b:number,k:number)=>{swing=mix(swing,a*deg,k);bend=mix(bend,b*deg,k);};
   to(side>0?-160:122,side>0?-14:34,m.idle);
   // Hello: the far hand waves beside the face, the near one rests on the hip.

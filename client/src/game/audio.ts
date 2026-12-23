@@ -2,7 +2,7 @@ import { ThemeName } from './constants';
 import { getSettings, isMuted, setMuted, updateSettings } from './storage';
 import { AUDIO_SAMPLES } from './audio-samples';
 import { MusicPlayer } from './music/player';
-import { SONGS } from './music/score';
+import { SONGS, type SongName } from './music/score';
 
 // How the ground sounds underfoot. Hiss: filter, frequency, resonance, length,
 // loudness, delay. Tone: frequency, length, loudness.
@@ -782,6 +782,35 @@ class AudioEngine {
       try { src.stop(); } catch { /* noop */ }
       if (g) g.disconnect();
     }
+  }
+
+  /** What a concert needs from the band. Everything also works without sound. */
+  readonly gig = {
+    prepare: (n: SongName, pace: number) => this.music?.prepare(n, pace),
+    ready: (n: SongName, pace: number) => !!this.music?.has(n, pace),
+    cue: (n: SongName, pace: number, at: number) => this.music?.cue(n, pace, at),
+    position: () => this.music?.position() ?? null,
+    gate: (on: boolean) => this.music?.gate(on),
+    drive: (v: number) => this.music?.drive(v),
+    stop: () => this.music?.stop(),
+  };
+  private live() { return !!this.ctx && this.ctx.state === 'running' && !isMuted(); }
+  drum(n: number) {
+    if (!this.live()) return;
+    const t = this.ctx!.currentTime, f = [150, 190, 230, 125][n % 4];
+    this.tone(f * 1.7, .05, 'sine', .3, t, .001, .04); this.tone(f, .2, 'sine', .34, t, .001, .16); this.noise(.04, t, .1);
+  }
+  click(accent: boolean) {
+    if (!this.live()) return;
+    const t = this.ctx!.currentTime;
+    this.tone(accent ? 1960 : 1480, .03, 'triangle', .26, t, .001, .03); this.noise(.02, t, .08);
+  }
+  applause() {
+    if (!this.live()) return;
+    const t = this.ctx!.currentTime;
+    // Many hands: short bursts, dense at first, then thinning out.
+    for (let i = 0; i < 90; i++) { const at = 2.6 * (i / 90) ** 1.3 + Math.random() * .06; this.noise(.02 + Math.random() * .02, t + at, .06 * (1 - at / 3.4)); }
+    for (const [f, d] of [[523, 0], [659, .03], [784, .06], [1046, .1]]) this.tone(f, .5, 'triangle', .12, t + d, .004, .5);
   }
 
   pauseMusic() { this.music?.hold(true); }

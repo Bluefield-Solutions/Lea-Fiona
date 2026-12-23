@@ -51,7 +51,7 @@ function sample(track:number[],phase:number){
 export function stepAt(cycle:number,period:number,pace:number,sprint=jog) {
   const phase=cycle-Math.floor(cycle);
   const distance=(phase>.5?phase-1:phase)*period;
-  const run=smooth((pace-.16)/.65);
+  const run=smooth((pace-.1)/.42);
   // Use world distance only for a planted foot. In flight, driving a
   // distant ankle target used to pull both knees nearly straight.
   const contact=mix(9.1,7,run);

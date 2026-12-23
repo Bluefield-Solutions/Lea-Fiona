@@ -1,3 +1,5 @@
+import { PadReader, PAD, seats, type PadState } from './gamepad';
+
 export class InputManager {
   keys: Map<string, boolean> = new Map();
   private justPressedKeys: Map<string, boolean> = new Map();
@@ -99,7 +101,14 @@ export class InputManager {
 
   suspended = false;
 
+  /** The hero's controller in this tick. */
+  private pad: PadState | null = null;
+  private readonly padReader = new PadReader();
+  private padHeld(...b: number[]) { return !!this.pad && b.some(i => this.pad!.hold[i]); }
+  private padPressed(...b: number[]) { return !!this.pad && b.some(i => this.pad!.press[i]); }
+
   resetAll() {
+    this.pad = null;
     this.keys.clear();
     this.previousKeys.clear();
     this.justPressedKeys.clear();
@@ -109,6 +118,7 @@ export class InputManager {
   }
 
   update() {
+    this.pad = this.padReader.read(seats().hero);
     this.justPressedKeys.clear();
     // Preserve taps that begin and end between two simulation ticks.
     for (const key of this.keyEdges) this.justPressedKeys.set(key,true);
@@ -166,29 +176,30 @@ export class InputManager {
   }
 
   get left(): boolean {
-    return this.isDown('ArrowLeft') || this.isDown('a') || this.isDown('A') || this.touchLeft;
+    return this.isDown('ArrowLeft') || this.isDown('a') || this.isDown('A') || this.touchLeft || (this.pad?.x ?? 0) < -.18;
   }
 
   get right(): boolean {
-    return this.isDown('ArrowRight') || this.isDown('d') || this.isDown('D') || this.touchRight;
+    return this.isDown('ArrowRight') || this.isDown('d') || this.isDown('D') || this.touchRight || (this.pad?.x ?? 0) > .18;
   }
 
   get jump(): boolean {
-    return this.isDown('ArrowUp') || this.isDown('w') || this.isDown('W') || this.isDown(' ') || this.touchJump || this.sprintJumpHeld;
+    return this.isDown('ArrowUp') || this.isDown('w') || this.isDown('W') || this.isDown(' ') || this.touchJump || this.sprintJumpHeld || this.padHeld(PAD.a);
   }
 
   get sustainJump(): boolean { return this.jump || this.jumpGrace > 0; }
 
   get jumpPressed(): boolean {
-    return this.justPressed('ArrowUp') || this.justPressed('w') || this.justPressed('W') || this.justPressed(' ') || this.touchJumpJustPressed;
+    return this.justPressed('ArrowUp') || this.justPressed('w') || this.justPressed('W') || this.justPressed(' ') || this.touchJumpJustPressed || this.padPressed(PAD.a);
   }
 
   get down(): boolean {
-    return this.isDown('ArrowDown') || this.isDown('s') || this.isDown('S') || this.touchDown || this.stickDown;
+    return this.isDown('ArrowDown') || this.isDown('s') || this.isDown('S') || this.touchDown || this.stickDown || (this.pad?.y ?? 0) > .6;
   }
 
   get run(): boolean {
-    return this.isDown('Shift') || this.isDown('x') || this.isDown('X') || this.touchRun || this.stickRun || this.sprintJumpHeld || this.doubleTapRunDir !== null;
+    return this.isDown('Shift') || this.isDown('x') || this.isDown('X') || this.touchRun || this.stickRun || this.sprintJumpHeld || this.doubleTapRunDir !== null
+      || this.padHeld(PAD.x, PAD.rt) || !!this.pad?.far;
   }
 
   get enter(): boolean {
@@ -196,7 +207,7 @@ export class InputManager {
   }
 
   get pause(): boolean {
-    return this.justPressed('Escape') || this.justPressed('p') || this.justPressed('P');
+    return this.justPressed('Escape') || this.justPressed('p') || this.justPressed('P') || this.padPressed(PAD.start);
   }
 
   get muteToggle(): boolean {
@@ -206,26 +217,26 @@ export class InputManager {
   // Fire-throw key — separate from Run (Shift/X) so sprinting never
   // accidentally launches a fireball.
   get firePressed(): boolean {
-    return this.justPressed('f') || this.justPressed('F') || this.touchFireJustPressed;
+    return this.justPressed('f') || this.justPressed('F') || this.touchFireJustPressed || this.padPressed(PAD.b);
   }
 
   // Superkraft-Auslöser — Tasten Q und Alt + Touch-Button.
   get superPressed(): boolean {
-    return this.justPressed('q') || this.justPressed('Q') || this.justPressed('Alt') || this.touchSuperJustPressed;
+    return this.justPressed('q') || this.justPressed('Q') || this.justPressed('Alt') || this.touchSuperJustPressed || this.padPressed(PAD.y);
   }
 
   // Dash („Ship it!") — Taste E + Touch-Button.
   get dashPressed(): boolean {
-    return this.justPressed('e') || this.justPressed('E') || this.touchDashJustPressed;
+    return this.justPressed('e') || this.justPressed('E') || this.touchDashJustPressed || this.padPressed(PAD.rb);
   }
 
   // Greifhaken — Taste G + Touch-Button.
   get grapplePressed(): boolean {
-    return this.justPressed('g') || this.justPressed('G') || this.touchGrappleJustPressed;
+    return this.justPressed('g') || this.justPressed('G') || this.touchGrappleJustPressed || this.padPressed(PAD.lb, PAD.lt);
   }
   // Greifhaken gehalten (fürs Schwingen am Seil).
   get grappleHeld(): boolean {
-    return this.isDown('g') || this.isDown('G') || this.touchGrapple;
+    return this.isDown('g') || this.isDown('G') || this.touchGrapple || this.padHeld(PAD.lb, PAD.lt);
   }
 
   resetTouchState() {

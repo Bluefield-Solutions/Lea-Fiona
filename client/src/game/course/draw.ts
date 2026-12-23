@@ -9,7 +9,7 @@ import { LOOKS } from '../renderer/look';
 import type { ObjectName } from '../renderer/objectTable';
 import { glow } from '../renderer/vista';
 import { drawCreature } from '../renderer/creatures';
-import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Device, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Watcher, Wonder } from './devices';
+import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Device, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Watcher, Wonder, wonderOf } from './devices';
 
 type Ctx=CanvasRenderingContext2D;
 const tau=Math.PI*2;
@@ -32,8 +32,8 @@ export function machinesBehind(g:GameEngine){
     else if(d instanceof Flip)flip(c,d,g,t);
     else if(d instanceof Watcher)watcher(c,d,g,t);
     else if(d instanceof Wonder&&d.state==='waiting'){
-      light(c,d.plan.tint,d.x,d.y,54+5*Math.sin(t*.07),.7);
-      turn(c,'bud',d.x,d.y+Math.sin(t*.06)*2,Math.sin(t*.05)*.09,1.35+.05*Math.sin(t*.12));
+      light(c,d.plan.tint,d.x,d.y,46,.55);
+      turn(c,'relic',d.x,d.y+Math.sin(t*.06)*2.5);
     }
     else if(d instanceof Bumper){
       const k=d.hit?1+.28*Math.sin(d.hit/14*Math.PI):1+.02*Math.sin(t*.1+d.x);
@@ -89,8 +89,7 @@ const petals:Record<Bloom['skin'],[ObjectName,string]>={leaf:['bigleaf','#9aff5a
 function bloom(c:Ctx,d:Bloom,t:number){
   const [n,color]=petals[d.skin],[w,h]=size(n);
   light(c,d.on?'#ffd86a':color,d.x,d.y,d.on?54:38+5*Math.sin(t*.08),d.on?.75:.55);
-  if(d.lamp||d.skin==='star')put(c,d.on?'lanternOn':'lantern',d.x-15,d.y-21+Math.sin(t*.05)*2);
-  else turn(c,'bud',d.x,d.y+Math.sin(t*.06)*2,Math.sin(t*.05)*.08,d.on?1.24:1.05);
+  put(c,d.on?'lanternOn':'lantern',d.x-15,d.y-21+Math.sin(t*.05)*2);
   for(let i=0;i<d.cells.length;){
     const q=d.cells[i];let k=1;
     while(d.cells[i+k]&&d.cells[i+k].g===q.g&&d.cells[i+k].r===q.r)k++;
@@ -191,7 +190,6 @@ export function machinesBefore(g:GameEngine){
     }else if(d instanceof Tide)tide(c,d,g,t);
     else if(d instanceof Wonder&&d.state==='on'){
       for(const b of d.bits)r.drawCoin(b.x-11,b.y-11,22,t+b.t);
-      if(d.clock<70){const u=d.clock/70;c.globalAlpha=1-u*u;turn(c,'wonder',p.x+p.width/2,p.y-40-u*70,u*7,.8+u*2.2);c.globalAlpha=1;}
     }
   }
   c.restore();
@@ -214,6 +212,29 @@ function tide(c:Ctx,d:Tide,g:GameEngine,t:number){
   if(hot)for(let x=Math.floor(x0/90)*90;x<x1;x+=90)if(x>x0-40)light(c,'#ff7a2a',x,y,70,.42+.1*Math.sin(t*.06+x));
 }
 
+/** Shadow play, first half: a white screen with a sun, behind everything. */
+export function shadowSky(g:GameEngine){
+  const d=wonderOf(g);if(!d?.plan.shadow)return;
+  const c=g.renderer.ctx;c.save();c.globalAlpha=d.glow;c.fillStyle='#fff';c.fillRect(0,0,g.renderer.viewportW,g.renderer.viewportH);c.restore();
+}
+/** Second half: what is not white turns black, then the sunset is laid over. */
+function shadowPlay(g:GameEngine,d:Wonder){
+  const r=g.renderer,c=r.ctx,w=r.viewportW,h=r.viewportH,k=d.glow,v=Math.round(255*(1-.86*k)),t=r.poseTime;
+  c.save();
+  // Without colours first, otherwise red rock would keep glowing.
+  c.globalCompositeOperation='saturation';c.globalAlpha=k;c.fillStyle='#808080';c.fillRect(0,0,w,h);c.globalAlpha=1;
+  c.globalCompositeOperation='color-burn';c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(0,0,w,h);
+  c.globalCompositeOperation='multiply';c.globalAlpha=k;
+  const f=c.createLinearGradient(0,0,0,h);f.addColorStop(0,'#6a2f9c');f.addColorStop(.42,d.plan.tint);f.addColorStop(.74,'#ffe08a');f.addColorStop(1,'#ff9a5a');c.fillStyle=f;c.fillRect(0,0,w,h);
+  c.globalCompositeOperation='lighter';c.globalAlpha=k*.5;
+  const sun=c.createRadialGradient(w*.62,h*.5,h*.1,w*.62,h*.5,h*.52);sun.addColorStop(0,'#fff0b0');sun.addColorStop(.32,'#ffc86a99');sun.addColorStop(1,'#ff8a4a00');c.fillStyle=sun;
+  // The sun stays behind the shapes.
+  c.globalCompositeOperation='color-dodge';c.fillRect(0,0,w,h);
+  c.restore();
+  c.save();c.globalAlpha=k;c.translate(-g.camera.x,-g.camera.y);
+  for(const b of d.bits)r.drawCoin(b.x-11,b.y-11,22,t+b.t);
+  c.restore();
+}
 /** Darkness and the colour of the wonder lie over the whole picture. */
 export function machinesOver(g:GameEngine){
   const {camera:cam,renderer:r,player:p}=g,c=r.ctx;
@@ -229,6 +250,7 @@ export function machinesOver(g:GameEngine){
     if(d instanceof Wonder){
       const w=d.glow;
       if(!w)continue;
+      if(d.plan.shadow){shadowPlay(g,d);continue;}
       if(d.plan.night){night=Math.max(night,.5*w);for(const b of d.bits.slice(-16))lights.push({x:b.x-cam.x,y:b.y-cam.y,r:58});}
       c.save();c.globalCompositeOperation='screen';c.globalAlpha=.17*w;c.fillStyle=d.plan.tint;c.fillRect(0,0,r.viewportW,r.viewportH);
       for(let i=0;i<(g.lowFx?8:20);i++){

@@ -12,7 +12,7 @@ function drawPlayer(
   // top of the existing walk/run/duck logic — none of them swap sprites,
   // they just modify squash/tilt + an optional shimmer overlay.
   isSkidding = false, isSliding = false, isWallSliding = false,
-  isPCharged = false,
+  _isPCharged = false,
   // New ability/power-up flags.
   starTimer = 0, starTotal = 1, isGroundPounding = false,
   // Landing-squash window — non-zero just after touching down. Engine sets
@@ -36,14 +36,6 @@ function drawPlayer(
 ) {
   const ctx = this.ctx;
 
-  // Star aura — drawn UNDER the sprite so it reads as a halo.
-  // Last STAR_FADE_FRAMES (90) it flickers fast to telegraph wear-off.
-  if (starTimer > 0 && !isDead) {
-    const fading = starTimer < 90;
-    const alpha = fading ? (Math.floor(this.time / 3) % 2 === 0 ? 0.85 : 0.35) : 0.85;
-    this.drawStarAura(x, y, width, height, this.time, alpha);
-  }
-
   // Salto-„Wusch": goldene Funken-Spur, die der Drehung nachläuft (rein visuell,
   // in Screen-Koordinaten, damit sie nicht mitrotiert). Nur während des Saltos.
   if (this.playerFlipAngle && !isDead) {
@@ -52,12 +44,6 @@ function drawPlayer(
     const a = this.playerFlipAngle;
     const dir = a >= 0 ? 1 : -1;
     ctx.save();
-    // Weicher goldener Schweif-Bogen hinter der Drehung.
-    ctx.strokeStyle = 'rgba(255,232,150,0.4)';
-    ctx.lineWidth = 3.5; ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(cx0, cy0, r, dir > 0 ? a - 1.5 : a - 0.1, dir > 0 ? a - 0.1 : a + 1.5, dir < 0);
-    ctx.stroke();
     // Funken-Sternchen entlang des Schweifs, nach hinten ausblendend.
     for (let k = 1; k <= 5; k++) {
       const ta = a - dir * k * 0.3;
@@ -133,12 +119,6 @@ function drawPlayer(
 
   ctx.restore();
 
-  // P-meter shimmer: drawn AFTER the sprite, in world coords, so it isn't
-  // affected by the local mirror/tilt of the body. A soft yellow ring
-  // pulse around the feet that hints "next jump is boosted!".
-  if (isPCharged && !isDead) {
-    drawPMeterShimmer(ctx, x + width / 2, y + height, width, this.time);
-  }
   // Ground-pound trail: thin streaky lines above the player while diving.
   if (isGroundPounding && !isDead) {
     drawPoundTrail(ctx, x + width / 2, y, width, this.time);
@@ -203,25 +183,6 @@ function drawPoundTrail(ctx: CanvasRenderingContext2D, cx: number, topY: number,
   ctx.lineTo(cx + 4, topY - 8);
   ctx.lineTo(cx, topY);
   ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawPMeterShimmer(ctx: CanvasRenderingContext2D, cx: number, footY: number, w: number, time: number) {
-  const pulse = 0.5 + 0.5 * Math.sin(time * 0.25);
-  const rx = (w / 2) * (0.95 + pulse * 0.25);
-  const ry = Math.max(2, rx * 0.32);
-  ctx.save();
-  ctx.translate(cx, footY - 1);
-  ctx.scale(1, ry / rx);
-  const grad = ctx.createRadialGradient(0, 0, rx * 0.3, 0, 0, rx);
-  const a = (0.30 + 0.30 * pulse).toFixed(3);
-  grad.addColorStop(0, `rgba(255, 220, 70, ${a})`);
-  grad.addColorStop(0.6, `rgba(255, 200, 40, ${(parseFloat(a) * 0.4).toFixed(3)})`);
-  grad.addColorStop(1, 'rgba(255, 200, 40, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { MAX_PROFILES, type Profile } from '../../game/storage';
 import { AdventureIcon } from './AdventureIcon';
 import { ModalOverlay } from './ModalOverlay';
+import { SaveKeeper } from './SaveKeeper';
 
 export function ProfilesPanel({
-  profiles, activeId, onSwitch, onCreate, onDelete, onRename,
+  profiles, activeId, onSwitch, onCreate, onDelete, onRename, onRestored,
 }: {
   profiles: Profile[];
   activeId: string;
@@ -12,6 +13,8 @@ export function ProfilesPanel({
   onCreate: (name: string) => boolean;
   onDelete: (id: string) => void;
   onRename: (id: string, name: string) => void;
+  /** A saved file has replaced all profiles. */
+  onRestored: () => void;
 }) {
   const [newName, setNewName] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
@@ -141,6 +144,7 @@ export function ProfilesPanel({
           </button>
         </div>
       )}
+      <SaveKeeper onChanged={onRestored}/>
       {confirmDeleteId && (() => {
         const target = profiles.find(pp => pp.id === confirmDeleteId);
         if (!target) return null;

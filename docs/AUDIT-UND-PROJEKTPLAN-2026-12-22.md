@@ -49,6 +49,8 @@ Die fünf wichtigsten Befunde:
 | Paket 4, Leveldesign und Laden | umgesetzt und geprüft (alle 16 Pflichtprüfungen grün), nicht freigegeben. Bilder: [Strecken](strecken/strecken.webp). Ergebnis in Abschnitt 12 |
 | Paket 5, Spielgefühl, Musik, Menüs | umgesetzt und geprüft, nicht freigegeben. Musik und Klänge sind gemessen, aber von niemandem angehört |
 | Paket 6, Abnahme | Prüfläufe und Dokumentation fertig. Am 22.12.2026 zur Veröffentlichung freigegeben. Offen: echtes iPhone, Spieltest mit Kindern |
+| Paket 7, fairer für Kinder | umgesetzt und geprüft, nicht freigegeben. Rechnen ohne Verlust, Schwierigkeit frei wählbar, Spielstand sichern, mildere Jagden |
+| Pakete 8 bis 12, Spielspaß | umgesetzt und geprüft, nicht freigegeben. Controller, zu zweit, Konzerte, Freunde, Wunder, Bosse. Ergebnis in Abschnitt 14 |
 
 Abschnitt 2 beschreibt den Stand vor dieser Umsetzung.
 
@@ -545,3 +547,104 @@ In jedem Level liegen 77 bis 205 Münzen. Ein neuer Levelstern bringt 15, eine g
 - Musik und Geräusche nach Gehör
 - Schwierigkeit der neuen Abschnitte und Bosse mit Kindern
 - ob die Preise motivieren
+
+## 13. Spielspaß: selbst gespielt, mit den Vorbildern verglichen, Plan für Paket 8 bis 12
+
+### 13.1 Worauf der Vergleich beruht
+
+| Quelle | Umfang | Aussagekraft |
+|---|---|---|
+| Eigenes Spiel [Geprüft] | alle 20 Welten mit Lea durchgespielt und aufgenommen, Bild für Bild angesehen, Ereignisse gezählt | ein Automat spielt mit Tasten. Er zeigt Tempo, Dichte und Bild, nicht ob es Kindern Spaß macht |
+| Trailer [Geprüft] | Rayman Legends, Rayman Origins, Ori 2, Celeste und Cuphead bei Steam, zusammen gut sieben Minuten, als Bildfolge ohne Ton angesehen | Trailer zeigen die besten Szenen, keine ganzen Level |
+| Nutzerstimmen [Übernommen] | 1.127 Steam-Rezensionen und Testberichte | Erwachsene, meist PC |
+| Nicht gesehen | Nintendo-Spiele (Mario Wonder, Kirby) nur über Testberichte. YouTube ist von hier nicht erreichbar | |
+
+### 13.2 Messung am eigenen Spiel [Geprüft]
+
+Lea, geübter Durchlauf ohne Sterben: 52 bis 80 Sekunden je Welt, 175 bis 312 hör- und sichtbare Ereignisse je Minute, längste Pause ohne Ereignis 1,9 bis 6,1 Sekunden. Leerlauf ist also nicht das Problem.
+
+### 13.3 Vergleich
+
+| Punkt | Vorbilder | Wir heute | Folgerung |
+|---|---|---|---|
+| Bild | gemalt, tief gestaffelt | gemalt, tief gestaffelt | kein neues Paket |
+| Musik als Spiel | Rayman Legends: eigene Musiklevel, am häufigsten gelobt | Musik begleitet nur | Paket 9 |
+| Zusammen spielen | Rayman und Cuphead zeigen es im Trailer, Kirby wird dafür mit jungen Kindern gelobt | nur allein | Paket 8 |
+| Grund zum Sammeln | Rayman befreit kleine Gefangene, sie jubeln und ziehen ein | Kristalle, Münzen, Sticker: Zahlen | Paket 10 |
+| Überraschung | Mario Wonder: jede Blume eine andere Regel | 20 Wunder, die sich im Kern gleichen: Farbe, Münzen, Schwerkraft | Paket 11 |
+| Bosse | Rayman, Ori und Cuphead: Gegner füllt das halbe Bild und verwandelt sich | drei Phasen, aber immer gleich groß auf ebener Fläche | Paket 11 |
+| Levelende | Rayman: Tanz im Takt | Fahne, Karte | Paket 11 |
+| Rückmeldung | Münzen klingen und sammeln sich | jede Münze wirft ein eigenes „+100“, oft vier übereinander | Paket 12 |
+| Eingabe | Controller selbstverständlich | keiner | Paket 8 |
+
+### 13.4 Plan
+
+**Paket 8, zu zweit und mit Controller**
+- 8.1 Controller im Spiel und in allen Menüs, Anstecken ohne Einstellung.
+- 8.2 Funkel, ein Glühwürmchen für die zweite Person: unverwundbar, sammelt Münzen, betäubt Gegner, öffnet Fragezeichen-Blöcke, fängt die Heldin beim Sturz auf. Steuerung mit zweitem Controller, Maus, Finger auf dem Spielfeld oder I, J, K, L.
+- Abnahme: Test spielt eine Welt nur mit Controller, Test für jede Fähigkeit von Funkel, ohne zweite Person ändert sich nichts.
+
+**Paket 9, Konzerte**
+- 9.1 Vier Musikläufe mit eigenen Liedern, frei nach den Welten 4, 9, 14 und 19. Die Heldin läuft von selbst, Sprünge, Trommeln und Münzen liegen auf dem Takt, jede Münze spielt einen Ton der Melodie.
+- 9.2 Wer fällt, setzt am Taktanfang wieder ein, Lied und Lauf bleiben zusammen. Kein Leben geht verloren.
+- Abnahme: Abweichung zwischen Lied und Lauf gemessen, jedes Konzert automatisch durchgespielt.
+
+**Paket 10, Freunde und Baumhaus**
+- 10.1 In jeder Welt ein eigener kleiner Freund in einer Blase. Befreit läuft er mit, jubelt am Ziel und bleibt gespeichert.
+- 10.2 Baumhaus, von der Levelkarte erreichbar: Dort wohnen alle Befreiten, man kann sie antippen. Leere Plätze zeigen, wer noch fehlt.
+- Abnahme: 20 verschiedene Freunde, jeder auf dem normalen Weg erreichbar, alter Spielstand bleibt gültig.
+
+**Paket 11, Wunder, Bosse, Feier**
+- 11.1 Neue Regeln für die Wunder: riesig werden, Schattenspiel, tanzende Gegner, fliegen, Münzspur. Keine Regel öfter als viermal.
+- 11.2 Bosse mit mehr Wucht: In der letzten Phase wachsen sie und die Kamera geht zurück.
+- 11.3 Tanz am Ziel mit Freund und Begleiter.
+
+**Paket 12, Ruhe im Bild und Abnahme**
+- 12.1 Eine mitlaufende Münzzahl statt vieler „+100“.
+- 12.2 Alle Prüfungen, 80 von 80 Durchläufen, Größe unter 24 MB, Bildzeiten, Doku, spielbare Fassung.
+
+## 14. Ergebnis der Pakete 8 bis 12
+
+### 14.1 Gegen das Ziel [Geprüft]
+
+| Ziel aus 13.4 | Ergebnis |
+|---|---|
+| Controller im Spiel und in Menüs | umgesetzt. Geprüft mit einem nachgebildeten Controller im Browser, nicht mit einem echten Gerät |
+| Funkel für die zweite Person | umgesetzt, jede Fähigkeit hat einen Test. Ohne zweite Person ändert sich nichts |
+| Vier Konzerte | umgesetzt. Alle 16 Kombinationen aus Konzert und Stufe laufen fehlerfrei durch. Bis 90 ms neben dem Takt werden mindestens 99 % der Töne getroffen. Wer nichts tut, kommt in der leichten Stufe auf höchstens 64 %, in den anderen auf höchstens 9 %. Abweichung zwischen Lied und Lauf im Mittel 10 ms, höchstens 25 ms |
+| Zwanzig Freunde, Baumhaus | umgesetzt. Alle 80 Kombinationen aus Welt und Figur: Blase erreichbar |
+| Neue Wunder, keine Regel öfter als viermal | umgesetzt, neun Regeln, Test wacht darüber |
+| Bosse wachsen, Kamera geht zurück | umgesetzt. Endgröße höchstens 122 Pixel, sonst wären sie von oben nicht mehr zu treffen |
+| Feier am Ziel | umgesetzt, bis zu sechs befreite Freunde fallen ein |
+| Eine Münzzahl statt vieler „+100“ | umgesetzt |
+
+### 14.2 Nebenbei gefunden
+
+- **Welt 19 ruckelte im letzten Drittel**, auch in der veröffentlichten Fassung: rund 180 statt 11 ms je Bild. Das Spiel malte drei Landschaften übereinander, sichtbar war nur eine. Behoben. In den früheren Messungen fehlte diese Stelle. `tools/frame-check.mjs` misst jetzt jede Welt an 14 Stellen und gehört zu den Pflichtprüfungen.
+- Beim ersten Start einer Welt war kurz die alte gezeichnete Kulisse zu sehen. Jetzt liegt ein Schleier in der Farbe der Welt davor, bis das gemalte Bild da ist.
+- Beim ersten Öffnen der Levelkarte stand das Bild kurz still, die längste Pause lag bei 350 bis 415 ms, weil für die kleinen Ansichten alle großen Gemälde entpackt wurden. Mit eigenen kleinen Bildern sind es 94 bis 122 ms. Das kostet 0,8 MB.
+- Der Begleiter wackelte nach der ersten Münze dauerhaft. Behoben.
+- Zwei Prüfungen schlugen gelegentlich grundlos an: Eine las den Münzstand, der bei 100 auf 0 springt, die andere drückte den Controller kürzer als ein Bild. Beide berichtigt.
+- Durch die wachsenden Bosse passten 10 von 80 aufgezeichneten Prüfwegen nicht mehr. Für acht Welten wurden neue Wege gesucht und gefunden.
+
+### 14.3 Bewusste Grenzen
+
+- Schattenspiel und Riesenwunder kosten bis zu doppelt so viel Zeichenzeit wie die Welt davor (15 bis 20 statt 9 bis 10 ms, Browser ohne Grafikkarte, dreifache Pixeldichte), jeweils nur für die Dauer des Wunders.
+- Der Boss füllt nicht wie in Rayman das halbe Bild. Er bleibt so klein, dass ein Kopfsprung aus dem Stand trifft.
+- Dateigröße 21,2 MB. Die Grenze von 24 MB ist eingehalten, das Wunschziel von 20 MB nicht.
+
+### 14.4 Nicht geprüft
+
+- echtes iPhone oder iPad, echter Controller
+- Kinder: ob die Konzerte zu schwer sind, ob sie die Freunde sammeln wollen, ob zu zweit funktioniert
+- Musik der Konzerte nach Gehör, gemessen sind nur Takt, Harmonie und Lautstärke
+
+### 14.5 Rückmeldung vom 23.12.2026 [Umgesetzt und geprüft]
+
+| Wunsch | Umsetzung |
+|---|---|
+| Kreis beim Größerwerden weg | Alle Ringe um die Figur entfernt, auch Schildblase, Sternring, Doppelsprung und Münzring. Ersatz: Lichtlinie an der Figur, Staub am Boden |
+| Große Blumen weg | Wunderblume und Knospen entfernt. Ersatz: Kristall in Goldfassung, Laternen |
+| Figuren sollen eiliger rennen | Schrittfolge bei normalem Tempo rund 48 % schneller, beim Sprint rund 37 %, dazu hohe Knie, Vorlage und kräftige Arme. Laufgeschwindigkeit unverändert |
+
+Wo dieses Dokument weiter oben „Wunderblume“ schreibt, ist seitdem der Kristall gemeint.

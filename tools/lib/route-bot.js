@@ -17,7 +17,8 @@
       Math.random = () => ((this.random = (Math.imul(this.random, 1664525) + 1013904223) >>> 0) / 4294967296);
       if (mobile) g.input.resetTouchState();
       g.input.keys.clear();
-      g.foeSeed = seed; g.setCharacter(hero); g.startLevelByIndex(world); g.testStep(16);
+      g.foeSeed = seed; g.setCharacter(hero); g.pursuit.losses.clear(); g.startLevelByIndex(world); g.testStep(16);
+      this.rank = g.level?.journey?.rank ?? this.rank;
       // Otherwise the flag of an earlier run would count for this world.
       if (g.currentLevelIndex !== world || g.state !== 'playing') this.fail = 'world did not start';
       // Optional outfit pass: inject only the first pickup.

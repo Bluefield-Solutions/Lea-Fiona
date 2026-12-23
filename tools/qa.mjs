@@ -1,5 +1,5 @@
 // Every check that has to be green before the game may go out.
-//   npm run qa            build, then all checks (about three minutes)
+//   npm run qa            build, then all checks (about six minutes)
 //   npm run qa -- fast    without the long play-throughs
 //   npm run qa -- gait    only checks whose name contains the word
 // The deployment calls the same script: exit 1 stops it.
@@ -21,7 +21,7 @@ function run(name, cmd) {
   return new Promise(done => {
     const log = fs.createWriteStream(`${logs}/${name}.log`);
     const p = spawn(cmd, { shell: true, env });
-    const kill = setTimeout(() => { log.write('\nTIMEOUT after 8 minutes\n'); p.kill('SIGKILL'); }, 480_000);
+    const kill = setTimeout(() => { log.write('\nTIMEOUT after 12 minutes\n'); p.kill('SIGKILL'); }, 720_000);
     p.stdout.on('data', d => log.write(d));
     p.stderr.on('data', d => log.write(d));
     p.on('close', code => {
@@ -48,8 +48,10 @@ const checks = [
   ['movement-tests', node('movement-tests')],
   ['level-reachability', node('level-reachability')],
   ['pipeline-check', node('pipeline-check')],
+  ['concert-check', node('concert-check')],
   ['contrast-check', node('contrast-check')],
   ['cold-start', node('cold-start')],
+  ['frame-check', node('frame-check')],
 ].filter(([name, , long]) => (!fast || !long) && (!only.length || only.some(w => name.includes(w))));
 
 const start = Date.now();

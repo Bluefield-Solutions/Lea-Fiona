@@ -2,6 +2,7 @@
 // per-entity-type switch (~390 lines) lives in its own file. Mutates
 // engine state (player, particles, carryStats, …) but does NOT change
 // engine.state — death/level-end transitions live in their own modules.
+import { count } from '../tally';
 import {
   TILE_SIZE, Direction,
   ENEMY_KILL_SCORE, BLOCK_COIN_VALUE, EXTRA_LIFE_COINS,
@@ -256,15 +257,6 @@ export function applyStompCombo(engine: GameEngine, baseScore: number, entity: E
     engine.emitEvent('hud');
   }
   engine.spawnStompParticles(entity.x + entity.width / 2, entity.y + entity.height);
-  // Game-Feel: kleiner, schnell verblassender Pop-Ring im Treffer-Moment —
-  // deutlich kompakter und kürzer als der Ground-Pound-Ring.
-  engine.shockwaves.push({
-    x: entity.x + entity.width / 2,
-    y: entity.y + entity.height,
-    age: 0,
-    max: 15,
-    radius: 44,
-  });
   // Game-Feel: kurzer, dezenter Impact-Shake beim Besiegen (Setting-gated;
   // wächst leicht mit der Combo-Kette für mehr Wucht bei langen Ketten).
   engine.shakeCamera(2 + Math.min(p.airComboCount - 1, 4) * 0.5, 5);
@@ -452,7 +444,7 @@ export function runEntityCollisions(engine: GameEngine): void {
           // aktualisiert; hier bewusst der Stand VOR dem Inkrement der aktuellen Münze.
           engine.coinPops.push({ x: entity.x + entity.width / 2, y: entity.y + entity.height / 2, age: 0, max: 12, combo: engine.coinCombo });
         }
-        engine.particles.push(engine.acquireFloatingText(entity.x, entity.y - 10, '+100'));
+        count(engine);
         // Game-Feel: schnelles Aufsammeln (Münzreihe) → steigende Tonhöhe.
         const nowF = engine.renderer.time;
         engine.coinCombo = (nowF - engine.lastCoinFrame <= 22)

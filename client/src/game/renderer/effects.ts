@@ -63,34 +63,20 @@ function drawFloatingText(this: Renderer, x: number, y: number, text: string, al
 
 
 function drawShockwave(this: Renderer, x: number, y: number, age: number, maxAge: number, radius: number) {
-  const ctx = this.ctx;
-  const t = Math.min(1, age / maxAge);
-  const r = radius * (0.2 + t * 1.0);
-  const alpha = (1 - t) * 0.85;
-  ctx.save();
-  // Outer ring (bright)
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = '#ffe48a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.4, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  // Inner ring (orange)
-  ctx.globalAlpha = alpha * 0.7;
-  ctx.strokeStyle = '#ff8a3a';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.ellipse(x, y, r * 0.7, r * 0.28, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  // Center flash (only first half)
-  if (t < 0.5) {
-    ctx.globalAlpha = (1 - t * 2) * 0.6;
-    ctx.fillStyle = '#fff8d0';
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 0.4, r * 0.15, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // No ring around anybody: a low wall of dust runs along the floor to both sides.
+  const c=this.ctx, t=Math.min(1,age/maxAge), out=radius*(1-(1-t)*(1-t)), tall=(9+radius*.09)*Math.sin(Math.PI*Math.min(1,.15+t*.85));
+  c.save();
+  for(const side of [-1,1]){
+    const front=x+side*(8+out), long=Math.min(out,24+radius*.3);
+    for(let i=0;i<5;i++){
+      const u=i/4, px=front-side*long*u, size=tall*(1-.62*u)*(.86+.14*Math.sin(i*2.4+age*.5));
+      c.globalAlpha=(1-t)*(.62-.42*u);c.fillStyle=i%2?'#ffe9b8':'#fff8e4';
+      c.beginPath();c.moveTo(px-side*size*1.7,y);
+      c.quadraticCurveTo(px-side*size*.5,y-size*.3,px+side*size*.45,y-size);
+      c.quadraticCurveTo(px+side*size*.95,y-size*.25,px+side*size*.7,y);c.closePath();c.fill();
+    }
   }
-  ctx.restore();
+  c.restore();
 }
 
 // Feinschliff: Coin-Pop — ein kleiner, symmetrischer goldener Ring, der beim
@@ -98,46 +84,15 @@ function drawShockwave(this: Renderer, x: number, y: number, age: number, maxAge
 // ein winziger Kern-Blitz am Anfang. Additiv ('lighter'), damit er auf jedem
 // Untergrund glänzt. Bewusst klein/kurz, ergänzt die vorhandenen Funken.
 function drawCoinPop(this: Renderer, x: number, y: number, age: number, maxAge: number, combo = 0) {
-  const ctx = this.ctx;
-  const t = Math.min(1, age / maxAge);
-  const ease = 1 - (1 - t) * (1 - t);       // ease-out: schnell auf, dann sanft
-  // Combo-Eskalation (0..1): der Pop-Ring wächst, leuchtet heller und verschiebt
-  // sich von Gold nach Weiß-heiß — dezentes visuelles Pendant zur steigenden
-  // Tonhöhe der Münzreihe. combo 0 ⇒ exakt wie zuvor (kein Regressions-Risiko).
-  const cf = Math.min(1, combo / 8);
-  const r = (4 + ease * 15) * (1 + cf * 0.55);
-  const alpha = (1 - t) * (1 - t) * (0.9 + cf * 0.25);
-  const g = Math.round(232 + 23 * cf);
-  const bl = Math.round(154 + 81 * cf);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = `rgb(255,${g},${bl})`;
-  ctx.lineWidth = (2.2 + cf * 1.4) * (1 - t) + 0.6;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-  if (!this.stillScenery && this.quality!=='low') {
-    for(let i=0;i<5;i++){
-      const angle=i*2.513+t*.6, distance=r*(1.15+.12*i);
-      glint(ctx,x+Math.cos(angle)*distance,y+Math.sin(angle)*distance+8*t*t,4*(1-t),'#fff7c2');
-    }
+  // A coin flies apart into glints. A longer row of coins makes them bigger and whiter.
+  const c=this.ctx, t=Math.min(1,age/maxAge), row=Math.min(1,combo/8), out=(6+17*(1-(1-t)*(1-t)))*(1+row*.5);
+  c.save();c.globalCompositeOperation='lighter';
+  c.globalAlpha=(1-t)*(1-t);glint(c,x,y,(9+5*row)*(1-t*.6),'#fffdf2');
+  if(!this.stillScenery&&this.quality!=='low')for(let i=0;i<5;i++){
+    const a=i*2.513+t*.6;
+    c.globalAlpha=1-t;glint(c,x+Math.cos(a)*out,y+Math.sin(a)*out+8*t*t,(4.4+2*row)*(1-t),row>.6?'#fffbe6':'#ffe99a');
   }
-  ctx.globalAlpha = alpha * 0.6;
-  ctx.strokeStyle = '#fffbe0';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(x, y, r * 0.6, 0, Math.PI * 2); ctx.stroke();
-  // Zweiter, weiterer Ring nur bei hoher Serie (dezent) — „Streak"-Gefühl.
-  if (cf > 0.45) {
-    ctx.globalAlpha = alpha * 0.35 * cf;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, r * 1.5, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (t < 0.35) {
-    ctx.globalAlpha = (1 - t / 0.35) * (0.7 + cf * 0.3);
-    ctx.fillStyle = '#fffdf2';
-    ctx.beginPath(); ctx.arc(x, y, (3.5 + cf * 2) * (1 - t / 0.35) + 1, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
+  c.restore();
 }
 
 // Flügelschlag-Puff beim Doppelsprung (Paket 2): ein Paar weiß-goldene
@@ -155,13 +110,6 @@ function drawWingFlutter(this: Renderer, x: number, y: number, age: number, maxA
   const rise = t * 12;            // leichter Auftrieb
   ctx.save();
   ctx.translate(x, y - rise);
-  // Weicher Auftriebs-Ring (dezent, blooms kaum).
-  ctx.globalAlpha = alpha * 0.4;
-  ctx.strokeStyle = '#f6d98a';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(0, 5, spread * 0.85, spread * 0.34, 0, 0, Math.PI * 2);
-  ctx.stroke();
   // Zwei klar geformte Flügel (links/rechts) mit drei Federspitzen.
   for (const side of [-1, 1]) {
     ctx.save();
@@ -202,36 +150,6 @@ function drawWingFlutter(this: Renderer, x: number, y: number, age: number, maxA
   void dir;
 }
 
-function drawStarAura(this: Renderer, x: number, y: number, w: number, h: number, frame: number, alpha: number) {
-  const ctx = this.ctx;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  // Rainbow rotating ring
-  for (let i = 0; i < 6; i++) {
-    const hue = ((frame * 8) + i * 60) % 360;
-    ctx.strokeStyle = `hsla(${hue}, 100%, 65%, 0.55)`;
-    ctx.lineWidth = 2;
-    const r = Math.max(w, h) * (0.55 + 0.04 * Math.sin(frame * 0.15 + i));
-    const startA = (frame * 0.04 + i * Math.PI / 3) % (Math.PI * 2);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, startA, startA + Math.PI / 2.5);
-    ctx.stroke();
-  }
-  // Sparkles
-  for (let i = 0; i < 5; i++) {
-    const a = (frame * 0.08 + i * Math.PI * 0.4) % (Math.PI * 2);
-    const r = Math.max(w, h) * 0.6;
-    const sx = cx + Math.cos(a) * r;
-    const sy = cy + Math.sin(a) * r * 0.85;
-    ctx.fillStyle = `hsla(${(frame * 12 + i * 70) % 360}, 100%, 75%, 0.9)`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.6 + Math.sin(frame * 0.3 + i) * 0.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
 
 
 // Element-Tint (Grafik-Audit P1): geteilte Elemente (Ziegel, bewegliche
@@ -584,7 +502,6 @@ export const effectsMethods = {
   drawShockwave,
   drawCoinPop,
   drawWingFlutter,
-  drawStarAura,
   drawGroundShadow,
   drawTileUndershadow,
   drawTileEdgeShading,

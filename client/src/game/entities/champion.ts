@@ -65,6 +65,16 @@ export class Boss extends Foe {
   get phase(){return this.hp>=this.maxHp?1:this.hp<=1?3:2;}
   get animState(){return this.act==='ready'?1:this.act==='strike'?2:0;}
   get rearing(){return this.act==='intro';}
+  /** Every phase makes it bigger, the last one much bigger. */
+  size=1;roared=false;
+  grow(){
+    const most=[1,1.1,1.28][this.phase-1],want=Math.max(1,Math.min(most,122/this.who.h));
+    if(this.size>=want||this.isDead)return false;
+    const middle=this.x+this.width/2,foot=this.y+this.height,first=this.size===1||this.phase===3&&this.size<=1.1;
+    this.size=Math.min(want,this.size+.007);
+    this.width=this.who.w*this.size;this.height=this.who.h*this.size;this.x=middle-this.width/2;this.y=foot-this.height;
+    return first&&this.phase===3;
+  }
   /** Sees stars after an attack: only now a jump on its head counts. */
   get weak(){return this.act==='gap'&&this.hitStun<=0;}
   /** Jumps across overhead: only the landing hurts. */

@@ -217,14 +217,17 @@ function hoops(g:GameEngine,c:C,cx:number,cy:number,floor:number,t:number){
 }
 export const finaleRuns=(g:GameEngine)=>g.entities.some(e=>e instanceof Boss&&!e.isDead&&e.act!=='sleep');
 
-/** Names of bosses and the end of a finale. */
+/** Names of bosses and the end of a finale. Down on the ground while the hero is up where the text would be. */
+const place={text:'',low:false,age:0};
 export function drawAnnouncement(g:GameEngine,width:number){
   const n=g.notice;
-  if(!n.text)return;
+  if(!n.text){place.text='';return;}
+  if(n.text!==place.text||n.age<place.age){place.text=n.text;place.low=g.player.y-g.camera.y<215;}
+  place.age=n.age;
   const a=Math.min(1,n.age/12,(n.span-n.age)/24);
   if(a<=0)return;
   const c=g.renderer.ctx,pop=1+.25*Math.max(0,1-n.age/10);
-  c.save();c.globalAlpha=a;c.translate(width/2,96);c.scale(pop,pop);
+  c.save();c.globalAlpha=a;c.translate(width/2,place.low?g.renderer.viewportH-46:96);c.scale(pop,pop);
   c.font='900 25px system-ui';c.textAlign='center';c.textBaseline='middle';
   const w=Math.min(width-60,c.measureText(n.text).width+64);
   const f=c.createLinearGradient(-w/2,0,w/2,0);f.addColorStop(0,'#3b124600');f.addColorStop(.16,'#3b1246d8');f.addColorStop(.84,'#3b1246d8');f.addColorStop(1,'#3b124600');

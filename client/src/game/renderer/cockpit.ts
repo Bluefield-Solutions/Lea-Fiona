@@ -126,7 +126,7 @@ export function keyboard(g:GameEngine,start:number,end:number) {
   const boss=g.entities.find(e=>e.type==='boss'&&e.alive);
   if(boss && 'maxHp' in boss && g.renderer.bossGateActive){
     const x=(arena+4+(g.level.journey?.length??0))*T;
-    label(c,x-cam.x,-153,'Sterne über dem Kopf? Dann drauf!','#76fcfd');
+    label(c,x-cam.x,-228,'Sterne über dem Kopf? Dann drauf!','#76fcfd');
   }
   c.restore();
 }

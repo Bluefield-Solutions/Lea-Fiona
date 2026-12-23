@@ -2,6 +2,7 @@
 // lives separately from engine.ts. On QUESTION_BLOCK the engine consults
 // the per-level "*Block" registries to pick which power-up (or coin) the
 // block should pop. BRICK blocks just shatter into particles.
+import { count } from '../tally';
 import { TILE_SIZE, TileType, BLOCK_COIN_VALUE, EXTRA_LIFE_COINS } from '../constants';
 import { PowerUp, SpinningCoin } from '../entities';
 import { audio } from '../audio';
@@ -53,7 +54,7 @@ export function hitBlockAt(engine: GameEngine, col: number, row: number): void {
       engine.player.addScore(BLOCK_COIN_VALUE);
       engine.carryStats.coins = engine.player.coins;
       engine.carryStats.score = engine.player.score;
-      engine.particles.push(engine.acquireFloatingText(blockX + TILE_SIZE / 2, coinY, `+${BLOCK_COIN_VALUE}`));
+      count(engine);
       audio.playSfx('coin');
       engine.coinsThisLevel++;
       earn(engine, blockX, blockY);

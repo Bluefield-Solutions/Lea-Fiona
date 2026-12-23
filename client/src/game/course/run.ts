@@ -2,12 +2,13 @@ import type { GameEngine } from '../engine';
 import { TILE_SIZE as U } from '../constants';
 import { audio } from '../audio';
 import { extraSaves } from '../satchel';
+import { helperCatch } from '../helper';
 import { Convoy, Ride, Tide } from './devices';
 
 // The hooks through which the machines of a course take part in a tick.
 
 const reach=1000;
-const machines=(g:GameEngine)=>g.level.journey?.devices??[];
+export const machines=(g:GameEngine)=>g.level.journey?.devices??[];
 
 export function startCourse(g:GameEngine){
   const j=g.level.journey;
@@ -65,8 +66,10 @@ export function afterMove(g:GameEngine){
 /** A bubble carries the younger heroes back to the last firm ground. */
 export function rescue(g:GameEngine){
   const p=g.player,s=g.safe;
-  if(!g.level.journey||s.saves<=0)return false;
-  s.saves--;
+  if(!g.level.journey)return false;
+  const caught=helperCatch(g);
+  if(!caught&&s.saves<=0)return false;
+  if(!caught)s.saves--;
   const [x,y]=[s.x,s.y];
   p.resetMovement();
   p.isDucking=false;p.height=p.isPoweredUp?p.poweredHeight:p.normalHeight;
@@ -75,7 +78,7 @@ export function rescue(g:GameEngine){
   resetCourse(g);
   g.camera.snapTo(x,y-p.height/2);
   g.spawnStarParticles(x,y-40);
-  g.announce(s.saves===Infinity?'Hoppla! Noch einmal!':s.saves?'Gerettet! Noch einmal möglich.':'Gerettet! Das war die letzte Blase.');
+  g.announce(caught?'Funkel hat dich gefangen!':s.saves===Infinity?'Hoppla! Noch einmal!':s.saves?'Gerettet! Noch einmal möglich.':'Gerettet! Das war die letzte Blase.');
   audio.playSfx('shieldBlock');
   g.emitEvent('hud');
   return true;

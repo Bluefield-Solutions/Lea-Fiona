@@ -3,13 +3,19 @@ import { airBehind, airInFront } from '../renderer/weather';
 import { race, wave } from '../renderer/race';
 import { bridge } from '../journey';
 import { drawBag } from '../satchel';
+import { drawHelper } from '../helper';
+import { LOOKS } from '../renderer/look';
+import { drawTally } from '../tally';
+import { drawFriend } from '../friends';
 import { piece } from '../renderer/wear';
-import { machineRide, machinesBefore, machinesBehind, machinesOver, basin, walls } from '../course/draw';
+import { wonderOf } from '../course/devices';
+import { scene } from '../enemyMotion';
+import { shadowSky, machineRide, machinesBefore, machinesBehind, machinesOver, basin, walls } from '../course/draw';
 import { festival, drawMelody } from '../renderer/festival';
 import { drawFields, drawJourney } from '../journeyEffects';
 import { edge } from '../renderer/ground';
 import { column, gate as paintGate, lift, objectTile, put, skinAt, swingRope, turn, warnSign } from '../renderer/objects';
-import { aura, bubble, wind } from '../renderer/scenery';
+import { aura, slipstream, wind } from '../renderer/scenery';
 import { pipeMarker } from '../renderer/worldArt';
 import { drawCreature } from '../renderer/creatures';
 import { cockpit, keyboard, shieldLight, saucer } from '../renderer/cockpit';
@@ -25,6 +31,7 @@ import {
   BombExplosion, PlayerFireball, Geyser, Fireball, MagicBolt, PiranhaPlant, Foe, DragonEgg,
   Particle, FloatingText, Coconut, Snowball, Missile,
 } from '../entities';
+import { stageBack, stageCall, stageFront } from '../renderer/stage';
 import { drawAnnouncement, drawChampion, drawFinale, drawFoe, drawMissile, finaleRuns, landingDust } from '../renderer/finale';
 import type { GameEngine } from '../engine';
 import { isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
@@ -97,15 +104,29 @@ export function runRender(engine: GameEngine): void {
 // Spieler (+ Bodenschatten), Partikel und das Theme-Ambient — alles bis vor
 // dem finalen Color-Grade. Vom Compositor ausgeführt; Reihenfolge unverändert.
 // ===========================================================================
+// While the painted scene of a world is still being decoded, a calm veil in the
+// colour of that world hides the stopgap scenery and then clears.
+const veil={ready:true,k:0,t:0,level:null as unknown};
+function drawVeil(engine: GameEngine): void {
+  const v=veil,time=engine.renderer.time;
+  if(v.level!==engine.level){v.level=engine.level;v.k=v.ready?0:1;v.t=time;}
+  if(v.k<=0)return;
+  if(v.ready||time-v.t>150)v.k-=.07;
+  const c=engine.renderer.ctx,look=LOOKS[engine.level.theme],w=engine.renderer.viewportW,h=engine.renderer.viewportH;
+  c.save();c.globalAlpha=Math.max(0,Math.min(1,v.k));
+  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,look.haze);g.addColorStop(1,look.dim);
+  c.fillStyle=g;c.fillRect(-60,-60,w+120,h+120);c.restore();
+}
 function renderSurface(engine: GameEngine): void {
   // Publikums-Erregung (Turnhalle) an den Renderer geben, BEVOR der Hintergrund
   // (mit der jubelnden Tribüne) gezeichnet wird.
   engine.renderer.crowdExcite = engine.crowdExcite;
   const alien=engine.level.theme==='alien';
+  veil.ready=true;
   if (alien) { cockpit(engine); worldGround('space'); }
   else if (engine.level.theme === 'jungle') {
-    if (!jungleBackdrop(engine.renderer, engine.camera)) engine.renderer.drawBackground(engine.camera, engine.level.width);
-  } else if (!worldBackdrop(engine.renderer,engine.camera)) {
+    if (!(veil.ready = jungleBackdrop(engine.renderer, engine.camera))) engine.renderer.drawBackground(engine.camera, engine.level.width);
+  } else if (!(veil.ready = !!worldBackdrop(engine.renderer,engine.camera))) {
     engine.renderer.drawBackground(engine.camera, engine.level.width);
     // Aerial-Perspective-Dunst für alle übrigen Welten (Jungle hat seinen
     // eigenen, bereits abgestimmten Haze oben).
@@ -115,8 +136,10 @@ function renderSurface(engine: GameEngine): void {
   middleGround(engine);
   airBehind(engine);
   festival(engine);
+  stageBack(engine);
   drawFields(engine);
   engine.renderer.afterBackdrop?.();
+  shadowSky(engine);
   const startCol = Math.max(0, Math.floor(engine.camera.x / TILE_SIZE) - 1);
   const endCol = Math.min(engine.level.width - 1, Math.ceil((engine.camera.x + engine.camera.width) / TILE_SIZE) + 1);
   const startRow = Math.max(0, Math.floor(engine.camera.y / TILE_SIZE) - 1);
@@ -456,6 +479,7 @@ function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
 }
 
 function renderWorldLayer(engine: GameEngine): void {
+  const magic=wonderOf(engine),party=magic?.plan.party;
   const alien = engine.level.theme === 'alien';
   const groundBaseRow = groundRowOf(engine.level);
   const room = engine.bonusRoom;
@@ -496,7 +520,7 @@ function renderWorldLayer(engine: GameEngine): void {
     if (entity instanceof Foe) {
       pose.sample(entity,engine.clockFrozen && engine.isFreezableEnemy(entity)?0:engine.renderLag,engine.renderer.stillScenery);
       if(entity instanceof Boss)drawChampion(engine,entity,screen.x,screen.y);
-      else drawFoe(engine,entity,screen.x,screen.y);
+      else drawFoe(engine,entity,screen.x,screen.y-(party&&!engine.motionReduced()?11*Math.abs(Math.sin(scene.beat*Math.PI/2+entity.x*.01)):0));
       if(!engine.renderer.stillScenery && pose.landing>.12 && entity.width>40)landingDust(engine.renderer.ctx,pose.landing,screen,entity);
       pose.active=false;
     } else if (entity instanceof Coin) {
@@ -601,6 +625,8 @@ function renderWorldLayer(engine: GameEngine): void {
       i<=engine.checkpointIndex, engine.renderer.time,
     );
   }
+  stageFront(engine);
+  drawFriend(engine, engine.state === GameState.LEVEL_COMPLETE);
   drawFinale(engine);
   race(engine);
   wave(engine);
@@ -729,16 +755,16 @@ function renderWorldLayer(engine: GameEngine): void {
       hc.save();hc.translate(0,2*mid);hc.scale(1,-1);
     }
     if (!hero.isDead && !hero.concealed) aura(engine.renderer,playerScreen.x,playerScreen.y,hero.width,hero.height,
-      hero.starTimer>0,hero.hasFire,hero.isPCharged);
+      hero.starTimer>0,hero.hasFire);
+    if(!hero.isDead && !hero.concealed && !hero.isClimbing)slipstream(engine.renderer,playerScreen.x+hero.width/2,playerScreen.y,hero.height,hero.velX);
+    engine.renderer.heroGuard=hero.starTimer>90||hero.starTimer%10>4?`hsl(${engine.renderer.time*5%360} 100% 68%)`:hero.shieldCharges>0?'#6ff2ff':'';
+    // The wonder that makes a giant: grows from the feet.
+    const big=hero.concealed?1:1+.85*(magic?.plan.giant?magic.glow:0);
+    if (big>1) {const mx=playerScreen.x+hero.width/2,fy=playerScreen.y+hero.height;hc.save();hc.translate(mx,fy);hc.scale(big,big);hc.translate(-mx,-fy);}
     if (!hero.concealed) drawPlayerSprite();
+    if (big>1) hc.restore();
     if (over) hc.restore();
-    if(engine.player.shieldCharges>0 && !hero.concealed) {
-      const p=engine.player;
-      if(alien)saucer(engine.renderer.ctx,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.height*.61,engine.renderer.time);
-      else {
-        bubble(engine.renderer,playerScreen.x+p.width/2,playerScreen.y+p.height/2,p.width*1.02,p.height*.64);
-      }
-    }
+    engine.renderer.heroGuard='';
     machinesBefore(engine);
     if (engine.player.inPool) {
       let col=Math.floor((engine.player.x+engine.player.width/2)/TILE_SIZE);
@@ -759,6 +785,8 @@ function renderWorldLayer(engine: GameEngine): void {
       c.translate(0,(anchor.crownY-anchor.eyeY)*52/hero.width+5);piece(c,hat,.95);c.restore();
     }
     drawBag(engine);
+    drawHelper(engine);
+    drawTally(engine);
 
     // Stadt: Regenschirm-Figur — bei kräftigem Regen öffnet die Spielerin im
     // Stehen automatisch einen kleinen Schirm (rein visuell). Der Öffnungsgrad
@@ -1189,6 +1217,7 @@ function drawVacationStageBanner(engine: GameEngine, VW: number): void {
 
 
 function renderPostLayer(engine: GameEngine): void {
+  if(!engine.bonusRoom)drawVeil(engine);
   if (!engine.bonusRoom) renderSurfaceEffects(engine);
   const VW = engine.renderer.viewportW, VH = engine.renderer.viewportH;
   drawWarpFlash(engine, VW, VH);
@@ -1201,6 +1230,7 @@ function renderSurfaceEffects(engine: GameEngine): void {
 
   if (theme === 'vacation') drawVacationStageBanner(engine, VW);
   drawAnnouncement(engine, VW);
+  stageCall(engine, VW);
 
   // P12 · Boss-Arena: sobald die Monsterratte gesichtet ist, legt sich eine
   // dramatische Bühne über die Szene (roter Vignette-Rand + schwenkende
@@ -1541,7 +1571,7 @@ function drawTerrainBand(engine: GameEngine, startCol:number, endCol:number) {
     renderTerrainHills(engine,startCol,endCol);
     return;
   }
-  const token=[level.theme,level.width,level.journey?.rank,texture && texture.naturalWidth].join('/');
+  const token=[level.name,level.theme,level.width,level.journey?.rank,texture && texture.naturalWidth].join('/');
   if(terrainToken!==token){
     terrainToken=token;
     for(const slot of strips)slot.index=-1;

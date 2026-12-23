@@ -374,17 +374,17 @@ export function drawPainted(r:Renderer,row:number,id:number,width:number,height:
     c.fillStyle=light;c.fillRect(-46,-98,92,102);
     c.restore();
     screen.save();screen.setTransform(1,0,0,1,0,0);screen.globalAlpha*=view.alpha;
-    const tone=LOOKS[r.currentTheme as ThemeName]?.rim;
-    if(tone&&r.quality!=='low'&&view===seen[0]){
+    const guard=r.heroGuard, tone=guard||LOOKS[r.currentTheme as ThemeName]?.rim;
+    if(tone&&(guard||r.quality!=='low')&&view===seen[0]){
       // Only behind the first picture: over it the light would veil the figure.
       // The lamp of this world draws a fine line of light around the figure.
-      const [edge,e]=scratch('edge',broad,tall), wide=.95*Math.hypot(T.a,T.b), a=screen.globalAlpha;
+      const [edge,e]=scratch('edge',broad,tall), wide=(guard?1.35+.3*Math.sin(r.poseTime*.1):.95)*Math.hypot(T.a,T.b), a=screen.globalAlpha;
       e.drawImage(sheet,0,0,broad,tall,0,0,broad,tall);
       e.globalCompositeOperation='source-in';e.fillStyle=tone;e.fillRect(0,0,broad,tall);
       for(let i=0;i<4;i++){
         // It falls from above: bright on head and shoulders, faint at the shoes.
         const u=Math.cos(i*tau/4+.55),v=Math.sin(i*tau/4+.55);
-        screen.globalAlpha=a*(.62-.3*v);
+        screen.globalAlpha=a*(guard?.5:.62-.3*v);
         screen.drawImage(edge,0,0,broad,tall,left+u*wide,upper+v*wide-.25*wide,broad,tall);
       }
       screen.globalAlpha=a;

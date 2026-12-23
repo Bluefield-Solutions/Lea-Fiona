@@ -23,8 +23,10 @@ export class Pursuit {
     this.left=j.start+bridge.start;
     this.start=(j.start+bridge.trigger)*U;
     this.finish=(j.start+bridge.finish)*U;
-    this.speed=[2.45,3.05,3.7,4.42][j.rank];
-    this.delay=[58,41,31,23][j.rank];
+    // A fall during the race counts as a lost one.
+    if(retry && this.running)this.lost();
+    this.world=g.currentLevelIndex;
+    this.pace(j.rank);
     this.previous=this.front=this.start-208;
     this.cueBeat=-1;this.brake=0;
     this.clock=this.fade=this.cue=0;
@@ -40,11 +42,13 @@ export class Pursuit {
     const p=g.player;
     if(!this.enabled||g.inBonusRoom||p.isDead)return;
     const x=p.x+p.width/2,y=p.y+p.height;
+    // Walk back to the start for another race.
+    if(this.state==='caught' && x<this.start-96){this.state='waiting';this.clock=0;this.previous=this.front=this.start-208;this.pace(g.level.journey!.rank);}
     if(this.state==='waiting'){
       if(x<this.start || x>=this.finish)return;
       this.state='racing';
       audio.playSfx('select');
-      g.particles.push(g.acquireFloatingText(p.x+60,p.y-36,'Los! Lauf zur Fahne!'));
+      g.particles.push(g.acquireFloatingText(p.x+60,p.y-36,this.mercy?'Los! Diesmal ist er langsamer!':'Los! Lauf zur Fahne!'));
     }
     const race=this.running;
     this.fade=race?Math.min(32,this.fade+1):Math.max(0,this.fade-1);
@@ -74,6 +78,7 @@ export class Pursuit {
       if(x>=this.finish || x<=this.front){
         const won=x>=this.finish;
         this.state=won?'won':'caught';
+        if(won)this.losses.delete(this.world);else this.lost();
         const prize=800+this.bells.filter(Boolean).length*300;
         if(won){
           p.addScore(prize);
@@ -81,7 +86,7 @@ export class Pursuit {
           g.emitEvent('hud');
           audio.playSfx('powerup');
         }else audio.playSfx('blockHit');
-        g.particles.push(g.acquireFloatingText(x,p.y-12,won?'Entwischt! +'+prize:'Eingeholt!'));
+        g.particles.push(g.acquireFloatingText(x,p.y-12,won?'Entwischt! +'+prize:'Eingeholt! Lauf zurück und versuch es noch mal!'));
       }
     }
     for(let i=0;i<bridge.width;i++){
@@ -104,4 +109,14 @@ export class Pursuit {
     }
   }
   private cueBeat=-1;
+  /** Lost races per world. The rival gets slower from the second one on. */
+  readonly losses=new Map<number,number>();
+  private world=0;
+  private lost(){this.losses.set(this.world,(this.losses.get(this.world)??0)+1);}
+  /** 0 to 2: how much the rival holds back. */
+  get mercy(){return Math.min(2,(this.losses.get(this.world)??0)>>1);}
+  private pace(rank:number){
+    this.speed=[2.45,3.05,3.7,4.42][rank]*[1,.8,.65][this.mercy];
+    this.delay=Math.round([58,41,31,23][rank]*[1,1.35,1.7][this.mercy]);
+  }
 }
