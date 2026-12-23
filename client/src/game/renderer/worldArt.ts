@@ -100,11 +100,15 @@ export function worldBackdrop(r:Renderer,cam:Camera) {
   };
   c.save();
   c.imageSmoothingEnabled=true;
-  const ok=draw(id,id===17?(col-10)/86:progress);
+  // Only the scenes that show: painting hidden ones pushes the visible one out
+  // of the store of finished pictures, and every frame starts from scratch.
+  const hides=(index:number,seam:number)=>seam-cam.x<=-Math.min(100,w*.15) && !!atlas(scenes[Math.floor(index/3)]);
+  const last=id===17&&hides(19,2*stage), mid=last||id===17&&hides(18,stage), dusk=id===1&&hides(20,cam.worldWidth*.43);
+  const ok=mid||dusk||draw(id,id===17?(col-10)/86:progress);
   if (ok) {
     if (id===1) draw(20,progress,cam.worldWidth*.43);
     if (id===17) {
-      draw(18,(col-94)/90,stage);
+      if(!last)draw(18,(col-94)/90,stage);
       draw(19,(col-184)/77,2*stage);
     }
     c.globalAlpha=1;

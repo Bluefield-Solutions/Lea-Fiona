@@ -2,6 +2,8 @@ import type { GameEngine } from '../engine';
 import type { Player } from '../entities';
 import { TILE_SIZE as U, TileType as T } from '../constants';
 import { MovingPlatform } from '../entities/fx';
+import { Foe } from '../entities/enemies';
+import { Boss } from '../entities/champion';
 import { audio } from '../audio';
 
 // The machines of the courses. All of them run on the game clock and keep
@@ -324,8 +326,14 @@ export class Watcher extends Device {
   }
 }
 
-// ---- The flower of wonders -------------------------------------------------
-export type WonderPlan={text:string;end:string;tint:string;gravity?:number;bounce?:boolean;coins:'rain'|'arcs'|'river'|'fountain';fast?:boolean;night?:boolean};
+// ---- The crystal of wonders -------------------------------------------------
+export type WonderPlan={text:string;end:string;tint:string;gravity?:number;bounce?:boolean;coins:'rain'|'arcs'|'river'|'fountain'|'land';fast?:boolean;night?:boolean;
+  /** Twice as big: enemies tumble away. */ giant?:boolean;/** Holding jump lifts the hero. */ fly?:boolean;/** Everything turns into black shapes before a bright sky. */ shadow?:boolean;/** Enemies dance instead of fighting, friends queue up behind. */ party?:boolean};
+/** The wonder that is running right now. */
+export function wonderOf(g:GameEngine):Wonder|null{
+  for(const d of g.level.journey?.devices??[])if(d instanceof Wonder&&d.state==='on')return d;
+  return null;
+}
 export class Wonder extends Device {
   state:'waiting'|'on'|'over'='waiting';clock=0;drop=0;caught=0;
   bits:{x:number;y:number;vx:number;vy:number;t:number}[]=[];
@@ -338,10 +346,27 @@ export class Wonder extends Device {
     if(w.fast&&p.onGround&&Math.abs(p.velX)>2&&(g.input.left||g.input.right))p.velX=Math.sign(p.velX)*Math.max(Math.abs(p.velX),8.2);
     if(w.gravity&&!p.onGround&&p.velY>-9)p.velY-=.5*(1-w.gravity);
     if(w.bounce&&p.landedThisFrame&&!g.input.down){p.velY=-10.4;p.onGround=false;p.isJumping=true;p.noJumpCutTimer=8;p.canDoubleJump=true;p.hasDoubleJumped=false;}
-    if(this.clock%9===0&&this.bits.length<46&&this.clock<this.span-80){
+    if(w.fly&&!p.isDead){
+      if(g.input.jump){p.velY=Math.max(p.velY-1.35,-5.4);p.noJumpCutTimer=4;if(this.clock%16===0){g.wingFlutters.push({x:mid(p),y:feet(p)-8,age:0,max:16,dir:p.direction>=0?1:-1});audio.playSfx('dinoFlutter',0,1.5);}}
+      else p.velY=Math.min(p.velY,2.6);
+      if(p.y<g.camera.y+26&&p.velY<0)p.velY=0;
+    }
+    if(w.giant||w.party)for(const e of g.entities){
+      if(!(e instanceof Foe)||e instanceof Boss||e.isDead||!e.alive||Math.abs(e.x-p.x)>900)continue;
+      e.dizzy=Math.max(e.dizzy,2);e.windupTimer=e.strike=0;
+      if(w.giant&&Math.abs(e.x+e.width/2-mid(p))<72+e.width/2&&e.y+e.height>p.y-60&&e.y<feet(p)+8){
+        e.isDead=true;e.deadTimer=0;e.velY=-7;p.addScore(100);audio.playSfx('kick',g.panForWorldX(e.x));g.spawnStarParticles(e.x+e.width/2,e.y);
+      }
+    }
+    if(p.landedThisFrame&&(w.giant||w.coins==='land')){
+      g.shakeCamera(w.giant?3.4:1.6,9);for(const side of [-1,1])for(let i=0;i<(w.giant?3:1);i++)g.spawnDust(mid(p)+side*(10+i*14),feet(p),side);audio.playSfx('land',0,.6);
+      if(w.coins==='land'&&this.clock<this.span-60)for(let i=0;i<5;i++)this.bits.push({x:mid(p)+(i-1.4)*16,y:feet(p)-10,vx:1.1+(i-1)*.9,vy:-8.2-(i*7%5)*.7,t:-14});
+    }
+    if(this.clock%(w.coins==='land'?30:9)===0&&this.bits.length<46&&this.clock<this.span-80){
       const i=this.drop++,cam=g.camera,floor=g.floorY;
       const a=(i*.618)%1;
-      if(w.coins==='rain')this.bits.push({x:cam.x+cam.width*(.25+.8*a),y:cam.y-20,vx:-.3,vy:2.3+a,t:0});
+      if(w.fly)this.bits.push({x:cam.x+cam.width+20,y:cam.y+cam.height*(.42-.2*Math.sin(i*.3)),vx:-1.6,vy:0,t:0});
+      else if(w.coins==='rain')this.bits.push({x:cam.x+cam.width*(.25+.8*a),y:cam.y-20,vx:-.3,vy:2.3+a,t:0});
       else if(w.coins==='fountain')this.bits.push({x:mid(p)+70+150*a,y:floor-6,vx:1.4*(a-.3),vy:-11-2*a,t:0});
       else if(w.coins==='river')this.bits.push({x:cam.x+cam.width+20,y:floor-54-34*Math.sin(i*.45)-20*(i>>3)%60,vx:-2.6,vy:0,t:0});
       else this.bits.push({x:mid(p)+230,y:floor-40-104*Math.abs(Math.sin(i*.33)),vx:0,vy:0,t:0});
@@ -363,8 +388,9 @@ export class Wonder extends Device {
     this.bits=this.bits.filter(b=>{
       b.t++;b.x+=b.vx;b.y+=b.vy;
       if(this.plan.coins==='fountain')b.vy+=.26;
+      if(this.plan.coins==='land'&&(b.vx||b.t<0)){b.vy+=.3;if(b.y>floor&&b.vy>0){b.y=floor;b.vy*=-.55;b.vx*=.6;}}
       if(this.plan.coins==='rain'&&b.y>floor){b.y=floor;b.vy=0;b.vx=0;}
-      if(near(p,b.x,b.y,16)){this.caught++;g.gainCoin(b.x,b.y);return false;}
+      if(b.t>0&&near(p,b.x,b.y,this.plan.giant?44:16)){this.caught++;g.gainCoin(b.x,b.y);return false;}
       return b.t<340&&b.y<floor+60&&b.x>g.camera.x-60;
     });
   }

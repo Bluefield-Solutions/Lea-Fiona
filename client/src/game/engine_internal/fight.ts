@@ -18,6 +18,7 @@ export function stepBoss(g:GameEngine,b:Boss){
   }
   const area=g.level.arena;
   if(!area)return;
+  if(b.grow()&&!b.roared){b.roared=true;g.announce('Achtung, jetzt wird es ernst!');audio.playSfx('monsterRoar',0,.75);g.shakeCamera(4,26);}
   const p=g.player,hero=p.x+p.width/2,rank=course.rank,phase=b.phase,who=b.who;
   const left=area.left*U+4,right=area.right*U-b.width-4,down=b.floor-b.height;
   const mid=()=>b.x+b.width/2;

@@ -7,6 +7,12 @@ import { Picture } from './HeroShop';
 /** The painted view of a world as a CSS background. */
 export const worldPicture=(theme:string)=>(preview(theme)??`url(${jungleValley}) center / cover`).replace(' / 100% 300%',' / auto 300%');
 
+/** A small cut-out of it for the map and the stickers. The big paintings would
+ *  all have to be decoded at once there, and the picture stood still for it. */
+const small=import.meta.glob('@assets/map-*.webp',{eager:true,import:'default'}) as Record<string,string>;
+const thumbs=new Map(Object.entries(small).map(([k,v])=>[k.match(/map-(.+)\.webp/)![1],v]));
+export const worldThumb=(theme:string)=>`url(${thumbs.get(theme)??thumbs.get('jungle')}) center / cover`;
+
 // A sticker is a round picture of its world or a painted piece from the shop.
 const worlds:Record<string,string>={world_clear:'jungle',meadow_clear:'bluefield',school_cleared:'school',turnen_clear:'gym',wiese_clear:'bluefield'};
 const pictures:Record<string,string>={
@@ -19,7 +25,7 @@ export function Badge({id,size=64,on=true}:{id:string;size?:number;on?:boolean})
   const theme=worlds[id]??LEVELS.find(l=>id===l.theme+'_clear'||id==='coins_'+l.theme)?.theme, coin=id.startsWith('coins_');
   let sum=0;for(const c of id)sum+=c.charCodeAt(0);
   return <span className="lb-badge" data-on={on} aria-hidden="true" style={{width:size,height:size}}>
-    {theme?<i style={{background:worldPicture(theme)}}/>:<Picture name={pictures[id]&&pictures[id]!=='schuh'?pictures[id]:pool[sum%pool.length]} size={size*.74}/>}
+    {theme?<i style={{background:worldThumb(theme)}}/>:<Picture name={pictures[id]&&pictures[id]!=='schuh'?pictures[id]:pool[sum%pool.length]} size={size*.74}/>}
     {theme&&on&&<em style={{fontSize:size*.3}}>{coin?<u className="ls-coin"/>:<AdventureIcon name="score"/>}</em>}
     {!on&&<em style={{fontSize:size*.34}}><AdventureIcon name="lock"/></em>}
   </span>;

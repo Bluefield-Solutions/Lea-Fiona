@@ -14,10 +14,13 @@ export const clamp = (n:number,min=0,max=1) => Math.min(max,Math.max(min,n));
 
 const smoothstep=(t:number)=>clamp(t)**2*(3-2*clamp(t));
 
-// Short steps at a walk, then lengthen the stride instead of doubling cadence.
+// Quick steps are what makes somebody look in a hurry: short ones right away,
+// longer ones only on the way to a sprint. Three to three and a half strides a second.
 export function strideDistance(period:number,pace:number) {
-  return period*(.4+.6*pace);
+  return period*(.21+.52*pace);
 }
+/** How hard somebody runs. Half the speed is already a proper run, not a stroll. */
+export const effort=(pace:number)=>1-Math.pow(1-clamp(pace),2.2);
 
 export class Pose {
   cycle=0; lead=1; gait=0; pace=0; lean=0; pitch=0; slope=0;
@@ -397,7 +400,7 @@ export class HeroMotion {
     this.ease('swim',swim?1:0,.32);
     s.slope=mix(s.slope,p.onGround?p.slope*p.direction:0,p.onGround?.88:.5);
     this.ease('glance',Math.max(look,s.balance),.22);
-    const lean=style.drive*(speed*.18+clamp(accel,-1,1)*.063)+s.brake*.16+s.push*.1
+    const lean=style.drive*(effort(speed)*.34+clamp(accel,-1,1)*.063)+s.brake*.16+s.push*.1
       +s.drive*.089-s.recoil*.23-s.balance*.19+s.load*.13-s.wall*.17-s.hurt*.18+(p.dashTimer>0 ? .23:0);
     const push=this.wasGrounded&&p.onGround&&!turning&&!hitSide?clamp(-accel,-1,1.7):0;
     this.ease('surge',push,.3,.5);
@@ -408,7 +411,7 @@ export class HeroMotion {
     // Hair as a chain: every link follows the one above it a little later.
     // The bob of the steps, a stop and a turn run through it to the tips.
     const bob=Math.cos((s.cycle*2+.1)*Math.PI*2)*s.gait*(.05+.1*s.pace);
-    const pull=speed*.58+clamp(p.velY*.026,-.3,.42)+s.spring*.04+bob
+    const pull=effort(speed)*.78+clamp(p.velY*.026,-.3,.42)+s.spring*.04+bob
       +clamp(accel,-1,1)*.42-Math.abs(Math.sin(s.yaw))*.55+s.twirl*.8-s.load*.3
       +.12*Math.sin(s.beat*2)*s.dance;
     this.ease('hair',pull,.52,.5);

@@ -1,6 +1,11 @@
-import { difficulties } from './journey';
+import { gradeOf, grades } from './grades';
 import { bonus, dress, packBag, stepBag } from './satchel';
-import { Ride } from './course/devices';
+import { clearTally, count, stepTally } from './tally';
+import { cheerFriends, meetFriend, stepFriend } from './friends';
+import { stepHelper, wakeHelper } from './helper';
+import { CONCERTS, concertLevel, newGig, stepConcert, type Gig } from './concert';
+import { rumble } from './gamepad';
+import { Ride, wonderOf } from './course/devices';
 import { afterMove, beforeMove, boarding, resetCourse, rescue, seaLevel, shareRide, startCourse, turnBack, turnOver } from './course/run';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
@@ -181,6 +186,7 @@ export class GameEngine {
   /** Game-Feel: Münz-Combo für steigende Tonhöhe (frame-basiert, kein Loop-Eingriff). */
   coinCombo = 0;
   lastCoinFrame = -999;
+  private lastStep = 0;
   // Public so engine_internal/collisions.ts can grant `no_hit_clear`.
   tookHitThisLevel = false;
   // Sonder-Münzen-Tracking pro Run (Task #30). Wird in startLevel() neu
@@ -403,6 +409,7 @@ export class GameEngine {
     // Mario-feel: surface the P-meter state so the React HUD can render the
     // gold "P!" indicator and the charging progress bar.
     return {
+      concert: this.gig ? { n: this.gig.n, name: this.gig.plan.name, got: this.gig.show.got, all: this.gig.show.notes.length, done: this.gig.after >= 110, stars: this.gig.stars, coins: this.gig.coins, fresh: this.gig.fresh, share: this.gig.show.share } : undefined,
       lives: this.player.lives,
       coins: this.player.coins,
       score: this.player.score,
@@ -456,7 +463,7 @@ export class GameEngine {
   // the new profile's music/SFX volumes immediately.
   reloadFromActiveProfile() {
     this.unlockedLevels = Math.min(Math.max(1, getUnlocked()), LEVELS.length); // echte Progression des aktiven Profils
-    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
+    this.carryStats = { lives: grades[gradeOf(this.selectedCharacter)].lives, coins: 0, score: 0 };
     audio.applyVolume();
     dress(this);
     this.emit('unlock');
@@ -475,8 +482,8 @@ export class GameEngine {
     // lives/coins/score (matches the user expectation of a real "retry").
     this.input.resetAll();
     this.touchJumpTriggered = false;
-    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
-    this.startLevel(this.currentLevelIndex);
+    this.carryStats = { lives: grades[gradeOf(this.selectedCharacter)].lives, coins: 0, score: 0 };
+    this.startLevel(this.currentLevelIndex, this.gig?.n);
   }
   continueToNextLevel() {
     this.input.resetAll();
@@ -532,6 +539,7 @@ export class GameEngine {
    */
   shakeCamera(intensity: number, duration: number) {
     if (this.motionReduced() || !getSettings().screenShake) return;
+    if (intensity > 1.5) rumble(intensity / 9, duration * 16);
     this.camera.shake(intensity, duration);
   }
 
@@ -728,20 +736,52 @@ export class GameEngine {
     this.currentLevelIndex = levelIndex;
     // From the title screen: reset run-stats. From level transitions startLevel keeps them.
     if (this.state === GameState.TITLE || this.state === GameState.GAME_OVER) {
-      this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
+      this.carryStats = { lives: grades[gradeOf(this.selectedCharacter)].lives, coins: 0, score: 0 };
     }
     this.startLevel(levelIndex);
+  }
+
+  /** The concert that is being played, null in a normal world. */
+  gig: Gig | null = null;
+  startConcert(n: number) {
+    if (!CONCERTS[n]) return;
+    if (this.state === GameState.LEVEL_COMPLETE) { this.finalizeLevelComplete(); this.cancelFanfare(); }
+    this.input.resetAll();
+    if (this.state === GameState.TITLE) this.carryStats = { lives: grades[gradeOf(this.selectedCharacter)].lives, coins: 0, score: 0 };
+    this.startLevel(this.currentLevelIndex, n);
+  }
+  private updateConcert(q: Gig) {
+    const p = this.player;
+    this.renderer.time++;
+    if (this.levelIntroFramesRemaining > 0) this.levelIntroFramesRemaining--;
+    if (this.input.pause && q.after < 110) { this.togglePause(); return; }
+    this.levelFrame++;
+    const way = stepConcert(this, q);
+    if (this.crowdExcite > 0) this.crowdExcite *= .98;
+    stepBag(this);
+    stepHelper(this);
+    stepFriend(this);
+    stepTally(this);
+    stepEntities(this);
+    if (this.notice.text && ++this.notice.age > this.notice.span) this.notice.text = '';
+    if (p.onGround) p.groundDistance += way;
+    if (q.after <= 40) p.motion.advance(p, way, false, 0);
+    this.hearSteps();
+    this.sceneWide = this.motionReduced() ? 0 : .1;
+    this.updateSpeedZoom();
+    this.camera.follow(p.x + p.width / 2, p.y + p.height - p.normalHeight / 2, p.velX, p.velY, p.onGround);
+    this.camera.y = Math.min(this.camera.y, Math.max(0, (groundRowOf(this.level) + 3) * TILE_SIZE - this.camera.height));
   }
 
   /** External UI hooks. */
   togglePause() {
     if (this.state === GameState.PLAYING) {
       this.setState(GameState.PAUSED);
-      audio.pauseMusic();
+      if (this.gig) audio.stopMusic(); else audio.pauseMusic();
       audio.playSfx('pause');
     } else if (this.state === GameState.PAUSED) {
       this.setState(GameState.PLAYING);
-      if (this.level) audio.resumeMusic(this.level.theme);
+      if (this.level && !this.gig) audio.resumeMusic(this.level.theme);
     }
   }
 
@@ -750,7 +790,8 @@ export class GameEngine {
     audio.stopMusic();
     this.touchJumpTriggered = false;
     this.input.resetAll();
-    this.carryStats = { lives: difficulties[this.selectedCharacter].lives, coins: 0, score: 0 };
+    this.carryStats = { lives: grades[gradeOf(this.selectedCharacter)].lives, coins: 0, score: 0 };
+    this.gig = null;
     this.setState(GameState.TITLE);
     audio.startTitleMusic();
   }
@@ -874,7 +915,8 @@ export class GameEngine {
     // Assist-Modus (AP 1.7): Spieltempo skaliert die akkumulierte Spielzeit
     // nur im laufenden Spiel. <1 → die Welt aktualisiert seltener (Zeitlupe),
     // das Rendering läuft per RAF mit voller Rate weiter und bleibt flüssig.
-    let speed = this.state === GameState.PLAYING ? getSettings().assistGameSpeed : 1;
+    // In a concert the band already plays at that speed.
+    let speed = this.state === GameState.PLAYING && !this.gig ? getSettings().assistGameSpeed : 1;
     // Slow-Mo (E2): startet langsam (slowMoStrength) und federt weich auf 1
     // zurück. Nur im laufenden Spiel; verlangsamt die Sim, nicht das Rendering.
     if (this.slowMoFrames > 0 && this.state === GameState.PLAYING) {
@@ -966,6 +1008,7 @@ export class GameEngine {
         }
         break;
       case GameState.PLAYING:
+        if (this.gig) { this.updateConcert(this.gig); break; }
         this.updatePlaying();
         // The band plays along: more drive when running, everything in a chase,
         // against a boss and in the last minute; muffled under water.
@@ -1055,6 +1098,7 @@ export class GameEngine {
         this.renderer.time++;
         this.landAtGoal();
         this.player.motion.celebrate();
+        cheerFriends(this);
         // Tick die Zeit-Bonus-Animation: jede Frame drainen wir
         // `timeBonusDrainPerFrame` Einheiten Restzeit, jede gedraintе
         // Einheit gibt TIME_BONUS_PER_TIME Punkte und alle paar Ticks
@@ -1175,7 +1219,7 @@ export class GameEngine {
     this.levelCompleteFinalized = false;
   }
 
-  private startLevel(levelIndex: number) {
+  private startLevel(levelIndex: number, concert?: number) {
     // Krone-Belohnung aus dem Profil laden (bleibt sichtbar, solange der
     // 'super_collector'-Sticker vorhanden ist).
     this.showCrown = hasSticker('super_collector');
@@ -1196,10 +1240,11 @@ export class GameEngine {
     this.levelFrame = 0;
     this.fpsSamples = this.fpsAccum = this.longestFrame = 0;
     this.ghostRec = [];
-    this.courseRecord=100+difficulties[this.selectedCharacter].rank*100+levelIndex;
+    const grade=gradeOf(this.selectedCharacter);
+    this.courseRecord=100+grade*100+levelIndex;
     this.ghostPlay = getGhost(this.courseRecord);
-    const levelInfo = LEVELS[levelIndex];
-    this.level = levelInfo.create(this.selectedCharacter);
+    this.gig = concert === undefined ? null : newGig(concert, grade);
+    this.level = this.gig ? concertLevel(this.gig.plan, this.gig.show) : LEVELS[levelIndex].create(grade);
     this.renderer.resetBackground();
     this.renderer.setTheme(this.level.theme);
     this.renderer.currentGroundRow = groundRowOf(this.level);
@@ -1232,6 +1277,7 @@ export class GameEngine {
     // Kleidung, Gadget und Begleiter aus dem Shop.
     this.earned = 0;
     packBag(this);
+    wakeHelper(this);
     // Doppelsprung (Paket 2): nur wenn die Flügel-Fähigkeit freigeschaltet ist.
     this.player.doubleJumpUnlocked = isDoubleJumpUnlocked();
     this.player.coins = this.carryStats.coins;
@@ -1240,15 +1286,15 @@ export class GameEngine {
     this.particles = [];
     this.time = LEVEL_TIME;
     audio.stopTitleMusic();
-    audio.startMusic(this.level.theme);
+    if (this.gig) audio.stopMusic(); else audio.startMusic(this.level.theme);
     this.emit('hud');
 
     // QS-Invariante: keine Münze in einer Solid-Kachel (sonst „im Block" &
     // schwer einsammelbar) — betroffene Münzen in die erste freie Zelle heben.
-    if (!['plush','alien'].includes(this.level.theme)) this.ensureMinSuperBlocks(2);
+    if (!this.gig && !['plush','alien'].includes(this.level.theme)) this.ensureMinSuperBlocks(2);
     clearQuestionBlocks(this.level,this.player.poweredHeight,14);
     liftCoinsOffSolids(this.level);
-    if (!['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
+    if (!this.gig && !['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
     seedDice(this.foeSeed ?? Math.floor(Math.random()*2147483647));
     spawnLevelEntities(this);
     this.routine.reset(this);
@@ -1258,7 +1304,7 @@ export class GameEngine {
     // kann sie nicht doppelt holen. specialCoinsThisRun startet vorbelegt
     // mit dem persistierten Stand, damit "alle drei eingesammelt" auch in
     // einem Run gilt, in dem nur die letzte fehlende Münze geholt wird.
-    const persistedSpecial = getSpecialCoinsCollected(levelIndex);
+    const persistedSpecial = this.gig ? [false, false, false] : getSpecialCoinsCollected(levelIndex);
     this.specialCoinsThisRun = [
       persistedSpecial[0],
       persistedSpecial[1],
@@ -1378,6 +1424,8 @@ export class GameEngine {
       for (const k of drops) set.delete(k);
     }
 
+    meetFriend(this);
+    clearTally();
     this.setState(GameState.PLAYING);
     // Nach dem State-Event feuern, damit die React-Schicht in einem
     // einzigen Tick beide Updates verarbeitet (PLAYING + neuer Level).
@@ -1753,6 +1801,9 @@ export class GameEngine {
     // Time-Attack-Geist: Lauf aufzeichnen (alle 2 Frames → kompakt).
     this.levelFrame++;
     stepBag(this);
+    stepHelper(this);
+    stepFriend(this);
+    stepTally(this);
     if ((this.levelFrame & 1) === 0) this.ghostRec.push(this.player.x, this.player.y);
     // Ship-it-Dash: Effekt (Staub, heller Whoosh, dezenter Shake) + Label in Welt 13.
     if (this.player.dashTriggered) {
@@ -1891,7 +1942,6 @@ export class GameEngine {
       this.spawnDust(fx, fy, -1);
       this.spawnDust(fx, fy, 1);
       this.spawnSparks(fx, fy);
-      this.shockwaves.push({ x: fx, y: fy, age: 0, max: 14, radius: 40 });
       this.shakeCamera(3, 6);
       if (this.player.noteBounceCol >= 0) {
         this.noteBounceTimers.set(`${this.player.noteBounceCol},${this.player.noteBounceRow}`, 10);
@@ -1948,7 +1998,6 @@ export class GameEngine {
         this.spawnDust(px, this.player.y + this.player.height, -1);
         this.spawnDust(px, this.player.y + this.player.height, 1);
         this.particles.push(this.acquireFloatingText(px, this.player.y - 6, name, 1.15));
-        this.shockwaves.push({ x: px, y: py, age: 0, max: 16, radius: 46 });
         this.shakeCamera(1.4, 4);
         audio.playSfx('plushTransform', this.panForWorldX(px));
       }
@@ -2035,33 +2084,16 @@ export class GameEngine {
         : this.player.x;
       this.spawnDust(sx, this.player.y + this.player.height * 0.6, this.player.wallContactDir === 1 ? 1 : -1);
     }
-    // While the P-meter is charged AND the player is on the ground, emit
-    // periodic gold sparks under the feet so the buff is visible.
-    if (this.player.isPCharged && this.player.onGround && this.renderer.time % 4 === 0) {
-      this.spawnSparks(this.player.x + this.player.width / 2, this.player.y + this.player.height);
-    }
-    // Feinschliff: kontinuierlicher Sprint-Staub-Trail hinter den Füßen — nur
-    // beim echten Rennen (nicht Gehen/Bremsen/Rutschen/Ducken) und deutlich über
-    // Gehtempo. Kleine, flache Wölkchen alle 6 Frames erden den schnellen Lauf.
-    if (this.player.isRunning && this.player.onGround
-        && !this.player.isSkidding && !this.player.isSliding && !this.player.isDucking
-        && Math.abs(this.player.velX) > PLAYER_SPEED + 1
-        && this.renderer.time % 6 === 0) {
-      this.spawnRunDust(
-        this.player.x + this.player.width / 2,
-        this.player.y + this.player.height,
-        -Math.sign(this.player.velX) || 1,
-      );
-    }
-
-    // Game-Feel: Beim Sprinten am Boden alle paar Frames eine kleine Staubwolke
-    // hinter den Füßen aufwirbeln (entgegen der Laufrichtung), damit Tempo
-    // sichtbar wird. Schwelle deutlich über Gehgeschwindigkeit (3.5), damit
-    // normales Gehen sauber bleibt.
-    if (this.player.onGround && Math.abs(this.player.velX) > 6 && this.renderer.time % 6 === 0) {
-      const fx = this.player.x + this.player.width / 2;
-      const fy = this.player.y + this.player.height;
-      this.spawnDust(fx, fy, -Math.sign(this.player.velX) || 1);
+    // Every push-off of a run kicks up a little dust, right where the shoe was.
+    const steps=Math.floor(this.player.motion.current.cycle*2+.2);
+    if(steps!==this.lastStep){
+      const p=this.player, v=Math.abs(p.velX);
+      if(steps>this.lastStep&&p.onGround&&v>2.6&&!p.isSkidding&&!p.isSliding&&!p.isDucking&&!p.inPool){
+        const x=p.x+p.width/2-Math.sign(p.velX)*8, y=p.y+p.height, dir=-Math.sign(p.velX)||1;
+        this.spawnRunDust(x,y,dir);
+        if(v>5)this.spawnDust(x,y,dir);
+      }
+      this.lastStep=steps;
     }
 
     if (!this.player.isDead) {
@@ -2266,7 +2298,8 @@ export class GameEngine {
       p.motion.advance(p,travel,this.level.theme==='underwater',look,support,headHit,this.atEdge(cx,feet));
       this.melody.contact(this);
       const reduced=this.motionReduced();
-      this.sceneWide=reduced ? 0 : Math.max(this.duel.active ? .072 : 0,this.pursuit.wide*.085,this.melody.reveal*.055,focus ? .046 : 0,
+      const magic=wonderOf(this),last=this.entities.some(e=>e instanceof Boss&&e.phase===3&&!e.isDead&&e.act!=='sleep');
+      this.sceneWide=reduced ? 0 : Math.max(magic?.plan.giant||magic?.plan.fly ? .11 : 0,last ? .12 : 0,this.duel.active ? .072 : 0,this.pursuit.wide*.085,this.melody.reveal*.055,focus ? .046 : 0,
         p.isSwinging||p.isVineSwinging||p.grappleActive ? .036 : 0);
       this.updateSpeedZoom();
       this.camera.follow(cx,feet-p.normalHeight/2,p.velX,p.gravityAxis?-p.velY:p.velY,p.onGround,support,reduced?0:focus,reduced?0:p.motion.current.balance,reduced?0:this.pursuit.wide);
@@ -2329,7 +2362,7 @@ export class GameEngine {
     this.player.addScore(BLOCK_COIN_VALUE);
     this.carryStats.coins = this.player.coins;
     this.carryStats.score = this.player.score;
-    this.particles.push(this.acquireFloatingText(cx, e.y - TILE_SIZE, `+${BLOCK_COIN_VALUE}`));
+    count(this);
     audio.playSfx('coin', pan);
     // Kleiner Rückprall nach dem Stampfer (belohnend, wie beim Block).
     this.player.isGroundPounding = false;
@@ -2543,7 +2576,7 @@ export class GameEngine {
   private offerHelp() {
     const s = this.stuck, p = this.player;
     if (s.at !== this.checkpointIndex) { s.at = this.checkpointIndex; s.times = 0; }
-    if (++s.times < (p.character === 'fiona' ? 2 : 3)) return;
+    if (++s.times < (this.level.journey?.rank === 0 ? 2 : 3)) return;
     // A bigger figure, a shield and one rescue from the next pit.
     if (!p.isPoweredUp) p.powerUp();
     p.shieldCharges = Math.max(1, p.shieldCharges);

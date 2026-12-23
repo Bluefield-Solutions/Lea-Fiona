@@ -80,34 +80,31 @@ export function wind(r:Renderer,cam:Camera,theme:ThemeName,left:number,right:num
   c.restore();
 }
 
-export function aura(r:Renderer,x:number,y:number,width:number,height:number,star:boolean,fire:boolean,charged:boolean){
-  if(!(star||fire||charged)||r.quality==='low'||r.stillScenery)return;
+export function aura(r:Renderer,x:number,y:number,width:number,height:number,star:boolean,fire:boolean){
+  if(!(star||fire)||r.quality==='low'||r.stillScenery)return;
   const c=r.ctx,t=r.poseTime;c.save();
   for(let i=0;i<6;i++){
     const f=wrap(t*.014+i/6,1);
     const a=i*2.4+t*.047;
     c.globalAlpha=Math.sin(f*Math.PI);
-    glint(c,x+width*(.5+.85*Math.cos(a)),y+height*(1-f),2+3*f,fire?'#ffcd58':star?'#fff5b2':'#a2faff');
+    glint(c,x+width*(.5+.85*Math.cos(a)),y+height*(1-f),2+3*f,fire?'#ffcd58':'#fff5b2');
   }
   c.restore();
 }
 
 
-let soap:HTMLCanvasElement|undefined;
-/** The shield: a soap bubble with a bright rim and two reflections. */
-export function bubble(r:Renderer,x:number,y:number,rx:number,ry:number){
-  if(!soap){
-    soap=document.createElement('canvas');soap.width=soap.height=256;
-    const c=soap.getContext('2d')!;c.translate(128,128);
-    const g=c.createRadialGradient(0,0,60,0,0,124);
-    g.addColorStop(0,'#8ff6ff06');g.addColorStop(.62,'#8ff6ff20');g.addColorStop(.86,'#b6a8ff66');
-    g.addColorStop(.945,'#9ffcffe0');g.addColorStop(.975,'#ffffffd8');g.addColorStop(1,'#59d8ff00');
-    c.fillStyle=g;c.beginPath();c.arc(0,0,124,0,Math.PI*2);c.fill();
-    c.lineCap='round';c.strokeStyle='#ffffffd8';c.lineWidth=9;
-    c.beginPath();c.arc(0,0,98,-2.6,-1.95);c.stroke();c.lineWidth=6;
-    c.beginPath();c.arc(0,0,98,-1.78,-1.66);c.stroke();
-    c.strokeStyle='#ffffff70';c.beginPath();c.arc(0,0,102,.4,.95);c.stroke();
+/** Air that tears off behind a hero at full speed: a few thin lines, no glitter. */
+export function slipstream(r:Renderer,x:number,y:number,height:number,vx:number){
+  const fast=clampTo((Math.abs(vx)-4.6)/2);
+  if(fast<=0||r.stillScenery)return;
+  const c=r.ctx,dir=Math.sign(vx),t=r.poseTime;
+  c.save();c.translate(x,y);c.scale(dir,1);c.fillStyle='#ffffff';
+  for(let i=0;i<5;i++){
+    const u=wrap(t*.085+i*.618,1), row=wrap(Math.floor(t*.085+i*.618)*.382+i*.23,1);
+    const h=height*(.12+.74*row), long=(26+22*u)*fast, from=-12-30*u;
+    c.globalAlpha=.5*fast*Math.sin(u*Math.PI);
+    c.beginPath();c.moveTo(from,h-.9);c.lineTo(from-long,h);c.lineTo(from,h+.9);c.closePath();c.fill();
   }
-  const c=r.ctx,t=r.stillScenery?0:r.poseTime,a=1+.025*Math.sin(t*.09);
-  c.drawImage(soap,x-rx*a,y-ry*(2-a),rx*2*a,ry*2*(2-a));
+  c.restore();
 }
+const clampTo=(v:number)=>Math.max(0,Math.min(1,v));

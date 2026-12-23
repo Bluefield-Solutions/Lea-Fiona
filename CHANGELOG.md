@@ -3,6 +3,34 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 23.12.2026: Eiliger Lauf, keine Kreise, keine Wunderblume (umgesetzt, geprüft und am 23.12.2026 freigegeben)
+- **Laufen**: Alle vier Figuren rennen schon bei normalem Tempo richtig. Schnellere Schritte, Knie hoch, Fersen zum Po, beide Füße in der Luft, Oberkörper nach vorn, Arme pumpen angewinkelt aus der Schulter. Beim Sprint reißen dünne Windstreifen ab, unter jedem Abdruck staubt es. Das Tempo selbst ist gleich geblieben, damit alle Strecken schaffbar bleiben.
+- **Kreise entfernt**: beim Verwandeln und Wachsen, beim Landen als Riese, um den Stern, um den Schild, beim Doppelsprung, beim Kopfsprung, beim Münzensammeln. Schild und Stern sind jetzt eine feine Lichtlinie direkt an der Figur, Stampfer und Einschläge eine flache Staubwelle am Boden.
+- **Wunderblume entfernt**: Ein Wunder startet jetzt an einem Kristall in Goldfassung, die große Blume am Anfang gibt es nicht mehr. Schalter für wachsende Wege sind Laternen statt Knospen.
+
+## 22.12.2026: Pakete 8 bis 12, zu zweit, Konzerte, Freunde, Wunder (umgesetzt, geprüft und am 23.12.2026 freigegeben)
+- **Controller**: anstecken und spielen, auch in allen Menüs, mit Vibration.
+- **Zu zweit**: Eine zweite Person fliegt als Glühwürmchen Funkel mit. Funkel holt Münzen, macht Gegner schwindlig, klopft an Blöcke und fängt die Heldin auf, wenn sie fällt. Steuerung mit zweitem Controller, Maus, Finger oder I, J, K, L. Knopf „Zu zweit“ bei der Figurenwahl, in der Pause und in den Einstellungen.
+- **Vier Konzerte** zwischen den Welten, frei nach Welt 4, 9, 14 und 19. Die Figur läuft von selbst, gesprungen wird im Takt, ein einziger Knopf genügt, am Handy die ganze Fläche. Jede Note auf dem Weg gehört zur Melodie: Wer sie verpasst, hört die Lücke. Kein Leben geht verloren. Fiona und Paare trägt eine Blase weiter, alle anderen setzen am Anfang der Phrase neu an. Vier eigene Lieder, Sterne ab 75 und 95 % der Töne.
+- **Zwanzig Freunde**: In jeder Welt steckt einer in einer Blase, immer einen Sprung hoch. Befreit läuft er mit, bleibt gespeichert und wohnt danach im **Baumhaus** (Knopf auf der Levelkarte). Dort kann man alle antippen und tanzen lassen. Wer noch fehlt, steht als Schatten da, mit der Welt, in der er wartet.
+- **Neue Wunder**: riesig werden, fliegen, Schattenspiel, Tanz mit Polonaise, Funkenregen bei jeder Landung. Zusammen neun Regeln, keine öfter als viermal.
+- **Bosse** werden in der letzten Phase deutlich größer, die Kamera geht zurück.
+- **Feier am Ziel**: Befreite Freunde fallen einer nach dem anderen ein und hüpfen mit.
+- Eine Münzzahl über dem Kopf, die mitläuft, statt „+100“ bei jeder Münze.
+- Ansagen im Spiel rücken nach unten auf den Boden, wenn die Figur gerade oben im Bild ist.
+- Der Hinweis zum Boss in Welt 20 hängt höher, der Boss verdeckt ihn nicht mehr.
+- Behoben: Welt 19 ruckelte im letzten Drittel stark (rund 180 statt 11 ms je Bild), auch in der veröffentlichten Fassung.
+- Behoben: Beim ersten Öffnen der Levelkarte stand das Bild kurz still.
+- Behoben: Beim ersten Start einer Welt blitzte die alte gezeichnete Kulisse auf.
+- Behoben: Der Begleiter wackelte nach der ersten Münze dauerhaft.
+- Neue Prüfungen: `tools/concert-check.mjs` (alle Konzerte in allen Stufen ohne Bild und Ton), `tools/frame-check.mjs` (Zeichenzeit jeder Welt über die ganze Länge), dazu `tests/together`, `concert`, `friends`, `wonder`.
+
+## 22.12.2026: Paket 7, fairer für Kinder (umgesetzt, geprüft und am 23.12.2026 freigegeben)
+- Rechnen kostet keine Welten mehr. Beim ersten Fehler kommt ein Tipp, beim zweiten eine leichtere Aufgabe. Den Mathe-Modus kann man ein- und ausschalten, ohne Fortschritt zu verlieren.
+- Schwierigkeit für jede Figur frei wählbar: Leicht, Mittel, Schwer, Profi. Der Knopf steht auf der Levelkarte, nach einem Spielende gibt es „leichter versuchen“.
+- Spielstand als Datei sichern und zurückholen, mit Rückgängig. Hinweis zum Ablegen auf dem Home-Bildschirm. Ein beschädigter Spielstand fällt auf den letzten guten zurück.
+- Verfolgungsjagden werden nach zwei und nach vier Fehlversuchen langsamer.
+
 ## 22.12.2026: Pakete 4 bis 6, Strecken, Laden, Musik, Menüs (umgesetzt, geprüft und am 22.12.2026 freigegeben)
 - Neue Spielstände öffnen die Welten nacheinander. Bestehende behalten ihre Einstellung, der Schalter „Alle Welten“ bleibt.
 - Im Mathe-Modus geschaffte Welten bleiben offen, wenn man den Modus später ausschaltet.

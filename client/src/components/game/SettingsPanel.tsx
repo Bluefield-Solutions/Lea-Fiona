@@ -41,6 +41,7 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
         value={settings.sfxVolume}
         onChange={(v) => onChange({ sfxVolume: v })}
       />
+      <ToggleRow testId="settings-duo" label="Zu zweit mit Funkel" checked={settings.duo} onChange={(duo) => onChange({ duo })} />
       <ToggleRow
         testId="toggle-screen-shake"
         label="Bildschirm-Wackeln"

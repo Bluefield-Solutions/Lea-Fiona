@@ -66,7 +66,7 @@ const checks=await page.evaluate(()=>{
  tests.starEnds=p.starTimer===0;
  p=setup(72.5,F);keys.set('ArrowUp',true);g.testStep(12);keys.clear();
  keys.set('ArrowDown',true);g.testStep(46);
- tests.chamber=g.level.tiles[g.level.groundRow].slice(71,74).every(v=>v===0)&&p.y+p.height>F+54&&p.coins>=1;
+ tests.chamber=g.level.tiles[g.level.groundRow].slice(71,74).every(v=>v===0)&&p.y+p.height>F+54&&g.coinsThisLevel>=1; // p.coins starts again at 100
  for(const d of [1,-1]){
    const c=12.5+d*.55, feet=F-24*(1+Math.cos((c-12.5)*Math.PI/3.5));
    p=setup(c,feet);p.velX=d*3.5;

@@ -9,7 +9,9 @@ declare const __BUILD_ID__: string;
 import { GameEngine } from '../game/engine';
 import { GameState } from '../game/constants';
 import { LEVELS } from '../game/level';
-import { difficulties } from '../game/journey';
+import { gradeOf, grades } from '../game/grades';
+import { GradePicker } from '../components/game/GradePicker';
+import { HomeHint, keepStorage } from '../components/game/SaveKeeper';
 import { audio } from '../game/audio';
 import {
   getLevelStars,
@@ -18,6 +20,7 @@ import {
   getSettings, updateSettings, type Settings, type Profile,
   getStickers, unlockSticker, getTotalCoins, getTotalStars, getGadget,
   safeLocalGet, safeLocalSet,
+  getConcert, getFriends, addFriend,
 } from '../game/storage';
 import { getAchievement } from '../game/achievements';
 import type { HudStats, LevelInfo, ModalKind } from '../components/game/types';
@@ -36,6 +39,13 @@ import { Badge, Confetti, worldPicture } from '../components/game/Badge';
 import { HeroPick, HeroSwitch } from '../components/game/HeroPick';
 import { LevelEnd } from '../components/game/LevelEnd';
 import { WorldMap } from '../components/game/WorldMap';
+import { ConcertBar, ConcertEnd, JumpAnywhere } from '../components/game/ConcertUi';
+import { friend } from '../game/friends';
+import { TreeHouse } from '../components/game/TreeHouse';
+import { CONCERTS } from '../game/concert';
+import { DuoPanel, FunkelLayer } from '../components/game/Duo';
+import { funkel } from '../game/helper';
+import { usePadMenu } from '../components/game/usePadMenu';
 
 // Height (CSS px) reserved at the bottom of the screen for the touch
 // controls while playing, so they sit below the playfield, not on top of it.
@@ -88,7 +98,8 @@ export default function GamePage() {
   useEffect(() => {
     setCheered(false);setShopped(false);
     if (gameState !== GameState.LEVEL_COMPLETE) return;
-    const timer = setTimeout(() => setCheered(true), 1400);
+    keepStorage();
+    const timer = setTimeout(() => setCheered(true), getFriends().length > 1 ? 3000 : 1400);
     return () => clearTimeout(timer);
   }, [gameState]);
   const [hud, setHud] = useState<HudStats>({ lives: 3, coins: 0, score: 0, time: 0, isPCharged: false, runChargePct: 0, specialCoins: [false, false, false], lastLevelStars: 0 });
@@ -196,6 +207,7 @@ export default function GamePage() {
   const [quickRequested, setShowQuickSettings] = useState(false);
   const showQuickSettings = gameState === GameState.TITLE && quickRequested;
   const touch = isTouchDevice();
+  const padNote = usePadMenu();
   const uiBlocked = modal !== null || showQuickSettings || (touch && isPortrait && smallPhone);
   // Mathe-Modus: Quiz-Overlay nach Levelende + kurze Ergebnis-Meldung.
   const [showQuiz, setShowQuiz] = useState<boolean>(false);
@@ -284,6 +296,7 @@ export default function GamePage() {
     // player/HUD state). Harmless in production: just an inert reference.
     (window as unknown as { __game?: GameEngine }).__game = engine;
     (window as unknown as { __audio?: typeof audio }).__audio = audio;
+    (window as unknown as { __funkel?: typeof funkel }).__funkel = funkel;
     // Test hook: expose the storage getters E2E specs need to assert on
     // (settings/profile state) without re-implementing the validation
     // logic in the test. Harmless inert reference in production.
@@ -292,6 +305,7 @@ export default function GamePage() {
       updateSettings,     // E2E: Settings deterministisch umschalten (QA-Matrix)
       getStickers,
       getActiveProfile,
+      getConcert, getFriends, addFriend, friend,
       listProfiles,
     };
 
@@ -321,6 +335,7 @@ export default function GamePage() {
     // räumt einen evtl. noch laufenden Timer ab.
     let introTimer: number | null = null;
     const offLevelStart = engine.on('levelStart', () => {
+      if (engine.gig) { setIntro(null); setHud(engine.getStats()); return; }
       const info = engine.getCurrentLevelInfo();
       if (!info) return;
       setIntro({
@@ -449,6 +464,7 @@ export default function GamePage() {
     engine.startLevelByIndex(i);
     forceTick(n => n + 1);
   };
+  const startConcert = (n: number) => { engineRef.current?.startConcert(n); forceTick(k => k + 1); };
   const togglePause = () => engineRef.current?.togglePause();
   // P2.2: Dezentes Klick-Feedback für Menü-Buttons. Nutzt den kurzen „select"-Ton
   // etwas tiefer & leiser (via Pitch) — respektiert Ton-Aus/SFX-Lautstärke von
@@ -463,8 +479,11 @@ export default function GamePage() {
   const goTitle = () => engineRef.current?.returnToTitle();
   const restart = () => engineRef.current?.restartCurrentLevel();
   const nextLevel = () => engineRef.current?.continueToNextLevel();
+  // Schwierigkeit der gewählten Figur. Fortschritt und Münzen bleiben unberührt.
+  const grade = gradeOf(character);
+  const setGrade = (n: number) => applySettingsPatch({ grades: { ...settings.grades, [character]: n } });
   // Mathe-Modus: Quiz nach dem Level bestanden → nächstes Level freischalten und
-  // hineingehen. Nicht bestanden → kompletter Reset auf Level 1.
+  // hineingehen. Durchfallen gibt es nicht.
   const onQuizPass = () => {
     const idx = engineRef.current?.currentLevelIndex ?? 0;
     const next = Math.min(LEVELS.length, idx + 2);
@@ -476,12 +495,6 @@ export default function GamePage() {
       try { audio.playSfx('oneUp'); } catch { /* Audio evtl. nicht init – egal */ }
       setMathMsg('Fantastisch — du hast ALLE Level geschafft!'); goTitle();
     }
-  };
-  const onQuizFail = () => {
-    applySettingsPatch({ mathUnlocked: 1 });
-    setShowQuiz(false);
-    setMathMsg('Leider nicht geschafft — wir fangen wieder bei Level 1 an. Du schaffst das!');
-    goTitle();
   };
   // Pause→Levelauswahl: same as Quit-to-Title for engine semantics, but
   // worded "Levelauswahl" so kids understand they go back to the picker.
@@ -681,6 +694,7 @@ export default function GamePage() {
     <div
       ref={containerRef}
       data-testid="game-container"
+      data-duo={settings.duo}
       style={{
         width: '100vw',
         height: '100dvh',
@@ -1124,19 +1138,23 @@ export default function GamePage() {
             <div className="lm-foot" style={{ justifyContent: 'center', marginTop: 10 }}>
               <button type="button" data-testid="button-math-practice" aria-label="Mathe üben mit Lea (Mal und Geteilt)"
                 onClick={() => { try { audio.playSfx('albumOpen'); } catch { /* egal */ } setMathPractice(true); }}><AdventureIcon name="sum"/>Mathe üben</button>
+              <button type="button" data-testid="button-duo" aria-label={`Zu zweit spielen: ${settings.duo ? 'an' : 'aus'}`} data-on={settings.duo} onClick={() => setModal('duo')}><AdventureIcon name="duo"/>Zu zweit</button>
             </div>
+            <HomeHint/>
           </>) : (<>
-            <WorldMap key={activeProfile.id + effUnlocked + modal} hero={character} unlocked={effUnlocked} still={settings.reducedMotion} onStart={startLevel} onKey={onLevelKey} />
+            <WorldMap key={activeProfile.id + effUnlocked + modal} hero={character} unlocked={effUnlocked} still={settings.reducedMotion} onStart={startLevel} onConcert={startConcert} onKey={onLevelKey} />
             <div className="lm-foot">
               <button type="button" data-testid="button-change-hero" onClick={() => setCharPicked(false)}><AdventureIcon name="left"/>Figur wechseln</button>
+              <button type="button" data-testid="button-grade" aria-label={`Schwierigkeit: ${grades[grade].label}. Ändern`} onClick={() => setModal('grade')}><AdventureIcon name="flame"/>{grades[grade].label}</button>
+              <button type="button" data-testid="button-treehouse" onClick={() => { audio.playSfx('albumOpen'); setModal('treehouse'); }}><AdventureIcon name="house"/>Baumhaus<b className="lm-count">{getFriends().length}</b></button>
               <span className="lm-gap"/>
               {!settings.mathMode && <div role="radiogroup" aria-label="Spielmodus">
                 {([['all', 'Alle Welten'], ['campaign', 'Reise']] as const).map(([mode, label]) => <button key={mode} type="button" role="radio" data-testid={`mode-${mode}`}
                   aria-checked={(mode === 'all') === settings.unlockAllWorlds} onClick={() => applySettingsPatch({ unlockAllWorlds: mode === 'all' })}>{label}</button>)}
               </div>}
               <button type="button" role="switch" aria-checked={settings.mathMode} data-testid="toggle-math-mode" aria-label={`Mathe-Modus ${settings.mathMode ? 'an' : 'aus'}`}
-                title="Mathe-Modus: nach jedem Level 3 Rechenaufgaben, die Welten öffnen sich nacheinander"
-                onClick={() => applySettingsPatch(settings.mathMode ? { mathMode: false } : { mathMode: true, mathUnlocked: 1 })}><i/>Mathe-Modus</button>
+                title="Mathe-Modus: Nach jeder Welt öffnen Rechenaufgaben die nächste"
+                onClick={() => applySettingsPatch({ mathMode: !settings.mathMode })}><i/>Mathe-Modus</button>
             </div>
           </>)}
         </div>
@@ -1169,6 +1187,7 @@ export default function GamePage() {
               borderRadius:18, padding:'5px 12px', fontWeight:800, color:'#fff3ae', whiteSpace:'nowrap',
             }}>{starNames[character]} · {hud.starSeconds} s</span>
           )}
+          {hud.concert ? <ConcertBar show={hud.concert}/> : <>
           <span data-testid="text-lives" aria-label={`Leben: ${hud.lives}`}><JungleIcon column={3}/> {hud.lives}</span>
           <span data-testid="text-coins" aria-label={`Münzen: ${hud.coins}`}><JungleIcon column={1}/> {hud.coins}</span>
           {(() => {
@@ -1183,7 +1202,7 @@ export default function GamePage() {
           <span data-testid="text-pmeter" className="lh-run" data-full={hud.isPCharged} data-idle={!hud.isPCharged && hud.runChargePct < .04}
             aria-label={hud.isPCharged ? 'Sprint voll geladen' : `Sprint ${Math.round(hud.runChargePct * 100)} Prozent`}>
             <AdventureIcon name="dash"/><i><b style={{ width: `${Math.round((hud.isPCharged ? 1 : hud.runChargePct) * 100)}%` }}/></i>
-          </span>
+          </span></>}
         </div>
       )}
 
@@ -1194,7 +1213,7 @@ export default function GamePage() {
             <HeroSwitch value={character} onChange={handleCharacterChange} />
             <small style={{ fontSize: 14 }}>Die Schwierigkeit wechselt beim nächsten Levelstart.</small>
           </div>
-          {levelInfo && (
+          {levelInfo && !hud.concert && (
             <details style={{maxWidth:'min(365px,72vw)',textAlign:'left',margin:'12px auto'}}>
               <summary tabIndex={0} style={{cursor:'pointer',fontWeight:800,color:'#ffe390',padding:'8px 0'}}>Kräfte und Tricks{levelInfo.index===0 ? ' im Dschungel' : ''}</summary>
               <dl style={{margin:0,fontSize:14,lineHeight:1.45}}>
@@ -1216,6 +1235,7 @@ export default function GamePage() {
             <HudButton testId="pause-profile" title="Profil" onClick={() => {refreshProfileState(); setModal('profiles');}}><AdventureIcon name="profile"/></HudButton>
             <HudButton testId="pause-album" title="Sticker-Album" onClick={() => {refreshProfileState(); setModal('album');}}><AdventureIcon name="album"/></HudButton>
             <HudButton testId="pause-shop" title="Laden" onClick={() => {refreshProfileState(); setModal('shop');}}><AdventureIcon name="bag"/></HudButton>
+            <HudButton testId="pause-duo" title="Zu zweit" onClick={() => setModal('duo')}><AdventureIcon name="duo"/></HudButton>
             <HudButton testId="pause-fullscreen" title="Vollbild" onClick={toggleFullscreen}><AdventureIcon name={isFullscreen ? 'shrink' : 'expand'}/></HudButton>
           </div>
         </ModalOverlay>
@@ -1228,6 +1248,7 @@ export default function GamePage() {
             Punkte: <strong>{hud.score}</strong>
           </p>
           <PrimaryButton testId="button-retry" onClick={restart}>Erneut versuchen</PrimaryButton>
+          {grade > 0 && <PrimaryButton testId="button-retry-easier" onClick={() => { setGrade(grade - 1); restart(); }}>Leichter versuchen ({grades[grade - 1].label})</PrimaryButton>}
           <PrimaryButton testId="button-gameover-title" onClick={goTitle}>Zum Titel</PrimaryButton>
         </ModalOverlay>
       )}
@@ -1236,6 +1257,7 @@ export default function GamePage() {
       {gameState === GameState.LEVEL_COMPLETE && cheered && (
         <LevelEnd key={levelInfo?.index} hero={character} world={levelInfo?.name ?? ''} earned={engineRef.current?.earned ?? 0} score={hud.score}
           stars={hud.lastLevelStars ?? 0} special={(hud.specialCoins ?? []).filter(Boolean).length} still={settings.reducedMotion} visited={shopped}
+          friend={friend.n < 0 || friend.mode === 'none' ? undefined : { n: friend.n, free: friend.mode === 'follow', isNew: friend.isNew }}
           goals={['Alle 3 großen Münzen', 'Ohne Treffer', 'Schnell am Ziel'].map((text, i) => ({ text, done: !!engineRef.current?.renderer.levelStarFlags[i] }))}
           onShop={() => { engineRef.current?.settleLevel(); audio.playSfx('albumOpen'); setShopped(true); setModal('shop'); }}>
           {settings.mathMode ? (
@@ -1245,13 +1267,14 @@ export default function GamePage() {
           ) : (
             <PrimaryButton testId="button-back-to-title-win" onClick={goTitle}>Alle Welten geschafft!</PrimaryButton>
           )}
+          {CONCERTS.map((k, n) => k.after === levelInfo?.index && <button key={n} type="button" className="is-quiet" data-testid="button-to-concert" onClick={() => startConcert(n)}><AdventureIcon name="note"/>Zum Konzert</button>)}
           <button type="button" className="is-quiet" data-testid="button-complete-title" onClick={goTitle}>Karte</button>
         </LevelEnd>
       )}
 
       {/* Mathe-Quiz nach dem Levelende (nur im Mathe-Modus). */}
       {showQuiz && settings.mathMode && (
-        <MathQuiz onPass={onQuizPass} onFail={onQuizFail} character={character} />
+        <MathQuiz onPass={onQuizPass} character={character} />
       )}
 
       {/* Direktstart-Übung: Leas Mal/Geteilt-Übung (30 Aufgaben), reiner
@@ -1261,11 +1284,10 @@ export default function GamePage() {
           mode="practice"
           character="lea"
           onPass={() => setMathPractice(false)}
-          onFail={() => setMathPractice(false)}
         />
       )}
 
-      {/* Kurze Ergebnis-Meldung des Mathe-Modus (bestanden zum Schluss / Reset). */}
+      {/* Kurze Ergebnis-Meldung des Mathe-Modus (alle Level geschafft). */}
       {mathMsg && (
         <ModalOverlay testId="mathresult-overlay" title="Mathe-Modus" onClose={() => setMathMsg(null)}>
           <p style={{ color: 'rgba(255,255,255,0.9)', margin: '6px 0 16px', fontSize: 16, lineHeight: 1.4 }}>{mathMsg}</p>
@@ -1311,10 +1333,37 @@ export default function GamePage() {
             onRename={(id, name) => {
               if (renameProfile(id, name)) refreshProfileState();
             }}
+            onRestored={() => {
+              engineRef.current?.reloadFromActiveProfile();
+              refreshProfileState();
+              setUnlocked(engineRef.current?.getUnlockedLevels() ?? 1);
+              setSettings(getSettings());
+              engineRef.current?.returnToTitle();
+            }}
           />
           <PrimaryButton testId="button-profiles-close" onClick={() => setModal(null)}>Schließen</PrimaryButton>
         </ModalOverlay>
       )}
+
+      {/* Schwierigkeit der gewählten Figur. */}
+      {modal === 'grade' && (
+        <ModalOverlay testId="grade-overlay" title="Wie schwer soll es sein?" onClose={() => setModal(null)}>
+          <GradePicker hero={character} onPick={(n) => { uiClick(); setGrade(n); setModal(null); }} />
+        </ModalOverlay>
+      )}
+
+      {modal === 'treehouse' && <TreeHouse hero={character} still={settings.reducedMotion} onClose={() => setModal(null)}/>}
+      {/* Zu zweit: Funkel, das Glühwürmchen. */}
+      {modal === 'duo' && (
+        <ModalOverlay testId="duo-overlay" title="Zu zweit" onClose={() => setModal(null)}>
+          <DuoPanel settings={settings} onChange={applySettingsPatch} touch={touch} />
+          <PrimaryButton testId="button-duo-close" onClick={() => setModal(null)}>Fertig</PrimaryButton>
+        </ModalOverlay>
+      )}
+      {gameState === GameState.PLAYING && hud.concert && !hud.concert.done && !uiBlocked && engineRef.current && <JumpAnywhere engine={engineRef.current} onTap={() => vibrate(15)}/>}
+      {gameState === GameState.PLAYING && hud.concert?.done && <ConcertEnd show={hud.concert} hero={character} still={settings.reducedMotion} onAgain={() => startConcert(hud.concert!.n)} onMap={goLevelSelect}/>}
+      {settings.duo && gameState === GameState.PLAYING && !uiBlocked && <FunkelLayer canvas={canvasRef} />}
+      {padNote && <div className="ld-note" role="status">{padNote}</div>}
 
       {/* Settings modal. */}
       {modal === 'settings' && (
@@ -1459,7 +1508,7 @@ export default function GamePage() {
       )}
 
       {/* Mobile gamepad — only on touch devices, only while PLAYING. */}
-      {touch && gameState === GameState.PLAYING && !uiBlocked && engineRef.current && (
+      {touch && gameState === GameState.PLAYING && !uiBlocked && !hud.concert && engineRef.current && (
         <>
           {settings.touchControl === 'stick' ? (
             <ThumbStick input={engineRef.current.input} />

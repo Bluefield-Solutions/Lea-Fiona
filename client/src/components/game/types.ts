@@ -16,6 +16,7 @@ export interface HudStats {
   // letzte Sterne-Bewertung des abgeschlossenen Levels (0..3).
   specialCoins?: [boolean, boolean, boolean];
   lastLevelStars?: number;
+  concert?: { n: number; name: string; got: number; all: number; done: boolean; stars: number; coins: number; fresh: boolean; share: number };
 }
 
 export interface LevelInfo {
@@ -28,7 +29,7 @@ export interface LevelInfo {
 // One of: 'profiles' | 'settings' | 'album' | null. Modals are mutually
 // exclusive — opening one closes the others to keep focus management
 // simple and predictable for keyboard users.
-export type ModalKind = null | 'profiles' | 'settings' | 'album' | 'shop';
+export type ModalKind = null | 'treehouse' | 'duo' | 'grade' | 'profiles' | 'settings' | 'album' | 'shop';
 
 export interface PadProps {
   children: React.ReactNode;

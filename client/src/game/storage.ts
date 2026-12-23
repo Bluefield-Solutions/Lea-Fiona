@@ -1,6 +1,8 @@
 import { HEROES, WEARS, cleanOutfit, wanted, wareOf, type Hero, type Outfit } from './outfit';
 const KEY_V1 = 'lea_fiona_v1';
 const KEY_V2 = 'lea_fiona_v2';
+const KEY_LAST = 'lea_fiona_v2_last';
+const KEY_BEFORE = 'lea_fiona_v2_before';
 
 /**
  * Sandbox-sicherer localStorage-Zugriff.
@@ -76,15 +78,19 @@ export interface Settings {
    *  1 = voll. Betrifft NUR Deko — Regen, Blitz und die Müllgruben-Warnung bleiben
    *  unberührt. Default 1.0. */
   stadtEffekte: number;
-  /** Mathe-Modus (Lern-Modus): gesperrte Progression ab Level 1; nach jedem Level
-   *  müssen 3 Rechenaufgaben (Plus/Minus bis 30) gelöst werden, bevor das nächste
-   *  Level freigeschaltet wird. 3 Fehler insgesamt → kompletter Reset auf Level 1.
-   *  Eigener, von der normalen Kampagne unabhängiger Fortschritt (`mathUnlocked`).
-   *  Default aus. */
+  /** Mathe-Modus (Lern-Modus): Nach jedem Level öffnen Rechenaufgaben das nächste.
+   *  Fehler kosten nie Fortschritt, es gibt Tipps und leichtere Aufgaben. Eigener,
+   *  von der normalen Kampagne unabhängiger Fortschritt (`mathUnlocked`). Default an. */
   mathMode: boolean;
-  /** Höchstes im Mathe-Modus freigespieltes Level (1..N). Startet bei 1; steigt je
-   *  bestandenem Quiz; wird bei Nichtbestehen wieder auf 1 gesetzt. */
+  /** Höchstes im Mathe-Modus freigespieltes Level (1..N). Startet bei 1, steigt je
+   *  bestandenem Quiz und sinkt nie. */
   mathUnlocked: number;
+  /** Selbst gewählte Schwierigkeit je Figur (0 leicht bis 3 Profi), siehe grades.ts. */
+  grades: Partial<Record<Hero, number>>;
+  /** Zu zweit: die zweite Person steuert Funkel, das Glühwürmchen. */
+  duo: boolean;
+  /** Zu zweit: der erste Controller gehört Funkel statt der Figur. */
+  duoSwap: boolean;
 }
 
 /**
@@ -125,6 +131,10 @@ export interface Profile {
    * Laden automatisch, damit niemand mitten im Spiel den Doppelsprung verliert.
    */
   doubleJumpUnlocked: boolean;
+  /** Konzerte: Sterne und bester Anteil der getroffenen Töne. */
+  concerts: Record<string, { stars: number; best: number }>;
+  /** Befreite Freunde, je Welt einer (Index der Welt). */
+  friends: number[];
   /**
    * Kuschel-Shop (F1 „Münz-Senke"): gekaufte Kosmetik-Hüte (IDs aus
    * cosmetics.ts). `totalCoins` ist die Wallet, aus der gekauft wird — so
@@ -178,12 +188,15 @@ const DEFAULT_SETTINGS: Settings = {
   // Default: Die Welten öffnen sich nacheinander. Umschalter „Alle Welten" auf der Karte.
   unlockAllWorlds: false,
   showGhost: true,
+  duo: false,
+  duoSwap: false,
   grillenDichte: 0.6,
   regenDichte: 0.6,
   stadtEffekte: 1.0,
   // Mathe-Modus per Default AN (Lern-Modus ist die Standard-Erfahrung).
   mathMode: true,
   mathUnlocked: 1,
+  grades: {},
 };
 
 export const MAX_PROFILES = 4;
@@ -204,6 +217,8 @@ function makeProfile(name: string, overrides?: Partial<Profile>): Profile {
     settings: { ...DEFAULT_SETTINGS },
     specialCoinsCollected: {},
     levelStars: {},
+    concerts: {},
+    friends: [],
     doubleJumpUnlocked: false,
     ownedCosmetics: [],
     equippedCosmetic: null,
@@ -285,9 +300,32 @@ function sanitizeLevelStars(v: unknown): Record<string, number> {
   return out;
 }
 
+function sanitizeConcerts(v: unknown): Profile['concerts'] {
+  const out: Profile['concerts'] = {};
+  if (v && typeof v === 'object') for (const [k, raw] of Object.entries(v as Record<string, { stars?: unknown; best?: unknown } | null>)) {
+    if (/^\d+$/.test(k) && raw) out[k] = { stars: Math.round(clamp01(Number(raw.stars) / 3, 0) * 3), best: clamp01(raw.best, 0) };
+  }
+  return out;
+}
+
 function clamp01(n: unknown, dflt: number): number {
   if (typeof n !== 'number' || !Number.isFinite(n)) return dflt;
   return Math.min(1, Math.max(0, n));
+}
+
+function sanitizeGrades(v: unknown): Partial<Record<Hero, number>> {
+  const out: Partial<Record<Hero, number>> = {}, from = (v && typeof v === 'object') ? v as Record<string, unknown> : {};
+  for (const hero of HEROES) if ([0, 1, 2, 3].includes(from[hero] as number)) out[hero] = from[hero] as number;
+  return out;
+}
+
+/** Bis 22.12.2026 setzten drei Rechenfehler alles auf Welt 1 zurück. Was der Reihe
+ *  nach schon geschafft war, ist wieder offen. */
+function restoreMath(p: Profile): Profile {
+  let done = 0;
+  while ((p.bestScores[done] ?? 0) > 0 || (p.levelStars[done] ?? 0) > 0) done++;
+  p.settings.mathUnlocked = Math.max(p.settings.mathUnlocked, done);
+  return p;
 }
 
 function sanitizeSettings(s: unknown): Settings {
@@ -311,6 +349,8 @@ function sanitizeSettings(s: unknown): Settings {
       ? o.assistGameSpeed : DEFAULT_SETTINGS.assistGameSpeed,
     dynamicLight: typeof o.dynamicLight === 'boolean' ? o.dynamicLight : DEFAULT_SETTINGS.dynamicLight,
     unlockAllWorlds: typeof o.unlockAllWorlds === 'boolean' ? o.unlockAllWorlds : DEFAULT_SETTINGS.unlockAllWorlds,
+    duo: o.duo === true,
+    duoSwap: o.duoSwap === true,
     showGhost: typeof o.showGhost === 'boolean' ? o.showGhost : DEFAULT_SETTINGS.showGhost,
     grillenDichte: typeof o.grillenDichte === 'number'
       ? Math.max(0, Math.min(1, o.grillenDichte)) : DEFAULT_SETTINGS.grillenDichte,
@@ -321,12 +361,13 @@ function sanitizeSettings(s: unknown): Settings {
     mathMode: typeof o.mathMode === 'boolean' ? o.mathMode : DEFAULT_SETTINGS.mathMode,
     mathUnlocked: typeof o.mathUnlocked === 'number'
       ? Math.max(1, Math.floor(o.mathUnlocked)) : DEFAULT_SETTINGS.mathUnlocked,
+    grades: sanitizeGrades(o.grades),
   };
 }
 
 function sanitizeProfile(p: unknown, fallbackName: string): Profile {
   const o = (p && typeof p === 'object') ? p as Record<string, unknown> : {};
-  return {
+  return restoreMath({
     id: typeof o.id === 'string' && o.id.length > 0 ? o.id : newId(),
     name: typeof o.name === 'string' && o.name.trim().length > 0 ? o.name.slice(0, 20) : fallbackName,
     unlockedLevels: typeof o.unlockedLevels === 'number' ? Math.max(1, Math.floor(o.unlockedLevels)) : 1,
@@ -343,6 +384,8 @@ function sanitizeProfile(p: unknown, fallbackName: string): Profile {
     settings: sanitizeSettings(o.settings),
     specialCoinsCollected: sanitizeSpecialCoins(o.specialCoinsCollected),
     levelStars: sanitizeLevelStars(o.levelStars),
+    concerts: sanitizeConcerts(o.concerts),
+    friends: Array.isArray(o.friends) ? Array.from(new Set(o.friends.filter(n => Number.isInteger(n) && n >= 0 && n < 20) as number[])) : [],
     // Kindness-Default: wer schon über Welt 1 hinaus ist, behält den
     // Doppelsprung automatisch (sonst würde ein laufender Spielstand die
     // Fähigkeit plötzlich verlieren). Frische Stände (nur Welt 1) erspielen sie.
@@ -359,7 +402,7 @@ function sanitizeProfile(p: unknown, fallbackName: string): Profile {
       const w = sanitizeWardrobe(o, legacyOwned, legacyEquipped);
       return { wardrobeOwned: w.owned, wardrobeEquipped: w.equipped, ...sanitizeCloset(o, w.owned, w.equipped) };
     })(),
-  };
+  });
 }
 
 let cache: SaveData | null = null;
@@ -421,22 +464,56 @@ function safeRead(): SaveData {
       scheduleWrite();
       return cache;
     }
-    const parsed = JSON.parse(raw);
-    const profilesIn: unknown[] = Array.isArray(parsed?.profiles) ? parsed.profiles : [];
-    let profiles: Profile[] = profilesIn
-      .slice(0, MAX_PROFILES)
-      .map((p, i) =>
-        sanitizeProfile(p, i === 0 ? 'Lea' : i === 1 ? 'Fiona' : `Profil ${i + 1}`),
-      );
-    if (profiles.length === 0) profiles = [makeProfile('Lea'), makeProfile('Fiona')];
-    const activeId = typeof parsed?.activeProfileId === 'string' ? parsed.activeProfileId : profiles[0].id;
-    const active = profiles.find(p => p.id === activeId) ? activeId : profiles[0].id;
-    cache = { version: 2, profiles, activeProfileId: active };
+    cache = cleanSave(JSON.parse(raw));
+    // Ein lesbarer Stand vom letzten Start, falls der nächste beschädigt ist.
+    safeLocalSet(KEY_LAST, raw);
     return cache;
   } catch {
-    cache = freshSave();
+    try { cache = cleanSave(JSON.parse(safeLocalGet(KEY_LAST) ?? '')); }
+    catch { cache = freshSave(); }
     return cache;
   }
+}
+
+function cleanSave(parsed: { profiles?: unknown; activeProfileId?: unknown } | null): SaveData {
+  const profilesIn: unknown[] = Array.isArray(parsed?.profiles) ? parsed.profiles : [];
+  let profiles: Profile[] = profilesIn
+    .slice(0, MAX_PROFILES)
+    .map((p, i) =>
+      sanitizeProfile(p, i === 0 ? 'Lea' : i === 1 ? 'Fiona' : `Profil ${i + 1}`),
+    );
+  if (profiles.length === 0) profiles = [makeProfile('Lea'), makeProfile('Fiona')];
+  const activeId = typeof parsed?.activeProfileId === 'string' ? parsed.activeProfileId : profiles[0].id;
+  const active = profiles.find(p => p.id === activeId) ? activeId : profiles[0].id;
+  return { version: 2, profiles, activeProfileId: active };
+}
+
+// ---- Sicherung: der ganze Spielstand als Datei ----
+export function exportSave(): string {
+  return JSON.stringify({ game: 'lea-und-fiona', saved: new Date().toISOString(), save: safeRead() });
+}
+
+/** Liest eine Sicherung, ohne etwas zu ändern. null = keine gültige Datei. */
+export function readBackup(text: string): { save: SaveData; saved: string } | null {
+  try {
+    const o = JSON.parse(text);
+    if (o?.game !== 'lea-und-fiona' || !Array.isArray(o.save?.profiles) || !o.save.profiles.length) return null;
+    return { save: cleanSave(o.save), saved: typeof o.saved === 'string' ? o.saved : '' };
+  } catch { return null; }
+}
+
+function replaceSave(save: SaveData) {
+  safeLocalSet(KEY_BEFORE, JSON.stringify(safeRead()));
+  cache = save;
+  if (writeTimer !== null) { window.clearTimeout(writeTimer); writeTimer = null; }
+  safeLocalSet(KEY_V2, JSON.stringify(cache));
+}
+/** Ersetzt alle Profile. Der bisherige Stand bleibt für „Rückgängig" liegen. */
+export function applyBackup(save: SaveData) { replaceSave(save); }
+export function hasReplacedSave(): boolean { return safeLocalGet(KEY_BEFORE) !== null; }
+export function undoBackup(): boolean {
+  try { replaceSave(cleanSave(JSON.parse(safeLocalGet(KEY_BEFORE) ?? ''))); return true; }
+  catch { return false; }
 }
 
 function flushPendingSave() {
@@ -767,6 +844,20 @@ export function recordLevelStars(levelIndex: number, stars: number): void {
     p.levelStars[key] = clamped;
     scheduleWrite();
   }
+}
+
+export function getConcert(n: number): { stars: number; best: number } { return active().concerts[n] ?? { stars: 0, best: 0 }; }
+export function recordConcert(n: number, stars: number, share: number): void {
+  const old = getConcert(n);
+  active().concerts[n] = { stars: Math.max(old.stars, stars), best: Math.max(old.best, share) };
+  scheduleWrite();
+}
+export function getFriends(): number[] { return active().friends; }
+export function addFriend(world: number): boolean {
+  if (active().friends.includes(world)) return false;
+  active().friends.push(world);
+  scheduleWrite();
+  return true;
 }
 
 export function resetSave() {

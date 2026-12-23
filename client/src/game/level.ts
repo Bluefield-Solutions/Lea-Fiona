@@ -1,4 +1,4 @@
-import { extendWorld, type Hero, type Journey } from './journey';
+import { extendWorld, type Journey } from './journey';
 import { createAlienLevel } from './levels/alien';
 import { TileType, EntityType, ThemeName, TILE_SIZE } from './constants';
 import type { HillSpec } from './terrain';
@@ -164,7 +164,7 @@ import type { HillSpec } from './terrain';
     name: string;
     subtitle: string;
     theme: ThemeName;
-    create: (character?:Hero) => LevelData;
+    create: (grade?:number) => LevelData;
   }
 
   const originals: LevelInfo[] = [
@@ -192,7 +192,7 @@ import type { HillSpec } from './terrain';
 
   export const LEVELS: LevelInfo[] = originals.map(info=>({
     ...info,
-    create: (hero:Hero='fiona') => extendWorld(info.create(),hero),
+    create: (rank=0) => extendWorld(info.create(),rank),
   }));
 
   export function isSolidTile(type: TileType): boolean {

@@ -5,12 +5,14 @@ import { isOwned } from '../../game/storage';
 import { AdventureIcon } from './AdventureIcon';
 import { Confetti } from './Badge';
 import { HeroStage } from './HeroStage';
+import { critters } from '../../game/critters';
+import { FriendIcon } from './TreeHouse';
 import { Coin } from './HeroShop';
 
 type Goal={text:string;done:boolean};
 /** The card after a level: what was won, and the way to the shop. */
-export function LevelEnd({hero,world,earned,score,stars,goals,special,still,visited,onShop,children}:{hero:Hero;world:string;earned:number;score:number;stars:number;
-  goals:Goal[];special:number;still:boolean;visited:boolean;onShop:()=>void;children:React.ReactNode}){
+export function LevelEnd({hero,world,earned,score,stars,goals,special,still,visited,friend,onShop,children}:{hero:Hero;world:string;earned:number;score:number;stars:number;
+  goals:Goal[];special:number;still:boolean;visited:boolean;friend?:{n:number;free:boolean;isNew:boolean};onShop:()=>void;children:React.ReactNode}){
   const outfit=useMemo(()=>getOutfit(hero),[hero,visited]), [shown,setShown]=useState(still?earned:0), purse=getTotalCoins();
   useEffect(()=>{
     if(still)return;
@@ -33,6 +35,7 @@ export function LevelEnd({hero,world,earned,score,stars,goals,special,still,visi
         <p className="le-sum" data-testid="text-level-stats">
           <span className="le-coins"><Coin/>+{shown}</span>
           <span>{special}/3 große Münzen</span><span>{score.toLocaleString('de-DE')} Punkte</span>
+          {friend&&(friend.isNew||!friend.free)&&<span className="le-friend" data-testid="level-friend"><FriendIcon n={friend.n} size={34} free={friend.free}/>{friend.free?`${critters[friend.n].name} zieht ins Baumhaus!`:'Ein Freund wartet noch in seiner Blase'}</span>}
         </p>
         <div className="le-go">
           <button type="button" className="le-shop" data-testid="button-level-shop" onClick={onShop}>

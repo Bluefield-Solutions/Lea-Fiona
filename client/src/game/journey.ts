@@ -8,13 +8,6 @@ import { plans } from './course/plans';
 
 export { bridge } from './course/acts';
 
-export const difficulties = {
-  fiona:   { label:'Leicht',      rank:0, lives:6, bossHits:3 },
-  lea:     { label:'Mittel',      rank:1, lives:5, bossHits:3 },
-  vio:     { label:'Schwer',      rank:2, lives:4, bossHits:4 },
-  stephan: { label:'Profi',       rank:3, lives:3, bossHits:5 },
-};
-export type Hero = keyof typeof difficulties;
 export type Field = { kind:'lift'|'rush'|'float'; x:number; width:number; y:number; height:number };
 /** A painted block: column, row, size in tiles. hang: it grows from above. */
 export type Wall = { c:number; r:number; w:number; h:number; hang?:boolean };
@@ -106,7 +99,7 @@ function raise(l:LevelData,n:number){
   if(l.bossGate)for(let r=0;r<n;r++)l.tiles[r][l.bossGate.col]=T.GROUND;
 }
 
-export function extendWorld(l:LevelData,hero:Hero):LevelData {
+export function extendWorld(l:LevelData,rank:number):LevelData {
   const {name,acts,raise:sky=0,chase=false}=plans[l.theme];
   l.groundRow??=l.height-2;
   if(sky)raise(l,sky);
@@ -114,7 +107,6 @@ export function extendWorld(l:LevelData,hero:Hero):LevelData {
   while(l.height<l.groundRow+6){l.tiles.push(l.tiles[l.height-1].slice());l.height++;}
   const ground=l.groundRow;
   const start=joinColumn(l,ground), length=acts.reduce((n,a)=>n+a[0],0);
-  const rank=difficulties[hero].rank;
   insert(l,start,length,ground);
   const journey:Journey={start,length,rank,name,chase,checkpoints:[],fields:[],gems:[],collected:0,
     devices:[],rides:[],steps:[],walls:[],quiet:[],acts:[]};

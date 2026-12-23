@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { getOutfit } from '../../game/storage';
-import { difficulties } from '../../game/journey';
+import { gradeOf, grades } from '../../game/grades';
 import type { Hero } from '../../game/outfit';
 import { HeroStage } from './HeroStage';
 
@@ -13,14 +13,14 @@ export function HeroPick({onPick,still}:{onPick:(h:Hero)=>void;still:boolean}){
   return <div className="lp-pick">
     <h2>Mit wem willst du spielen?</h2>
     <div className="lp-row">{heroList.map((h,i)=><button key={h.id} type="button" className="lp-hero" data-testid={`hero-${h.id}`}
-      aria-label={`${h.label}, ${difficulties[h.id].label}`} style={{'--accent':h.color} as React.CSSProperties}
+      aria-label={`${h.label}, ${grades[gradeOf(h.id)].label}`} style={{'--accent':h.color} as React.CSSProperties}
       onClick={()=>onPick(h.id)} onPointerEnter={()=>setNear(h.id)} onPointerLeave={()=>setNear(null)} onFocus={()=>setNear(h.id)} onBlur={()=>setNear(null)}>
       <HeroStage hero={h.id} outfit={outfits[i]} still={still} fps={30} mood={near===h.id?'dance':'rest'}/>
-      <span>{h.label}<small>{difficulties[h.id].label}</small></span>
+      <span>{h.label}<small>{grades[gradeOf(h.id)].label}</small></span>
     </button>)}</div>
   </div>;
 }
 export function HeroSwitch({value,onChange}:{value:Hero;onChange:(h:Hero)=>void}){
   return <div className="lp-switch" role="group" aria-label="Figur">{heroList.map(h=><button key={h.id} type="button" aria-pressed={value===h.id}
-    onClick={()=>onChange(h.id)}>{h.label}<small>{difficulties[h.id].label}</small></button>)}</div>;
+    onClick={()=>onChange(h.id)}>{h.label}<small>{grades[gradeOf(h.id)].label}</small></button>)}</div>;
 }

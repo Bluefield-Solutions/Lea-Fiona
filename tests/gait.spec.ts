@@ -198,7 +198,7 @@ test('painted heroes run out into the stand one foot after the other',()=>{
     const p={character:name,x:0,y:0,width:52,height:80,velX:0,velY:0,direction:1,onGround:true,slope:0,score:0,
       wallContactDir:0,ropeCenterX:0,invincibleTimer:0,superMoveTimer:0,dashTimer:0,flipSpin:0,footing:'',
     } as unknown as Player;
-    let track:number[][]=[], jolt=0;
+    let track:number[][]=[], jolt=0, run=0;
     for(let t=0;t<at+40;t++){
       p.velX=t<at?Math.min(3.5,p.velX+.62):p.velX*.58;
       if(p.velX<.5&&t>=at)p.velX=0;
@@ -206,10 +206,14 @@ test('painted heroes run out into the stand one foot after the other',()=>{
       motion.advance(p,p.velX,false,0,0);
       const m=motion.current, q=skeleton(m,style,signature(m,row,false,0,false),0,0,true,{toe:7.4,spine:22});
       track=[...track.slice(-2),[q.near.tip.x,q.near.tip.y,q.far.tip.x,q.far.tip.y]];
-      if(t>=at)for(const k of [0,2])jolt=Math.max(jolt,Math.hypot(...[k,k+1].map(i=>track[2][i]-2*track[1][i]+track[0][i])));
+      if(t>20)for(const k of [0,2]){
+        const now=Math.hypot(...[k,k+1].map(i=>track[2][i]-2*track[1][i]+track[0][i]));
+        if(t<at)run=Math.max(run,now);else jolt=Math.max(jolt,now);
+      }
       expect(Math.max(q.near.tip.y,q.far.tip.y)+bones.sole).toBeLessThan(.05);
     }
-    expect(jolt).toBeLessThan(2);
+    // Stopping is never rougher than the hurried run itself.
+    expect(jolt).toBeLessThan(Math.max(2,run));
     // At the end both shoes stand flat on the floor.
     for(const i of [1,3])expect(track[2][i]+bones.sole).toBeGreaterThan(-.35);
   }
@@ -242,5 +246,26 @@ test('painted heroes turn around their own axis instead of being squeezed',()=>{
   for(const {head} of Object.values(forms))for(let g=0;g<=1.45;g+=.05){
     const {to}=columns(head,60,g);
     for(let i=1;i<to.length;i++)expect(to[i]).toBeGreaterThan(to[i-1]);
+  }
+});
+
+// Speed is the same for all four and stays as it is. What has to look hurried
+// is the run itself: quick steps, high knees, both feet off the floor.
+test('the heroes hurry: quick steps and high knees already at normal speed',()=>{
+  for(const [row,name] of (['lea','fiona','stephan','vio'] as const).entries())for(const [speed,steps] of [[3.5,2.2],[6.8,2.9]]){
+    const motion=new HeroMotion(), p={...gymnast(),character:name} as unknown as Player;
+    let from=0,knee=-99,flight=0;
+    for(let t=0;t<120;t++){
+      p.x+=speed;p.velX=speed;motion.advance(p,speed,false,0,0);
+      const m=motion.current;
+      if(t===59)from=m.cycle;
+      if(t<60)continue;
+      const q=skeleton(m,styles[name],signature(m,row,false,0,false),0,0,true,{toe:7.4,spine:22});
+      knee=Math.max(knee,(q.near.joint.x-q.near.root.x)/Math.hypot(q.near.joint.x-q.near.root.x,q.near.joint.y-q.near.root.y));
+      flight=Math.max(flight,-(Math.max(q.near.tip.y,q.far.tip.y)+bones.sole));
+    }
+    expect(motion.current.cycle-from).toBeGreaterThan(steps);
+    expect(knee).toBeGreaterThan(.95);
+    expect(flight).toBeGreaterThan(3);
   }
 });

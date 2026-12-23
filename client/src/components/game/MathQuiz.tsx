@@ -8,29 +8,46 @@ import { HeroStage } from './HeroStage';
 // Mathe-Modus: Rechenaufgaben nach jedem Level (oder als reiner Übungsmodus vom
 // Startbildschirm). Pro Figur eigener Aufgaben-Typ:
 //   • Fiona → Plus/Minus bis 10, deutlich mehr Plus (80:20), 3 Aufgaben.
-//   • Lea   → Mal/Geteilt, Reihen 6–10 (70:30 Mal:Geteilt), 10 Aufgaben,
-//             tolerant: bei zu vielen Fehlern wird die Runde wiederholt (kein
-//             Reset auf Level 1).
+//   • Lea   → Mal/Geteilt, Reihen 6–10 (70:30 Mal:Geteilt), 10 Aufgaben.
 //   • Stephan → Plus/Minus bis 50 (unverändert), 3 Aufgaben.
+//   Ein Fehler zeigt einen Tipp, der zweite bringt eine leichtere Aufgabe.
+//   Gelöste Aufgaben und Welten gehen nie verloren.
 //   • Übungsmodus (Lea, Direktstart) → 30 Aufgaben, erste 25 wie Lea (6–10),
 //             letzte 5 schwerer (Reihen 11–13, reine Multiplikation); reiner
 //             Übungsmodus ohne Konsequenzen, am Ende Ergebnis-Anzeige.
 // Eingabe über den Ziffern-Rechner (0–9) oder echte Tastatur, dann „Committen".
 
-type Q = { text: string; answer: number };
+type Q = { text: string; answer: number; tip: string };
 
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+// Tipps zeigen den Weg, nicht das Ergebnis.
+function stepTip(a: number, b: number, sign: 1 | -1): string {
+  const op = sign > 0 ? '+' : '−';
+  if (b === 0) return 'Null ändert nichts.';
+  if (b > 9 && b % 10 === 0) return `Die Einer bleiben ${a % 10}. Rechne nur mit den Zehnern.`;
+  if (b > 10) return `Erst ${a} ${op} ${b - b % 10} = ${a + sign * (b - b % 10)}` + `, dann noch ${op} ${b % 10}.`;
+  return `Zähl von ${a} an ${b} ${b === 1 ? 'Schritt' : 'Schritte'} ${sign > 0 ? 'weiter' : 'zurück'}.`;
+}
+function timesTip(row: number, other: number): string {
+  if (other === 1) return `Einmal ${row}: Das ist die Zahl selbst.`;
+  if (other === 10) return `Häng an die ${row} eine Null an.`;
+  if (other === 5) return `Das ist die Hälfte von ${row} · 10 = ${row * 10}.`;
+  if (other === 9) return `Rechne ${row} · 10 = ${row * 10} und zieh ${row} ab.`;
+  if (other > 5) return `Rechne ${row} · 5 = ${row * 5} und dann noch ${other - 5} · ${row} dazu.`;
+  return `Rechne ${row} · ${other - 1} = ${row * (other - 1)} und dann noch ${row} dazu.`;
+}
 
 // Plus/Minus ohne negative Ergebnisse. subChance = Anteil Minus-Aufgaben.
 function makeAddSub(maxN: number, subChance: number): Q {
   if (Math.random() < subChance) {
     const a = 1 + Math.floor(Math.random() * maxN);        // 1..maxN
     const b = Math.floor(Math.random() * (a + 1));          // 0..a → Ergebnis ≥ 0
-    return { text: `${a} − ${b}`, answer: a - b };
+    return { text: `${a} − ${b}`, answer: a - b, tip: stepTip(a, b, -1) };
   }
   const a = Math.floor(Math.random() * (maxN + 1));         // 0..maxN
   const b = Math.floor(Math.random() * (maxN - a + 1));     // a+b ≤ maxN
-  return { text: `${a} + ${b}`, answer: a + b };
+  return { text: `${a} + ${b}`, answer: a + b, tip: a < b ? `Tausch die Zahlen: ${b} + ${a}. ${stepTip(b, a, 1)}` : stepTip(a, b, 1) };
 }
 
 // Mal/Geteilt aus den Reihen `rows`. divShare = Anteil Geteilt-Aufgaben.
@@ -39,9 +56,9 @@ function makeMulDiv(rows: number[], divShare: number): Q {
   const row = pick(rows);
   const other = 1 + Math.floor(Math.random() * 10);         // 1..10
   if (Math.random() < divShare) {
-    return { text: `${row * other} : ${row}`, answer: other };
+    return { text: `${row * other} : ${row}`, answer: other, tip: `Welche Zahl mal ${row} ergibt ${row * other}?` };
   }
-  return { text: `${row} · ${other}`, answer: row * other };
+  return { text: `${row} · ${other}`, answer: row * other, tip: timesTip(row, other) };
 }
 
 // Reine Multiplikation (für die schwereren letzten Aufgaben im Übungsmodus).
@@ -50,7 +67,7 @@ function makeMul(rows: number[], minOther = 1): Q {
   const row = pick(rows);
   const span = 10 - minOther + 1;
   const other = minOther + Math.floor(Math.random() * span);
-  return { text: `${row} · ${other}`, answer: row * other };
+  return { text: `${row} · ${other}`, answer: row * other, tip: timesTip(row, other) };
 }
 
 export type MathMode = 'game' | 'practice';
@@ -58,37 +75,40 @@ export type MathMode = 'game' | 'practice';
 interface MathCfg {
   count: number;
   maxDigits: number;
-  maxWrong: number;                  // erlaubte Fehler-Versuche (game)
-  roundFail: 'reset' | 'repeat';     // bei zu vielen Fehlern: Level-Reset oder Runde wiederholen
   mode: MathMode;
   gen: (index: number) => Q;
+  ease: (step: number) => Q;         // leichtere Aufgabe, step 1 oder 2
 }
 
 function configFor(character: string, mode: MathMode): MathCfg {
   if (mode === 'practice') {
     // Lea-Übung: 30 Aufgaben, erste 25 Reihen 6–10 (70:30), letzte 5 schwerer.
     return {
-      count: 30, maxDigits: 3, maxWrong: 0, roundFail: 'repeat', mode: 'practice',
+      count: 30, maxDigits: 3, mode: 'practice',
       // Letzte 5 schwerer: Reihen 11–13, zweiter Faktor ≥3 (kein triviales ·1/·2).
+      ease: () => makeMul([2, 5, 10]),
       gen: (i) => (i >= 25 ? makeMul([11, 12, 13], 3) : makeMulDiv([6, 7, 8, 9, 10], 0.3)),
     };
   }
   if (character === 'lea') {
     return {
-      count: 10, maxDigits: 3, maxWrong: 5, roundFail: 'repeat', mode: 'game',
+      count: 10, maxDigits: 3, mode: 'game',
       gen: () => makeMulDiv([6, 7, 8, 9, 10], 0.3),
+      ease: (n) => makeMul(n > 1 ? [2, 5, 10] : [3, 4, 5, 6]),
     };
   }
   if (character === 'fiona') {
     return {
-      count: 3, maxDigits: 2, maxWrong: 3, roundFail: 'reset', mode: 'game',
+      count: 3, maxDigits: 2, mode: 'game',
       gen: () => makeAddSub(10, 0.2),   // 80 % Plus
+      ease: (n) => makeAddSub(n > 1 ? 4 : 6, 0),
     };
   }
   // Stephan (unverändert): Plus/Minus bis 50, 50:50.
   return {
-    count: 3, maxDigits: 2, maxWrong: 3, roundFail: 'reset', mode: 'game',
+    count: 3, maxDigits: 2, mode: 'game',
     gen: () => makeAddSub(50, 0.5),
+    ease: (n) => makeAddSub(n > 1 ? 10 : 20, 0),
   };
 }
 
@@ -108,19 +128,20 @@ function buildQuestions(cfg: MathCfg): Q[] {
 }
 
 export function MathQuiz(
-  { onPass, onFail, character, mode = 'game' }:
-  { onPass: () => void; onFail: () => void; character: string; mode?: MathMode },
+  { onPass, character, mode = 'game' }:
+  { onPass: () => void; character: string; mode?: MathMode },
 ) {
   const cfg = React.useMemo(() => configFor(character, mode), [character, mode]);
   const [questions, setQuestions] = React.useState<Q[]>(() => buildQuestions(cfg));
   const [qi, setQi] = React.useState(0);
-  const [wrong, setWrong] = React.useState(0);
+  const [wrong, setWrong] = React.useState(0);       // Fehler bei dieser Aufgabe
+  const eased = React.useRef(0);                     // so oft wurde es leichter
   const [correct, setCorrect] = React.useState(0);   // Übungsmodus: richtig beim ersten Versuch
   const [input, setInput] = React.useState('');
   const [flash, setFlash] = React.useState<null | 'ok' | 'bad'>(null);
   const [locked, setLocked] = React.useState(false);
   const [celebrate, setCelebrate] = React.useState(false);
-  const [roundReset, setRoundReset] = React.useState(false);   // tolerante Runde neu gestartet
+  const [easier, setEasier] = React.useState(false);   // gerade kam eine leichtere Aufgabe
   const [joy, setJoy] = React.useState(0);   // the hero jumps for every right answer
   const done = React.useRef(false);
   const isPractice = cfg.mode === 'practice';
@@ -173,32 +194,27 @@ export function MathQuiz(
       } catch { /* Audio evtl. noch nicht initialisiert – egal */ }
       if (last) setCelebrate(true);
       window.setTimeout(() => {
-        setFlash(null); setLocked(false); setInput('');
+        setFlash(null); setLocked(false); setInput(''); setWrong(0); setEasier(false);
         if (last) { done.current = true; onPass(); }
         else setQi(s.qi + 1);
       }, last ? 1550 : 550);
     } else {
-      const w = s.wrong + 1; setWrong(w);
-      setFlash('bad'); setLocked(true);
+      const w = s.wrong + 1;
+      setWrong(w); setFlash('bad'); setLocked(true); setEasier(false);
       // Dezenter, nicht strafender Fehlton.
       try { audio.playSfx('blockHit', 0, 0.85); } catch { /* s.o. */ }
       window.setTimeout(() => {
         setFlash(null); setLocked(false); setInput('');
-        if (w >= cfg.maxWrong) {
-          if (cfg.roundFail === 'reset') { done.current = true; onFail(); }
-          else {
-            // Tolerant (Lea): Runde neu würfeln & wiederholen statt Reset auf Level 1.
-            // Kurze, ermutigende Rückmeldung, damit der Rücksprung auf Aufgabe 1
-            // nicht verwirrt.
-            setQuestions(buildQuestions(cfg));
-            setQi(0); setWrong(0);
-            setRoundReset(true);
-            window.setTimeout(() => setRoundReset(false), 1600);
-          }
-        }
+        if (w < 2) return;
+        // Zweiter Fehler: nur diese eine Aufgabe wird leichter.
+        eased.current++;
+        let next = cfg.ease(eased.current);
+        for (let t = 0; t < 8 && questions.some(o => o.text === next.text); t++) next = cfg.ease(eased.current);
+        setQuestions(questions.map((o, i) => i === s.qi ? next : o));
+        setWrong(0); setEasier(true);
       }, 700);
     }
-  }, [questions, onPass, onFail, cfg, isPractice]);
+  }, [questions, onPass, cfg, isPractice]);
 
   // Echte Tastatur (Laptop): 0–9 tippen, Backspace löschen, Enter = Committen.
   React.useEffect(() => {
@@ -214,7 +230,6 @@ export function MathQuiz(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commit]);
 
-  const hearts = cfg.maxWrong - wrong;
   const dispBg = flash === 'ok' ? 'linear-gradient(180deg,#e7ffef,#c8f7d6)' : flash === 'bad' ? 'linear-gradient(180deg,#ffe6e2,#ffd0c8)' : '#ffffff';
   const dispBd = flash === 'ok' ? '#3fbf6a' : flash === 'bad' ? '#e8654e' : '#e9dcf0';
   const dispColor = flash === 'ok' ? '#177a3b' : flash === 'bad' ? '#b23a26' : '#3a2b57';
@@ -372,22 +387,6 @@ export function MathQuiz(
           </div>
         )}
 
-        {/* Tolerante Runde neu gestartet: kurze, ermutigende Einblendung. */}
-        {roundReset && (
-          <div
-            data-testid="mathquiz-roundreset"
-            role="status"
-            style={{
-              position: 'absolute', top: 9, left: '50%', transform: 'translateX(-50%)', zIndex: 7,
-              maxWidth: '86%', textAlign: 'center',
-              padding: '7px 16px', borderRadius: 999,
-              background: 'linear-gradient(180deg,#7fe0a2,#3fbf6a)', color: '#06351d',
-              fontWeight: 900, fontSize: 16, boxShadow: '0 6px 16px rgba(20,10,50,0.35)',
-              animation: 'lf-quiz-in 220ms cubic-bezier(.2,.8,.3,1) both',
-            }}
-          >Nochmal von vorn!</div>
-        )}
-
         {/* Farbiger Kopf mit Titel + Maskottchen (Flex-Reihe, damit der Text
             nie unter die Figur läuft). */}
         <div className="lf-mq-header" style={{
@@ -436,13 +435,6 @@ export function MathQuiz(
                 <span style={{ fontSize: 15, fontWeight: 800, color: '#7a5a97', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{qi + 1}/{questions.length}</span>
               </div>
             )}
-            {!isPractice && (
-              <div data-testid="mathquiz-hearts" aria-label={`Versuche übrig: ${hearts}`} style={{ fontSize: 17, letterSpacing: 2, whiteSpace: 'nowrap' }}>
-                {Array.from({ length: cfg.maxWrong }).map((_, i) => (
-                  <span key={i} style={{ color: i < hearts ? '#ff5a7a' : '#e6ccd4' }}>{<AdventureIcon name="heart"/>}</span>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Aufgaben-Blase */}
@@ -459,6 +451,12 @@ export function MathQuiz(
           >
             {q.text} = <span style={{ color: '#ff8a3d' }}>?</span>
           </div>
+
+          {!isPractice && (wrong > 0 || easier) && (
+            <div data-testid="mathquiz-tip" role="status" className="lf-mq-tip">
+              {wrong > 0 ? <><b>Tipp:</b> {q.tip}</> : <b>Probier diese leichtere!</b>}
+            </div>
+          )}
 
           {/* Anzeige der getippten Zahl */}
           <div
@@ -488,7 +486,7 @@ export function MathQuiz(
             {flash === 'ok'
               ? (celebrate ? 'Super — geschafft!' : 'Richtig!')
               : flash === 'bad'
-                ? (isPractice ? `Weiter → richtig: ${q.answer}` : 'Nochmal!')
+                ? (isPractice ? `Weiter → richtig: ${q.answer}` : (easier ? 'Kein Problem!' : 'Nochmal!'))
                 : ' '}
           </div>
          </div>{/* /lf-mq-info */}

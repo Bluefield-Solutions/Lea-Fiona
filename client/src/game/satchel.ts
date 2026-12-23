@@ -1,7 +1,8 @@
 import type { GameEngine } from './engine';
+import { GameState } from './constants';
 import { SpecialCoin } from './entities/pickups';
 import { addLifetimeCoins, getGadget, getOutfit, getPet } from './storage';
-import { difficulties } from './journey';
+import { gradeOf, grades } from './grades';
 import { piece } from './renderer/wear';
 
 // What a hero takes along from the shop: clothes, one gadget and a pet.
@@ -20,7 +21,7 @@ export function packBag(g:GameEngine){
   p.hasParasol=bag.gadget==='schirm';
   pet.x=pet.px=p.x-30;pet.y=pet.py=p.y-10;pet.vx=pet.vy=pet.joy=0;
   if(bag.gadget==='blase')p.shieldCharges=1;
-  if(bag.gadget==='herz'&&p.lives<=difficulties[g.selectedCharacter].lives){p.lives++;g.carryStats.lives=p.lives;}
+  if(bag.gadget==='herz'&&p.lives<=grades[gradeOf(g.selectedCharacter)].lives){p.lives++;g.carryStats.lives=p.lives;}
 }
 /** After startCourse: a balloon adds two rescues. */
 export const extraSaves=()=>bag.gadget==='ballon'?2:0;
@@ -47,7 +48,8 @@ export function stepBag(g:GameEngine){
   pet.x+=pet.vx;pet.y+=pet.vy;
   if(Math.hypot(tx-pet.x,ty-pet.y)>420){pet.x=pet.px=tx;pet.y=pet.py=ty;pet.vx=pet.vy=0;}
   if(Math.abs(pet.vx)>.35)pet.dir=pet.vx<0?-1:1;else if(Math.abs(p.velX)<.2)pet.dir=p.direction;
-  if(t-g.lastCoinFrame<2)pet.joy=1;
+  if(g.renderer.time-g.lastCoinFrame<2)pet.joy=1;
+  if(g.state===GameState.LEVEL_COMPLETE)pet.joy=1;
   pet.joy*=.94;
 }
 

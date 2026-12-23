@@ -2,6 +2,7 @@
 // no injected pickups, no altered stats. Routes come from record-routes.mjs.
 //   node tools/world-playthrough.mjs [html]
 //   FORM=feuer | MOBILE_QA=1 | WORLD_CAPTURES=dir | JOBS=4
+//   SHIFT=1..3: every hero plays the grade of another one
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -12,8 +13,10 @@ const mobile = process.env.MOBILE_QA === '1';
 const out = process.env.WORLD_CAPTURES;
 if (out) fs.mkdirSync(out, { recursive: true });
 const routes = JSON.parse(fs.readFileSync(new URL(form === 'normal' ? './world-routes.json' : `./world-routes-${form}.json`, import.meta.url), 'utf8'));
+const heroes = ['fiona', 'lea', 'vio', 'stephan'], shift = Number(process.env.SHIFT || 0);
+const grades = Object.fromEntries(heroes.map((h, i) => [h, (i + shift) % 4]));
 const jobs = [];
-for (let world = 0; world < 20; world++) for (const hero of ['fiona', 'lea', 'vio', 'stephan']) jobs.push({ world, hero, route: routes[world + 1]?.[hero] });
+for (let world = 0; world < 20; world++) for (const hero of heroes) jobs.push({ world, hero, route: routes[world + 1]?.[heroes[grades[hero]]] });
 const results = [], errors = [];
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 async function worker() {
@@ -21,6 +24,7 @@ async function worker() {
     ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 }
     : { viewport: { width: 864, height: 456 } });
   page.on('pageerror', e => errors.push(e.message));
+  if (shift) await page.addInitScript(grades => localStorage.setItem('lea_fiona_v2', JSON.stringify({ version: 2, activeProfileId: 'p', profiles: [{ id: 'p', name: 'P', settings: { grades } }] })), grades);
   await page.goto(pathToFileURL(process.argv[2] || 'dist-standalone/index.html').href);
   await page.waitForFunction(() => window.__game);
   await page.evaluate(() => window.__game.stop());
@@ -40,7 +44,7 @@ async function worker() {
         return false;
       });
       draw();
-      const result = bot.result;
+      const result = { ...bot.result, grade: g.level.journey.rank };
       bot.release();
       return { ...result, frames };
     }, { ...job, form, mobile, capture: !!out });
@@ -52,6 +56,7 @@ async function worker() {
 await Promise.all(Array.from({ length: Number(process.env.JOBS || 3) }, worker));
 await browser.close();
 const lost = results.filter(r => r.state !== 'level_complete');
-console.log(`${results.length - lost.length} of ${results.length} runs reach the flag (${form}${mobile ? ', touch' : ''})`);
+console.log(`${results.length - lost.length} of ${results.length} runs reach the flag (${form}${mobile ? ', touch' : ''}${shift ? ', grades ' + heroes.map(h => h + ' ' + grades[h]).join(' ') : ''})`);
 assert.deepEqual(errors, []);
+assert(results.every(r => r.grade === undefined || r.grade === grades[r.hero]), 'wrong grade');
 assert.equal(lost.length, 0, 'A level changed? Run tools/record-routes.mjs, then look at what it cannot solve.');

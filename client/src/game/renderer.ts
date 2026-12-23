@@ -70,6 +70,8 @@ export class Renderer {
   stillScenery = false;
   cachedGrade = true;
   heroLight=0;
+  /** Shield and star show as a line of light right on the figure: its colour, or nothing. */
+  heroGuard='';
   /** Called once the scenery is painted, before the play surface. For measurements. */
   afterBackdrop?: () => void;
   lowCeiling = false;

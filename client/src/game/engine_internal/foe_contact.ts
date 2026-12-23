@@ -1,3 +1,4 @@
+import { wonderOf } from '../course/devices';
 import type { GameEngine } from '../engine';
 import { Direction, ENEMY_KILL_SCORE, PLAYER_SPEED, STOMP_FORGIVENESS } from '../constants';
 import { BabyDragon, BombOmb, Boss, Koopa, Knight, Mouse, PiranhaPlant } from '../entities';
@@ -61,6 +62,7 @@ export function touchFoe(g:GameEngine,e:Foe){
     if(down)scare(g,e.x,e.y,e);
     return;
   }
+  if(wonderOf(g)?.plan.party){if(e.stagger<1){e.stagger=1;g.spawnStarParticles(e.x+e.width/2,e.y);}return;}
   // Who sees stars or shakes with fright does not bite.
   if(e.dizzy||e.stunTimer||e.stagger>5||e instanceof BabyDragon && e.hatchPop>0)return;
   if(e instanceof Knight && e.isShieldedFrom(p.x+p.width/2)&&!e.strike){

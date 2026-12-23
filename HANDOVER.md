@@ -6,14 +6,14 @@ Stand: 22.12.2026. Ein Produkt der Bluefield IT Solutions GmbH. Der frühere Sta
 Jump'n'Run im Browser, React, TypeScript und Vite, eigene Canvas-2D-Engine. 20 Welten, vier Figuren: Fiona (leicht, 6 Leben), Lea (mittel, 5), Vio (schwer, 4), Stephan (Profi, 3). Das Ergebnis ist eine einzige HTML-Datei, die ohne Netz läuft.
 
 ## Plan
-`docs/AUDIT-UND-PROJEKTPLAN-2026-12-22.md` enthält Audit, Maßnahmen und sieben Pakete. Der Umsetzungsstand steht dort am Anfang.
+`docs/AUDIT-UND-PROJEKTPLAN-2026-12-22.md` enthält Audit, Maßnahmen und dreizehn Pakete (0 bis 12). Der Umsetzungsstand steht dort am Anfang.
 
 ## Bauen und prüfen
 ```bash
 npm ci
 npm run dev                    # Entwicklung auf Port 5000
 npm run build:standalone       # dist-standalone/index.html
-npm run qa                     # bauen und alle Prüfungen, etwa drei Minuten
+npm run qa                     # bauen und alle Prüfungen, etwa sechs Minuten
 npm run qa -- fast             # ohne die langen Durchläufe
 npm run qa:bild -- alt.html    # Bildvergleich zweier Fassungen, Bericht in qa-logs/visual
 npm run qa:routen              # Wege neu suchen, nötig nach jeder Leveländerung
@@ -55,12 +55,19 @@ Ein Push auf `main` startet `.github/workflows/deploy.yml`: prüfen, dann veröf
 | `tools/art/objects.py` | malt den Bogen der Gegenstände (`world-objects.webp`, `objectTable.ts`), etwa 20 Sekunden |
 | `tools/contrast-check.mjs` | Graustufentest aller Welten: Boden, Figur, Gegner und Fundstücke gegen den Hintergrund |
 | `tools/cold-start.mjs` | zeichnet jede Welt, bevor ihre Bilder geladen sind. Findet Endlosschleifen und Abstürze beim ersten Start |
+| `tools/frame-check.mjs` | misst die Zeichenzeit jeder Welt an 14 Stellen und meldet Ausreißer |
 | `client/src/game/renderer/backgrounds.ts` | gezeichnete Kulissen, nur noch Überbrückung beim Laden |
 | `client/src/game/course/plans.ts` | **ein Eintrag je Welt**: welche Abschnitte die Streckenmitte hat und welches Wunder. Wer eine Strecke ändern will, fängt hier an |
 | `client/src/game/course/acts.ts`, `kit.ts`, `devices.ts` | Bauarten der Abschnitte, Werkzeugkasten zum Einrichten (`k.by(…)` gibt je Figur einen Wert), bewegliche Geräte |
 | `client/src/game/journey.ts` | Ablauf der Strecke: Rücksetzpunkte, Fahrten, Felder, Wunder, Schwierigkeit je Figur |
 | `client/src/game/outfit.ts` | **ganzes Sortiment des Ladens** mit Preisen: Kleidung, Farben, Muster, Zubehör, Gadgets, Begleiter |
 | `client/src/game/satchel.ts` | Wirkung der Gadgets im Spiel, Begleiter, Münzgutschrift |
+| `client/src/game/grades.ts` | die vier Schwierigkeitsstufen: Leben, Bosstreffer, Texte. `gradeOf(figur)` gibt die gewählte Stufe |
+| `client/src/game/gamepad.ts`, `helper.ts` | Controller und Sitzplätze; Funkel, die Figur der zweiten Person |
+| `client/src/game/concert.ts` | **Konzerte**: `CONCERTS` enthält je Konzert Lied, Sprungfolge und Bodenhöhe als Text, ein Zeichen je Achtel. `Show` ist der Ablauf ohne Bild und Ton, die Notenmünzen liegen auf dem Weg einer fehlerfreien Probe. Nach jeder Änderung `node tools/concert-check.mjs` |
+| `client/src/game/renderer/stage.ts` | Bühne der Konzerte: Scheinwerfer, Publikum, Trommeln, Noten |
+| `client/src/game/critters.ts`, `friends.ts` | die zwanzig Freunde gezeichnet; Blase, Mitlaufen, Feier am Ziel. Den Platz der Blase sucht `bubbleSpot` beim Levelstart selbst |
+| `client/src/components/game/TreeHouse.tsx`, `ConcertUi.tsx`, `Duo.tsx`, `usePadMenu.ts` | Baumhaus, Konzertanzeige, zu zweit, Menüs mit dem Controller |
 | `client/src/components/game/` | Startseite, Levelkarte, Laden, Einstellungen, Rechenaufgabe |
 | `client/src/game/music/` | `score.ts` Noten je Welt, `band.ts` Instrumente, `player.ts` Ablauf und Übergänge |
 | `tools/course-sheet.mjs` | Bild eines Abschnitts: `node tools/course-sheet.mjs bild.png 10 vio 30 5` |
