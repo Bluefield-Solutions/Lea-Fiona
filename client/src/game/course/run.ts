@@ -89,7 +89,8 @@ export function seaLevel(g:GameEngine,x:number){
   return null;
 }
 /** Over a moving ride the hero jumps as if the ride stood still. */
-export function shareRide(g:GameEngine,r:Ride){
+export function shareRide(g:GameEngine,r:Ride,aboard:boolean){
+  if(strap(g,r)||aboard)return;
   const p=g.player,x=p.x+p.width/2,feet=p.y+p.height;
   if(r.done>70||r.going&&(x<r.x-900||x>r.x+r.width+900)){if(x<r.way[0][0]+U*4||x>r.x+1600)r.home();}
   if(!r.going||p.onGround||p.concealed||p.flight||feet>r.y+2||x<r.x-20||x>r.x+r.width+20)return;
@@ -98,6 +99,27 @@ export function shareRide(g:GameEngine,r:Ride){
   const lo=r.x-p.footInset,hi=r.x+r.width-p.width+p.footInset;
   if(p.x>hi&&p.velX>0){p.x=Math.max(hi,p.x-7.5);p.velX=Math.min(p.velX,1);}
   if(p.x<lo&&p.velX<0){p.x=Math.min(lo,p.x+7.5);p.velX=Math.max(p.velX,-1);}
+}
+/** In a loop the bar is down: whoever sits in the car or hovers above it goes round with it. */
+export function strap(g:GameEngine,r:Ride){
+  const p=g.player,x=p.x+p.width/2,feet=p.y+p.height,mid=r.x+r.width/2;
+  if(r.lamp&&!r.line&&r.going&&Math.abs(x-r.lamp.x)<30&&p.y<r.lamp.y+16&&feet>r.lamp.y-16&&r.choose(1)){
+    audio.playSfx('shieldBlock');g.spawnStarParticles(r.lamp.x,r.lamp.y);g.announce('Weiche gestellt!');
+  }
+  if(!r.looping){
+    if(r.strapped){r.strapped=false;p.tilt=0;p.y=r.y-p.height;p.velX=p.velY=0;p.onGround=true;}
+    return false;
+  }
+  if(!r.strapped){
+    if(p.isDead||p.concealed||Math.abs(x-mid)>r.width*.62||feet<r.y-170||feet>r.y+24)return false;
+    r.strapped=true;p.isDucking=p.isSliding=p.isGroundPounding=p.isJumping=false;p.flight=null;
+    p.height=p.isPoweredUp?p.poweredHeight:p.normalHeight;audio.playSfx('slide');
+  }
+  // Feet on the floor of the car, the head towards the middle of the loop.
+  const n=p.height/2;
+  p.tilt=r.tilt;p.x=mid+Math.sin(r.tilt)*n-p.width/2;p.y=r.y-Math.cos(r.tilt)*n-p.height/2;
+  p.velX=p.velY=0;p.onGround=true;p.direction=1;p.jumpHeld=true;
+  return true;
 }
 /** Starts the ride and keeps the hero between its rails. */
 export function boarding(g:GameEngine,r:Ride,x:number){

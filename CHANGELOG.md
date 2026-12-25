@@ -3,6 +3,14 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 25.12.2026: Nirgends mehr hängen bleiben, neue Fahrten, Räume über den Wolken (umgesetzt, geprüft und zum Hochladen freigegeben)
+- **Hängenbleiber beseitigt**: Wer mit dem Stampfer auf einer Sprungfeder landete, blieb für immer in der Luft stehen, mit allen Figuren und in fast allen Welten. An 17 Stufen in 11 Welten hing ein Block so tief, dass man beim Absprung anstieß, in drei Welten hing einer über einer Feder. In Welt 4 kam eine große Figur kaum noch aus der Grube neben der Feuerranke. Wer in eine Lore dicht über der Lava sprang, galt als verbrannt. Hinter der Rohrpost in den Welten 11 und 13 stürzte man ab, wenn man einfach weiterrannte. Alles behoben.
+- **Neue Fahrten in 15 Welten**: Achterbahn auf Baumstämmen, Schlitten über Schanzen, Loopings (eine und zwei Schleifen, im Raumschiff auf einem Kometen), Weichen, die man mit einem Sprung an die Laterne stellt, eine Seilbahn und eine Rohrpost aus Glas. Die Welten 7, 12, 14, 18 und 19 blieben mit Absicht, wie sie waren.
+- **Geheimräume**: In jeder Welt lässt ein unscheinbarer Block eine Ranke vom Himmel fallen. Sie führt oben aus dem Bild hinaus in einen Raum über den Wolken. Zehn Welten ohne Keller haben jetzt einen. Zusammen 40 Räume statt 10.
+- **Noten** neu gezeichnet: frei stehend, golden, mit blauem Stein, ohne Scheibe und Punkte. Auch in den Konzerten und in den Menüs.
+- **Schilder** klein und aus Holz, die roten Warndreiecke am Wasser sind weg. Sprungfedern sind rote Kissen auf einem Holzkasten.
+- Neue Pflichtprüfungen: `tools/explore.mjs` (probiert von jedem erreichbaren Platz jeder Welt alle Bewegungen und meldet Plätze ohne Ausweg), `tools/wedge.mjs` (drückt wahllos Tasten wie ein Kind und meldet, wo man festsitzt), `tools/rooms.mjs` (jeder Himmelsraum mit allen Figuren), `tests/rides`, `tests/headroom`.
+
 ## 23.12.2026: Eiliger Lauf, keine Kreise, keine Wunderblume (umgesetzt, geprüft und am 23.12.2026 freigegeben)
 - **Laufen**: Alle vier Figuren rennen schon bei normalem Tempo richtig. Schnellere Schritte, Knie hoch, Fersen zum Po, beide Füße in der Luft, Oberkörper nach vorn, Arme pumpen angewinkelt aus der Schulter. Beim Sprint reißen dünne Windstreifen ab, unter jedem Abdruck staubt es. Das Tempo selbst ist gleich geblieben, damit alle Strecken schaffbar bleiben.
 - **Kreise entfernt**: beim Verwandeln und Wachsen, beim Landen als Riese, um den Stern, um den Schild, beim Doppelsprung, beim Kopfsprung, beim Münzensammeln. Schild und Stern sind jetzt eine feine Lichtlinie direkt an der Figur, Stampfer und Einschläge eine flache Staubwelle am Boden.

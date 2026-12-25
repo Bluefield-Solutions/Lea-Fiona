@@ -80,7 +80,7 @@ export function createCaveLevel(): LevelData {
   addBlock('heart', 98, ground - 4);
   addBlock('shield', 101, ground - 4);
   addBlock('magnet', 108, ground - 4);
-  addBricks(106, 3, ground - 5);  // Plattform für Spezialmünze #2
+  addOneWayRow(106, 3, ground - 5);  // Plattform für Spezialmünze #2
 
   // ====================================================================
   //  BEAT 6 — Spinnen-Decke (cols 113–140): Spider-Canopy + Bomb-Ombs.
@@ -163,7 +163,9 @@ export function createCaveLevel(): LevelData {
   addCoinArc(113, 3, ground - 6, 1);
   // Geheime Bonus-Kammer hoch oben: per Sprungfeder erreichbar,
   // Plattform + dichte Münz-Formation als Belohnung.
-  set(124, ground - 1, TileType.NOTE_BLOCK);
+  // Neben der Grube, nicht auf ihrem Deckel: Wer groß hinunterfällt, käme
+  // sonst zwischen Ranke und Feder nicht mehr heraus.
+  set(126, ground - 1, TileType.NOTE_BLOCK);
   addOneWayRow(123, 4, ground - 6);
   addCoinRow(123, 4, ground - 7);
   addCoinRow(123, 4, ground - 8);

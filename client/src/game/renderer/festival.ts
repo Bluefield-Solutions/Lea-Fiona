@@ -101,7 +101,7 @@ export function drawMelody(g:GameEngine){
     if(a.count===3 || a.notes[2].x<cam.x-30 || a.notes[0].x>cam.x+cam.width+30)continue;
     for(const n of a.notes){
       if(n.taken)continue;
-      note(r,n.x-cam.x,n.y-cam.y-pulse*2,pulse,a.count);
+      note(r,n.x-cam.x,n.y-cam.y-pulse*2,pulse);
     }
   }
   if(!r.stillScenery)for(const f of m.impressions){

@@ -359,12 +359,14 @@ export function clearQuestionBlocks(level:import('./level').LevelData, height:nu
       floor=Math.min(floor,smoothGroundY(hills,x)??floor);
     }
     for(let row=1;row<ground;row++){
-      if(tiles[row][col]!==TileType.QUESTION_BLOCK)continue;
+      const kind=tiles[row][col];
+      // Bricks move only above a hill, elsewhere they may be the roof of a chamber.
+      if(kind!==TileType.QUESTION_BLOCK && !(kind===TileType.BRICK && floor<ground*TILE_SIZE-2 && tiles[row+1][col]===TileType.EMPTY))continue;
       let top=Math.floor((floor-height-1)/TILE_SIZE)-1;
       if(top>=row)continue;
       while(top>0 && tiles[top][col]!==TileType.EMPTY)top--;
       if(top<1)continue;
-      tiles[top][col]=TileType.QUESTION_BLOCK;
+      tiles[top][col]=kind;
       tiles[row][col]=TileType.EMPTY;
       for(const list of groups){
         if(!list)continue;

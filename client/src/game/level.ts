@@ -1,3 +1,4 @@
+import type { Hideout } from './course/hideout';
 import { extendWorld, type Journey } from './journey';
 import { createAlienLevel } from './levels/alien';
 import { TileType, EntityType, ThemeName, TILE_SIZE } from './constants';
@@ -143,6 +144,8 @@ import type { HillSpec } from './terrain';
     movingPlatforms?: MovingPlatformSpec[];
     /** Warp-Röhren (Intra-Level-Teleport in Bonus-Kammern, s. WarpPipeSpec). */
     warpPipes?: WarpPipeSpec[];
+    /** Rooms above the clouds, reached by a vine. */
+    hideouts?: Hideout[];
     /** Kamera-Zonen mit abweichendem Zoom (s. CameraZone). */
     cameraZones?: CameraZone[];
     /** Glatte, begehbare Hügel (gekrümmte Höhenkurve statt 45°-Rampen). */

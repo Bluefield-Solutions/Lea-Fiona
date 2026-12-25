@@ -112,18 +112,17 @@ def gold(a, m, bevel=2.2, **k): return a.put(m, *GOLD, bevel=bevel, gloss=.75, l
 def wave(x, f, amp, ph=0): return np.sin(x * f + ph) * amp
 def grid(a): yy, xx = np.mgrid[0:a.h * K, 0:a.w * K]; return xx / K, yy / K
 
-def note():
-    a = Art(40, 40)
-    gold(a, a.oval(20, 20, 18.4), 3)
-    a.put(a.oval(20, 20, 14.2), '#6a48e8', '#2a1580', bevel=1.4, dome=5, gloss=.5, width=.9, line='#1d0c4a')
-    glass = np.clip(a.oval(20, 20, 13) - a.oval(21.5, 25, 14.5), 0, 1)
-    a.over(np.dstack([np.ones(glass.shape + (3,)), nd.gaussian_filter(glass, 2) * .42]))
-    n = np.maximum.reduce([a.oval(15.4, 26, 4.6, 3.6), a.poly((17.2, 10.5), (20.4, 10.5), (20.4, 26), (17.2, 26)),
-        a.poly((17.2, 9.5), (20.4, 9.5), (28.4, 15.2), (28.6, 20.2), (20.4, 15.6), (17.2, 15))])
-    a.shadow(n); a.put(n, '#fff2a0', '#ffb224', bevel=1.8, gloss=.6, line='#3a1450', width=1)
+def note(top='#ffe27a', low='#f0931c', line=INK, stone=True):
+    """A quaver cast in gold, standing free like the stars. In pale metal the concerts tint it."""
+    a = Art(38, 46); x, y = grid(a)
+    t = np.radians(-24); u = (x - 13.4) * np.cos(t) + (y - 34.4) * np.sin(t); v = -(x - 13.4) * np.sin(t) + (y - 34.4) * np.cos(t)
+    q = np.hypot(u / 10.6, v / 8); head = np.clip((1 - q) * 8 * K + .5, 0, 1)
+    stem = a.poly((19, 5.4), (23.6, 5.4), (23.6, 34), (18.4, 34)); stem = np.maximum(stem, a.oval(21.3, 5.6, 2.3))
+    flag = a.poly(*smooth((21, 5), (25.6, 11), (32, 15.4), (35, 22), (33.6, 29.4), (31.2, 30.6), (31.6, 24.6), (28.6, 20), (21, 17)))
+    a.put(np.maximum.reduce([head, stem, flag]), top, low, bevel=3.4, dome=2.4, gloss=.95, line=line, width=1.9)
+    if stone:
+        a.put(np.clip((1 - np.hypot(u / 5.4, v / 3.9)) * 4 * K + .5, 0, 1), '#5ce0ff', '#1c68d8', bevel=2.2, dome=1.2, gloss=1, line='#7a3208', width=.9)
     return a
-def pearl(on):
-    a = Art(8, 8); a.put(a.oval(4, 4, 2.9), *(('#fff0a0', '#ff9d1a') if on else ('#8a80c8', '#3a2e7a')), bevel=2.8, dome=1, gloss=.9, width=.8); return a
 def pad():
     a = Art(34, 12)
     gold(a, a.box(2, 5.5, 30, 5, 2.4), 1.8)
@@ -221,14 +220,20 @@ def ring():
     a = Art(28, 30); pts = [(14 + 9.6 * math.cos(t), 16 + 9.6 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40)]
     m, h = a.tube(pts, 2.5); a.put(m, '#f4c484', '#c07a38', height=h, gloss=.6, grain=.4, line='#4a240c')
     gold(a, a.box(10.8, 1.4, 6.4, 7, 2), 1.7); return a
-def arrow():
-    a = Art(36, 36)
-    gold(a, a.box(2, 2, 32, 32, 5), 3)
-    a.put(a.box(6, 6, 24, 24, 3), '#8a64ff', '#3d22b0', bevel=1.4, dome=1.2, gloss=.35, line='#240c5c')
-    for x in (5.6, 30.4):
-        for y in (5.6, 30.4): a.put(a.oval(x, y, 1.5), '#fff6c0', '#c06a10', bevel=1.3, width=.5, line=INK)
-    m = a.poly((18, 8.4), (27, 17.6), (21.8, 17.6), (21.8, 27.4), (14.2, 27.4), (14.2, 17.6), (9, 17.6))
-    a.shadow(m); a.put(m, '#ffffff', '#ffe9a0', bevel=2, gloss=.4, line='#240c5c', width=1); return a
+def arrow(top=None, low=None):
+    """Up. A golden arrow without a tile behind it."""
+    a = Art(28, 30); m = a.poly((14, 2.4), (25.6, 14.6), (19, 14.6), (19, 27.4), (9, 27.4), (9, 14.6), (2.4, 14.6))
+    a.put(m, *((top, low) if top else GOLD), bevel=2.8, dome=1.6, gloss=.85, line=DARK if top else INK, width=1.6); return a
+def bounce():
+    """Springy block: a stuffed cushion on coils over a wooden box."""
+    a = Art(36, 36); x, y = grid(a)
+    a.put(a.box(2, 20, 32, 14.4, 3), *WOOD, bevel=2.4, dome=1, grain=.5, line=DARK, width=1.4, texture=np.sin(y * 2.4 + np.sin(x * .3)) * .16)
+    a.put(a.box(1.4, 18.4, 33.2, 4.6, 2), *GOLD, bevel=1.9, gloss=.7, line=INK, width=.9)
+    for q in (9.4, 18, 26.6):
+        m, h = a.tube([(q - 3.6, 18.6), (q + 3.6, 16.2), (q - 3.6, 13.8), (q + 3.6, 11.4)], 1.25); a.put(m, '#e4ecff', '#7c88b0', height=h, gloss=.9, line=DARK, width=.7)
+    a.put(a.box(1.2, 1.8, 33.6, 11, 5.4), '#ff7a5e', '#c42c46', bevel=4.6, dome=2, gloss=.8, line='#4a0c20', width=1.5)
+    for q in (10, 18, 26): m, h = a.tube([(q, 3.6), (q, 11)], .5); a.put(m, '#8a1a34', height=h, width=0)
+    a.put(a.oval(14, 7, 1.5), '#ffe68a', '#e09028', bevel=1.3, width=.4); a.put(a.oval(22, 7, 1.5), '#ffe68a', '#e09028', bevel=1.3, width=.4); return a
 def pipe_top():
     a = Art(72, 26); x, _y = grid(a)
     round_ = 36 * np.sqrt(np.clip(1.06 - ((x - 36) / 34.5) ** 2, 0, 2))
@@ -305,13 +310,18 @@ def clock():
     for k in range(12): t = k * math.pi / 6; a.put(a.oval(18 + 8.6 * math.sin(t), 21 - 8.6 * math.cos(t), .9 if k % 3 == 0 else .5), '#4a2a80', '#4a2a80', width=0)
     for t, l, r in ((.4, 5.2, 1.2), (2.2, 7.4, .9)): m, h = a.tube([(18, 21), (18 + l * math.sin(t), 21 - l * math.cos(t))], r); a.put(m, '#e8304a', '#a01030', height=h, width=.4, line='#4a0818')
     a.put(a.oval(18, 21, 1.8), *GOLD, bevel=1.6, width=.4, line=INK); return a
-def board():
-    a = Art(196, 54); x, y = grid(a)
-    a.put(a.box(2, 3, 192, 47, 9), '#c98444', '#7a4020', bevel=2.6, grain=.6, texture=.22 * np.sin(y * 2.3 + 1.4 * np.sin(x * .09)), line='#301408')
-    m = a.box(7, 8, 182, 37, 6); gold(a, m, 1.8); a.put(a.box(9, 10, 178, 33, 4.6), '#1d4468', '#0e2340', bevel=1.2, line='#07142a', width=.6, gloss=.2)
-    for px in (6.2, 189.8):
-        for py in (8.4, 44.6): a.put(a.oval(px, py, 2.1), '#ffe68a', '#c87414', bevel=1.9, width=.6, line=INK)
+def sign(w):
+    """A carved plank on a post, small enough to be part of the wayside."""
+    a = Art(w, 28); x, y = grid(a)
+    a.put(a.poly((3, 4), (w - 13, 2.6), (w - 2.4, 13.4), (w - 12, 24.8), (2.2, 23.8), (4, 14)), '#c99058', '#865230', bevel=2.4, dome=1, grain=.6, line=DARK, width=1.3,
+        texture=np.sin(y * 1.5 + 1.5 * np.sin(x * .08)) * .13)
+    for q in (8.4, w - 16): a.put(a.oval(q, 13.6, 1.2), '#6a4a34', '#2c1a12', bevel=1, width=.3)
     return a
+def edge():
+    """Mind the edge: two weathered boards on a stick beside the water."""
+    a = Art(22, 34); x, y = grid(a); m, h = a.tube([(11, 11), (10.4, 32)], 1.8); a.put(m, '#a8754a', '#5e3a22', height=h, line=DARK, width=1)
+    a.put(a.poly((11, 1.8), (20.4, 11.4), (11, 20.8), (1.8, 11.2)), '#d8a266', '#96603a', bevel=2, grain=.6, line=DARK, width=1.2, texture=np.sin(y * 2 + x * .2) * .12)
+    m = np.maximum(a.poly((9.8, 6), (12.4, 6), (11.9, 12.4), (10.3, 12.4)), a.oval(11.1, 15, 1.3)); a.put(m, '#5a2a1c', '#3a1810', bevel=.6, width=0); return a
 def spent():
     a = Art(36, 36); a.put(a.box(2, 2, 32, 32, 5), '#a98a72', '#5e4a4c', bevel=3, gloss=.3, grain=.5, line='#241418')
     a.put(a.box(6, 6, 24, 24, 3), '#6c5a5c', '#443640', bevel=1.4, gloss=.1, grain=.5, line='#241418')
@@ -495,10 +505,10 @@ def surf():
     a = Art(128, 24); x, y = grid(a); a.put(a.poly((2, 9), (14, 4), (64, 2.4), (112, 4), (126, 10), (112, 17), (64, 20), (14, 17)), '#ffe88a', '#ff8a3a', bevel=4, dome=4, gloss=.9, line='#5a1c2c', width=1.4)
     a.put(a.poly((12, 8), (64, 6.6), (116, 9), (64, 11)), '#ff5a7a', '#d02c5a', bevel=1.4, width=0); a.put(a.poly((22, 17), (34, 17.5), (28, 23.4)), '#3ac8d8', '#1a7898', bevel=1.4, line='#0a3048', width=.8); return a
 
-LIST = dict(note=(note,), pearl=(pearl, True), pearlOff=(pearl, False), pad=(pad,), coil=(coil,), base=(base,), switch=(switch, False), switchDown=(switch, True),
-    gate=(gate,), lock=(lock,), thorns=(thorns,), vine=(vine,), weed=(vine, True), rope=(rope,), knot=(knot,), ring=(ring,), arrow=(arrow,),
+LIST = dict(note=(note,), tone=(note, '#ffffff', '#c4c0d4', '#241038', False), pad=(pad,), coil=(coil,), base=(base,), switch=(switch, False), switchDown=(switch, True),
+    gate=(gate,), lock=(lock,), thorns=(thorns,), vine=(vine,), weed=(vine, True), rope=(rope,), knot=(knot,), ring=(ring,), arrow=(arrow,), arrowPale=(arrow, '#ffffff', '#c4c0d4'), bounce=(bounce,),
     pipeTop=(pipe_top,), pipeBody=(pipe_body,), pole=(pole,), foot=(foot,), ball=(ball,), star=(star,), cloth=(cloth,), spikes=(spikes,), warn=(warn,), gem=(gem,),
-    plank=(plank,), bell=(bell,), clock=(clock,), board=(board,), spent=(spent,), hoop=(hoop, '#ff6a4a', '#c2243a'), hoopBlue=(hoop, '#5aa8ff', '#2450c8'), emitter=(emitter,), wheel=(wheel,), grin=(grin,),
+    plank=(plank,), bell=(bell,), clock=(clock,), sign=(sign, 104), post=(sign, 62), edge=(edge,), spent=(spent,), hoop=(hoop, '#ff6a4a', '#c2243a'), hoopBlue=(hoop, '#5aa8ff', '#2450c8'), emitter=(emitter,), wheel=(wheel,), grin=(grin,),
     barrel=(barrel,), sun=(swap, '#ff8a5a', '#d02c4c', 'sun'), moon=(swap, '#6aa8ff', '#3438c0', 'moon'), bigleaf=(bigleaf,), shard=(shard,), lantern=(lantern, False), lanternOn=(lantern, True),
     relic=(relic,), flail=(flail,), link=(link,), stamp=(stamp,), cart=(cart,), wagon=(wagon,), log=(log,), comet=(comet,), sled=(sled,), balloon=(balloon,), bumper=(bumper,), gong=(gong,), eye=(eye, False), lid=(eye, True), floe=(floe,), puff=(puff,), slab=(slab,), surf=(surf,))
 def run(item): name, (f, *arg) = item; return name, f(*arg).image()

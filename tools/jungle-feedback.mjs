@@ -75,6 +75,7 @@ const results=await page.evaluate(()=>{
  // All hill blocks allow a powered character along the actual contour.
  for(const coord of [...g.level.magnetBlocks,...g.level.heartBlocks,...g.level.shieldBlocks,...g.level.fireBlocks]){
    const [c,r]=coord.split(',').map(Number);
+   if(r>G)continue; // in a secret room, see rooms.mjs
    let clear=true;
    for(let x=c*32-31;x<=(c+1)*32+31;x++){
      place(x/32,F,true);

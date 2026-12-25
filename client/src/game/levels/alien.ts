@@ -40,7 +40,8 @@ export function fingerHeight(distance:number) {
 
 export function keyboardContact(g:GameEngine) {
   const p=g.player, cx=p.x+p.width/2, bottom=p.y+p.height;
-  if(p.isDead) return;
+  // The cellar lies right below the keys.
+  if(p.isDead || g.inBonusRoom) return;
   // The emergency key costs one life even through the UFO shield.
   // Normal death/respawn handles the actual deduction exactly once.
   if(Math.abs(cx-redKey)<29 && bottom>=deck*T-16 && p.velY>=0) {

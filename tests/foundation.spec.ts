@@ -37,7 +37,7 @@ test('every bonus pipe carries every hero down and back up', async ({ page }) =>
     return { issues, rooms };
   });
   expect(result.issues).toEqual([]);
-  expect(result.rooms).toBe(10);
+  expect(result.rooms).toBe(20);
 });
 
 test('terrain strips survive a camera cut followed by a level change', async ({ page }) => {

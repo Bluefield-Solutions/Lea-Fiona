@@ -147,18 +147,33 @@ export function thorns(r:Renderer,x:number,y:number,w:number,h:number,burn:numbe
     jungleObject(r,Art.Fire,x+w/2-15+Math.sin(i*2.4+burn*.4)*4,y+h-26-i*22-u*12,30,30);c.restore();
   }
 }
-export function note(r:Renderer,x:number,y:number,beat:number,count:number){
-  const c=r.ctx,k=1+beat*.08;
+export function note(r:Renderer,x:number,y:number,beat:number){
+  const c=r.ctx,k=.92+beat*.07;
   c.save();c.translate(x,y);
-  c.globalCompositeOperation='lighter';c.globalAlpha=.34+.2*beat;c.drawImage(glow('#8f7bff'),-34,-34,68,68);
+  c.globalCompositeOperation='lighter';c.globalAlpha=.2+.16*beat;c.drawImage(glow('#ffd87a'),-30,-30,60,60);
   c.globalCompositeOperation='source-over';c.globalAlpha=1;
-  put(c,'note',-19*k,-19*k,38*k,38*k);
-  for(let i=0;i<3;i++)put(c,i<count?'pearl':'pearlOff',8*(i-1)-4,18+Math.abs(i-1)*-1.6);
+  // Sways like something light hanging in the air, never spins.
+  c.rotate((r.stillScenery?0:Math.sin(r.poseTime*.045+x*.01)*.1));
+  put(c,'note',-19*k,-23*k,38*k,46*k);
   c.restore();
 }
+/** The same quaver in the colour of its pitch, for the concerts. */
+export function tone(c:Ctx,x:number,y:number,hue:string,k=1){
+  const cv=tinted('tone'+hue,'tone',hue);
+  if(!cv)return;
+  c.imageSmoothingEnabled=true;c.drawImage(cv,x-16*k,y-24*k,32*k,38.7*k);
+}
+/** Where a jump in a concert begins: gold for a short one, pink and doubled for a long one. */
+export function leapMark(c:Ctx,x:number,y:number,long:boolean,hot:number){
+  const up=8+7*hot,s=20;
+  if(!long){put(c,'arrow',x-s/2,y-up-s,s,s*1.07);return;}
+  const pink=tinted('arrowLong','arrowPale','#ff86bc');if(!pink)return;
+  for(const i of [1,0])c.drawImage(pink,x-s/2,y-up-s-i*12,s,s*1.07);
+}
 /** Down here: pipes to enter and lids to stamp through. */
-export function down(c:Ctx,x:number,y:number,s=20){c.save();c.translate(x,y);c.scale(1,-1);put(c,'arrow',-s/2,-s/2,s,s);c.restore();}
-export const warnSign=(c:Ctx,x:number,y:number)=>put(c,'warn',x-15,y-14);
+export function down(c:Ctx,x:number,y:number,s=20){c.save();c.translate(x,y);c.scale(1,-1);put(c,'arrow',-s/2,-s*.53,s,s*1.07);c.restore();}
+/** A little stick at the brink of deep water, `foot` on the ground. */
+export const warnSign=(c:Ctx,x:number,foot:number)=>put(c,'edge',x-9,foot-27,18,28);
 
 /** Where the holiday trip is: Alps, South Sea or coast. */
 export const skinAt=(g:GameEngine,col:number):ThemeName=>g.level.theme==='alien'?'space':
@@ -179,12 +194,17 @@ export function objectTile(g:GameEngine,tile:T,x:number,y:number,col:number,row:
   c.imageSmoothingEnabled=true;
   switch(tile){
     case T.LEDGE:return true;
-    case T.NOTE_BLOCK:put(c,'arrow',x-2,y-2);return true;
+    case T.NOTE_BLOCK:put(c,'bounce',x-2,y-2);return true;
     case T.QUESTION_BLOCK_USED:put(c,'spent',x-2,y-2);return true;
     case T.SPIKE:put(c,'spikes',x-2,y-1);return true;
     case T.DECORATION_VINE:column(c,'vine',x,y,U,row*U);return true;
     case T.SEAWEED:column(c,'weed',x,y,U,row*U);return true;
     case T.ROPE:
+      // The vine of a secret room, still growing at its lower end.
+      if(g.level.hideouts?.some(h=>h.c+1===col)){
+        const kind=theme==='underwater'?'weed':'vine';
+        column(c,kind,x+U/2-size(kind)[0]/2,y,U,row*U);return true;
+      }
       column(c,'rope',x+U/2-6,y,U,row*U);
       if(tiles[row-1]?.[col]!==T.ROPE)put(c,'ball',x+U/2-8,y-6,16,16);
       if(tiles[row+1]?.[col]!==T.ROPE)put(c,'knot',x+U/2-10,y+U-12);

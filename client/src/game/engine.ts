@@ -6,12 +6,14 @@ import { stepHelper, wakeHelper } from './helper';
 import { CONCERTS, concertLevel, newGig, stepConcert, type Gig } from './concert';
 import { rumble } from './gamepad';
 import { Ride, wonderOf } from './course/devices';
+import { hideouts, type Room } from './course/hideout';
 import { afterMove, beforeMove, boarding, resetCourse, rescue, seaLevel, shareRide, startCourse, turnBack, turnOver } from './course/run';
 import { applyFields, collectCrystals } from './journeyEffects';
 import { keyboardContact, pressKeyboard } from './levels/alien';
 import { Duel } from './duel';
 import { Routine } from './routine';
 import { Pursuit } from './pursuit';
+import { clearTakeOffs } from './course/clearance';
 import { Melody } from './melody';
 import { smoothGroundY } from './terrain';
 import {
@@ -264,7 +266,7 @@ export class GameEngine {
   // Warp-Röhren: Cooldown verhindert sofortiges Zurück-Warpen, Flash blendet
   // den Übergang kurz hell auf (Screen-Space, im Post-Layer gerendert).
   warpCooldown = 0;
-  bonusRoom: ReturnType<typeof roomBounds> | null = null;
+  bonusRoom: Room | null = null;
   get inBonusRoom() { return this.bonusRoom !== null; }
   warpFlash = 0;
 
@@ -1886,24 +1888,15 @@ export class GameEngine {
           const returning=wp.from.row>groundRowOf(this.level);
           // The return address denotes a free tile, not the sprite's left
           // edge. Centre both footprints so the next obstacle stays clear.
-          this.player.x = wp.to.x+(returning ? (TILE_SIZE-this.player.width)/2 : 0);
           const exit = this.level.warpPipes.find(pipe => pipe.from.row > groundRowOf(this.level));
-          this.bonusRoom = !returning && exit ? roomBounds(exit.from) : null;
-          this.player.y = wp.to.y+(returning ? 2*TILE_SIZE-this.player.height : 0);
-          this.riding = null;
-          this.player.resetMovement();
-          this.warpCooldown = 35;
-          // Nobody walks out of a pipe straight into a snowball.
-          this.player.invincibleTimer = Math.max(this.player.invincibleTimer, 70);
-          this.warpFlash = 14;
-          audio.playSfx('powerup');
-          this.shakeCamera(2.5, 5);
-          // Kamera sofort auf den Zielort schnappen (kein langsames Nachziehen).
-          this.camera.snapTo(this.player.x + this.player.width/2, this.player.y + this.player.height/2);
+          this.travelTo(wp.to.x+(returning ? (TILE_SIZE-this.player.width)/2 : 0),
+            wp.to.y+(returning ? 2*TILE_SIZE-this.player.height : 0),
+            !returning && exit ? roomBounds(exit.from) : null);
           break;
         }
       }
     }
+    hideouts(this);
     if (this.player.jumpedThisFrame) {
       audio.playSfx('jump');
       // Game-Feel: kleiner Staub-Puff beim Abdruck vom Boden.
@@ -2135,9 +2128,7 @@ export class GameEngine {
         pressKeyboard(this,oldFeet);
       }
       if (!this.physics.waterHazard) this.wadeInPool(playerResult.wallDir);
-      if (this.physics.intersectsHazard(this.player)) {
-        this.playerHit();
-      }
+      if (this.touchesHazard(oldFeet)) this.playerHit();
 
       // A pit ends below the playable surface, not below the off-screen
       // storage rows for warp rooms. Resolve it even during hit immunity.
@@ -2199,7 +2190,7 @@ export class GameEngine {
       if(e.x<body.x+body.width+32 && e.x+e.width>body.x-32)nearby.push(e);
       if (e instanceof MovingPlatform) {
         this.rideBridge(e, oldFeet, carried===e);
-        if (e instanceof Ride && this.riding!==e) shareRide(this,e);
+        if (e instanceof Ride) shareRide(this,e,this.riding===e);
         continue;
       }
 
@@ -2428,6 +2419,39 @@ export class GameEngine {
 
   isFreezableEnemy(e: Entity): boolean { return isFreezableEnemy(e); }
 
+  /** The decks catch the hero only after the world has moved. Whoever lands
+   *  on a cart close above the lava has not touched the lava. */
+  private touchesHazard(oldFeet: number) {
+    const p = this.player, feet = p.y + p.height;
+    if (!this.physics.intersectsHazard(p)) return false;
+    if (p.velY < 0) return true;
+    for (const e of this.entities) {
+      if (!(e instanceof MovingPlatform) || oldFeet > Math.max(e.y, e.prevY) + 12 || feet < e.y - 6) continue;
+      if (p.x + p.width - p.footInset <= e.x || p.x + p.footInset >= e.x + e.width) continue;
+      const y = p.y;
+      p.y = Math.min(y, e.y - p.height - 8);
+      const hurt = this.physics.intersectsHazard(p);
+      p.y = y;
+      return hurt;
+    }
+    return true;
+  }
+  /** Into a secret room (with its walls) or back into the world (null). */
+  travelTo(x: number, y: number, room: Room | null) {
+    const p = this.player;
+    p.x = x; p.y = y;
+    this.bonusRoom = room;
+    this.riding = null;
+    p.resetMovement();
+    this.warpCooldown = 35;
+    // Nobody walks out of a pipe straight into a snowball.
+    p.invincibleTimer = Math.max(p.invincibleTimer, 70);
+    this.warpFlash = 14;
+    audio.playSfx('powerup');
+    this.shakeCamera(2.5, 5);
+    // Kamera sofort auf den Zielort schnappen (kein langsames Nachziehen).
+    this.camera.snapTo(p.x + p.width/2, p.y + p.height/2);
+  }
   hitBlock(col: number, row: number) { hitBlockAt(this, col, row); }
 
   playerHit() { collidePlayerHit(this); }
@@ -2952,6 +2976,7 @@ export class GameEngine {
       return `${col},${blockRow}`;
     });
     this.level.superBlocks = [...(lv.superBlocks || []), ...added];
+    clearTakeOffs(this.level);
   }
 
   // Evaluate 30-frame windows. Allow recovery at a normal 60 Hz refresh rate.

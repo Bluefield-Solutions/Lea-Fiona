@@ -2,7 +2,7 @@ import type { GameEngine } from './engine';
 import { TILE_SIZE as U } from './constants';
 import { audio } from './audio';
 import type { Field } from './journey';
-import { column, put, turn } from './renderer/objects';
+import { put, turn } from './renderer/objects';
 import { glow } from './renderer/vista';
 import { glint } from './renderer/scenery';
 
@@ -126,17 +126,17 @@ export function drawJourney(engine:GameEngine) {
     crystal(c,p.x,p.y,t+gem.x);
   }
   const floor=(level.groundRow??level.height-2)*U;
-  for(const col of [j.start+1,j.start+j.length-1]){
-    if(Math.abs(col*U-cam.x-cam.width/2)>cam.width/2+122)continue;
-    const p=cam.worldToScreen(col*U,floor);
-    c.save();c.translate(p.x,p.y-105);
-    if(!j.checkpoints.some(cp=>cp.col===col)){
-      column(c,'pole',-6,16,89);
-    }
-    put(c,'board',-98,-27);
-    crystal(c,-73,0,t);
-    c.textAlign='center';c.fillStyle='#fff3c4';c.font='bold 14px system-ui';c.fillText(j.name,11,-4,150);
-    c.fillStyle='#87fff9';c.font='bold 12px system-ui';c.fillText(j.collected+'/'+j.gems.length+' Kristalle  ·  +1 Leben',11,14,147);
+  // Two small waymarks: the name of the course before it, the crystals after it.
+  for(const [col,end] of [[j.start+1,false],[j.start+j.length-1,true]] as const){
+    if(Math.abs(col*U-cam.x-cam.width/2)>cam.width/2+70)continue;
+    const p=cam.worldToScreen(col*U+(j.checkpoints.some(cp=>cp.col===col)?-46:0),floor);
+    c.save();c.translate(p.x,p.y);
+    for(const [x,w,color] of [[-7.4,6.8,'#2a1230'],[-6.2,4.4,'#8a5632'],[-6.2,1.6,'#bd8653']] as const){c.fillStyle=color;c.fillRect(x,-44,w,44);}
+    const wide=end?62:104;
+    put(c,end?'post':'sign',-wide*.46,-62);
+    c.translate(-4,-48);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#3b1f12';
+    if(end){turn(c,'gem',-12,0,0,.42);c.font='800 12px system-ui';c.fillText(j.collected+'/'+j.gems.length,9,.6);}
+    else{c.font='800 11px system-ui';c.fillText(j.name,0,.6,82);}
     c.restore();
   }
 }

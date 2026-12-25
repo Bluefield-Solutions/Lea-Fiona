@@ -72,33 +72,65 @@ export class Barrel extends Device {
 }
 
 // ---- Rides ---------------------------------------------------------------
-export type Skin='cart'|'wagon'|'log'|'comet'|'sled'|'balloon'|'roo'|'dragon'|'leaf'|'cloud'|'shell';
+export type Skin='cart'|'wagon'|'log'|'comet'|'sled'|'balloon'|'roo'|'dragon'|'leaf'|'cloud'|'shell'|'gondola';
+/** Turns the ride over: from and to are points of the way, the rest is the circle of the rail. */
+export type Loop={from:number;to:number;x:number;y:number;r:number;drift:number};
+/** A way with everything that belongs to it. bare: legs without a rail, flown through the air. */
+export type Line={way:[number,number][];bare?:Set<number>;loops?:Loop[];tilt?:number[]};
+const legs=(way:[number,number][])=>way.slice(1).map((q,i)=>Math.hypot(q[0]-way[i][0],q[1]-way[i][1]));
 /** Waits for a rider and then follows its way. */
 export class Ride extends MovingPlatform {
   going=0;at=0;done=0;
-  readonly lengths:number[];readonly total:number;
-  constructor(public way:[number,number][],tiles:number,public skin:Skin,public pace:number,public hop=0,public lead=16){
+  /** Which line the points are set to, and the lamp that sets them. */
+  line=0;
+  /** Lean of the car on the rail, and whether it hangs in a loop with a rider strapped in. */
+  tilt=0;looping=false;strapped=false;
+  lengths:number[];total:number;way:[number,number][];
+  readonly home0:[number,number];
+  constructor(way:[number,number][],tiles:number,public skin:Skin,public pace:number,public hop=0,public lead=16,
+    public lines:Line[]=[{way}],public fork=0,public lamp?:{x:number;y:number}){
     super(way[0][0],way[0][1],tiles,'h',0,0);
-    this.lengths=way.slice(1).map((q,i)=>Math.hypot(q[0]-way[i][0],q[1]-way[i][1]));
+    this.way=way;this.home0=[...way[0]];
+    this.lengths=legs(way);
     this.total=this.lengths.reduce((a,b)=>a+b,0);
   }
+  /** Sets the points. Works only while the car has not passed them. */
+  choose(n:number){
+    if(!this.lines[n]||this.line===n||this.at>this.fork)return false;
+    this.line=n;this.way=this.lines[n].way;this.lengths=legs(this.way);this.total=this.lengths.reduce((a,b)=>a+b,0);
+    return true;
+  }
   board(){if(!this.going&&!this.done)this.going=1;}
-  home(){this.going=this.at=this.done=0;this.x=this.prevX=this.way[0][0];this.y=this.prevY=this.way[0][1];}
-  spot(at:number){
+  home(){
+    this.going=this.at=this.done=this.tilt=0;this.looping=this.strapped=false;this.choose(0);
+    [this.x,this.y]=this.home0;this.prevX=this.x;this.prevY=this.y;
+  }
+  /** Leg of the way at a distance, and how far along it. */
+  leg(at:number){
     let i=0;while(i<this.lengths.length-1&&at>this.lengths[i])at-=this.lengths[i++];
-    const [a,b]=[this.way[i],this.way[i+1]],u=Math.min(1,at/Math.max(1,this.lengths[i]));
+    return [i,Math.min(1,at/Math.max(1,this.lengths[i]))] as const;
+  }
+  spot(at:number){
+    const [i,u]=this.leg(at),[a,b]=[this.way[i],this.way[i+1]];
     return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u] as const;
   }
-  get speedNow(){return this.going>this.lead?this.pace*Math.min(1,(this.going-this.lead)/40):0;}
+  /** Faster through a loop and downhill, never faster than a hero can follow. */
+  get speedNow(){
+    if(this.going<=this.lead)return 0;
+    const v=this.pace*Math.min(1,(this.going-this.lead)/40);
+    return this.looping?Math.max(4.4,v*1.5):v;
+  }
   update(){
     this.prevX=this.x;this.prevY=this.y;
     if(this.done){this.done++;return;}
     if(!this.going)return;
     this.going++;
     this.at=Math.min(this.total,this.at+this.speedNow);
-    const [x,y]=this.spot(this.at);
+    const [x,y]=this.spot(this.at),[i,u]=this.leg(this.at),now=this.lines[this.line];
     this.x=x;this.y=y-(this.hop?this.hop*Math.abs(Math.sin(this.at/this.span*Math.PI)):0);
-    if(this.at>=this.total){this.done=1;this.going=0;}
+    this.looping=!!now.loops?.some(q=>i>=q.from&&i<q.to);
+    this.tilt=now.tilt?now.tilt[i]+(now.tilt[i+1]-now.tilt[i])*u:0;
+    if(this.at>=this.total){this.done=1;this.going=0;this.tilt=0;this.looping=false;}
   }
   get span(){return this.total/Math.max(1,Math.round(this.total/210));}
 }
@@ -393,5 +425,48 @@ export class Wonder extends Device {
       if(b.t>0&&near(p,b.x,b.y,this.plan.giant?44:16)){this.caught++;g.gainCoin(b.x,b.y);return false;}
       return b.t<340&&b.y<floor+60&&b.x>g.camera.x-60;
     });
+  }
+}
+
+// ---- Tubes ---------------------------------------------------------------
+/** A glass tube: draws the hero in at its mouth and shoots them out at the other end. */
+export class Tube extends Device {
+  at=-1;ready=0;pulse=0;
+  readonly lengths:number[];readonly total:number;
+  constructor(public way:[number,number][],public pace=10.5){
+    super(Math.min(...way.map(q=>q[0]))-60,Math.max(...way.map(q=>q[0]))+60);
+    this.lengths=legs(way);this.total=this.lengths.reduce((a,b)=>a+b,0);
+  }
+  reset(){this.at=-1;this.ready=0;}
+  spot(at:number){
+    let i=0;while(i<this.lengths.length-1&&at>this.lengths[i])at-=this.lengths[i++];
+    const [a,b]=[this.way[i],this.way[i+1]],u=Math.max(0,Math.min(1,at/Math.max(1,this.lengths[i])));
+    return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,Math.atan2(b[1]-a[1],b[0]-a[0])] as const;
+  }
+  before(_g:GameEngine,p:Player){
+    if(this.ready>0)this.ready--;
+    if(this.pulse>0)this.pulse--;
+    if(this.at<0)return;
+    p.velX=p.velY=0;p.onGround=false;p.hasDoubleJumped=true;p.isGroundPounding=p.isClimbing=false;
+  }
+  after(g:GameEngine,p:Player){
+    if(this.at<0){
+      if(this.ready||p.flight||p.concealed||p.tilt||!near(p,this.way[0][0],this.way[0][1],14))return;
+      this.at=0;this.pulse=12;p.isDucking=p.isSliding=false;
+      audio.playSfx('slide',g.panForWorldX(this.way[0][0]),.8);
+    }
+    this.at+=this.pace*Math.min(1,.45+this.at/160);
+    const [x,y,way]=this.spot(this.at),full=this.at>=this.total;
+    p.velX=p.velY=0;p.onGround=false;p.direction=Math.cos(way)<-.2?-1:1;
+    p.x=x-p.width/2;p.y=y-p.height/2;
+    // Tumbles head over heels, upright again at the end.
+    const turns=Math.max(1,Math.round(this.total/420));
+    p.tilt=full?0:turns*Math.PI*2*Math.min(1,this.at/this.total);
+    p.invincibleTimer=Math.max(p.invincibleTimer,2);
+    if(!full)return;
+    this.at=-1;this.ready=46;this.pulse=12;
+    p.hasDoubleJumped=false;p.isJumping=true;p.jumpHeld=true;p.noJumpCutTimer=14;
+    p.velX=Math.cos(way)*7;p.velY=Math.min(-3.4,Math.sin(way)*9);
+    audio.playSfx('bounceBoost',g.panForWorldX(x),.8);g.spawnSparks(x,y);g.shakeCamera(1.6,5);
   }
 }

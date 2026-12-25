@@ -648,3 +648,45 @@ Lea, geübter Durchlauf ohne Sterben: 52 bis 80 Sekunden je Welt, 175 bis 312 h�
 | Figuren sollen eiliger rennen | Schrittfolge bei normalem Tempo rund 48 % schneller, beim Sprint rund 37 %, dazu hohe Knie, Vorlage und kräftige Arme. Laufgeschwindigkeit unverändert |
 
 Wo dieses Dokument weiter oben „Wunderblume“ schreibt, ist seitdem der Kristall gemeint.
+
+## 15. Qualitätssicherung vom 25.12.2026: Hängenbleiben, Fahrten, Geheimräume, Zeichen
+
+### 15.1 Auftrag
+
+Mit allen Figuren durchspielen und jede Stelle beseitigen, an der man hängen bleibt. Mehr Fahrten wie die Lore in Welt 4. Weitere Geheimräume, auch nach oben aus dem Bild. Noten passend zum Spiel, Schilder weniger auffällig.
+
+### 15.2 Wie gesucht wurde
+
+- `tools/explore.mjs` probiert von jedem Platz, den eine Figur erreichen kann, alle Bewegungen mit der echten Spielphysik und merkt sich, wohin sie führen. Ein Platz, von dem nichts mehr zum Ziel führt, ist eine Falle. Danach setzt es die Figur in jede Ecke, die auf diesem Weg niemand gefunden hat.
+- `tools/wedge.mjs` drückt wahllos Tasten wie ein Kind, mit Gegnern und laufenden Maschinen, und meldet, wo die Figur trotz Laufen und Springen nicht vom Fleck kommt.
+- `tests/headroom.spec.ts` rechnet nach, ob an jeder Stufe und über jeder Feder genug Platz zum Springen ist.
+
+### 15.3 Funde [Umgesetzt]
+
+| Fund | Ursache | Lösung |
+|---|---|---|
+| Figur steht für immer in der Luft, alle Figuren, fast alle Welten | Stampfer auf eine Sprungfeder: Der Stampfer hielt an, obwohl die Feder schon hochwarf | Stampfer endet, sobald es aufwärts geht |
+| Kopf stößt beim Absprung an, 17 Stufen in 11 Welten, dazu Federn in 3 Welten | Blöcke lagen nach dem Einsetzen der neuen Strecken zu tief | Blöcke rücken beim Aufbau selbst hoch oder zur Seite |
+| Große Figur kommt kaum aus der Grube neben der Feuerranke, Welt 4 | Feder stand auf dem Deckel der Grube | Feder steht daneben |
+| Einzelner Block mitten in der Fahrt, Welten 12 und 18 | Nabe der Stachelkugel war begehbar, von dort ging es nicht weiter | Über Abgründen ist die Nabe kein Block mehr |
+| Verbrannt, obwohl man in der Lore gelandet ist | Lava wurde geprüft, bevor der Wagen die Figur auffing | Wagen zählt zuerst |
+| Sturz hinter der Rohrpost, wenn man einfach weiterrennt, Welten 11 und 13 | Ausgang knapp unter der Plattform, das nächste Rohr wurde überflogen | Ausgang setzt auf einem Pfeiler ab, von dort geht es gehend wie rennend ins nächste Rohr |
+| Große Figur stößt am Hügel in Welt 7 an einen Ziegel | Ziegel hing zu tief über dem Hügel | Ziegel über Hügeln rücken selbst hoch |
+| Tod im neuen Keller von Welt 20 | Die Fallen des Klaviers wirkten durch den Boden bis in den Keller | Im Keller sind sie aus |
+| Dornenkammer in Welt 6 halbiert | Einsetzen der Strecke mitten in der Kammer | Einsetzstelle verschoben |
+
+### 15.4 Neu
+
+- 15 Welten mit einer neuen Fahrt: Baumstamm-, Loren- und Schlittenbahn mit Sprung über fehlende Gleise (1, 8, 9), Loopings (2, 4, 15, 17, 20), Weiche mit Laterne (3, 10), Seilbahn (5), Rohrpost aus Glas (6, 11, 13, 16).
+- Mit Absicht ohne neue Fahrt, damit es nicht zu viel wird: 7 (Känguru und Verfolgungsjagd), 12 (Komet und Verfolgungsjagd), 14 (Turnen an Ringen, Kasten und Seilen), 18 (Bahn, zweimal Verkehr und Verfolgungsjagd), 19 (Ballon und Baumstämme; die zunächst gebaute Seilbahn ist dort wieder entfernt). In Welt 9 ersetzt die Schanzenbahn die alte, schlichte Schlittenfahrt.
+- 20 Räume über den Wolken, einer je Welt, vier Grundrisse, Himmel passend zur Welt. 10 neue Keller, damit hat jede Welt beides.
+- Noten, Pfeile, Schilder, Wasserwarnung und Sprungfedern neu gezeichnet.
+
+### 15.5 Prüfstand
+
+- Suche nach Fallen, alle 20 Welten: Stephan groß, Lea klein, Vio groß, Fiona klein. Keine Falle. Fiona auf dem endgültigen Stand, die anderen drei vor den letzten Korrekturen an den Welten 7, 11, 13 und 20; Stephan danach noch einmal in 11 und 13.
+- Wildes Tastendrücken, alle 20 Welten mit allen vier Figuren, drei Durchgänge vor diesen Korrekturen und ein kürzerer danach: niemand verklemmt.
+- 80 Wege vom Start bis zur Fahne, neu aufgenommen, alle am Ziel. 80 Besuche in den Himmelsräumen, alle 20 Keller.
+- Gesamtprüfung auf dem endgültigen Spielstand: 23 von 25 Teilen im ersten Lauf bestanden. Zwei ältere Prüfungen kannten Rohrpost und Geheimräume nicht, wurden ergänzt und bestehen.
+- Nach dem Umbau der Welten 9, 19 und 20: zwölf neue Wege am Ziel, Fallensuche mit Stephan groß ohne Fund, Gesamtprüfung mit allen 25 Teilen in einem Lauf bestanden.
+- Nicht geprüft: echte Handys und Tablets, echter Controller, Kinder am Gerät.

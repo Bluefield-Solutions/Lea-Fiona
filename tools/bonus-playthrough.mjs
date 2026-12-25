@@ -20,8 +20,11 @@ if(mobile)assert.equal(await page.evaluate(()=>window.__game.renderer.viewportH)
 const routes=JSON.parse(fs.readFileSync(new URL('./world-routes.json',import.meta.url),'utf8'));
 const cast=['stephan','fiona','lea','vio'];
 await page.addScriptTag({path:'tools/lib/route-bot.js'});
-for(const i of [0,3,4,5,6,8,12,13,14,15]){
- const result=await page.evaluate(async({i,hero,route})=>{
+for(let i=0;i<20;i++){
+ // The steering below knows no foes. Vary where it takes over from the route.
+ let result;
+ for(const reach of [i===4?137:178,120,240,90,300]){
+ result=await page.evaluate(async({i,hero,route,reach})=>{
  const g=window.__game,keys=g.input.keys;
  // The recorded route brings the hero to the approach.
  const bot=new RouteBot(g,{world:i,hero,plan:route.jumps,boss:route.boss});
@@ -37,7 +40,7 @@ for(const i of [0,3,4,5,6,8,12,13,14,15]){
   if(!inside&&room>=0){exitTick=t;break}
   const wp=inside?exit:entry, target=(wp.from.col+1)*32;
   const d=target-p.x-p.width/2,f=p.y+p.height-wp.from.row*32;
-  if(!inside&&d>(i===4?137:178)&&stuck===0){
+  if(!inside&&d>reach&&stuck===0){
     bot.tick();if(bot.fail)break;
     continue;
   }else{
@@ -57,7 +60,9 @@ for(const i of [0,3,4,5,6,8,12,13,14,15]){
  }
  bot.release();
  return {name:g.level.theme,col:Math.round(p.x/32),room,exitTick,coins:g.coinsThisLevel-enterCoins,trace:exitTick?[]:trace.slice(-6),snap}
- },{i,hero:cast[i%4],route:routes[i+1][cast[i%4]]});
+ },{i,hero:cast[i%4],route:routes[i+1][cast[i%4]],reach});
+ if(result.room>0&&result.exitTick>result.room)break;
+ }
  const {snap,...info}=result;console.log(JSON.stringify(info));
  assert.ok(info.room>0&&info.exitTick>info.room&&info.coins>0,info.name);
  if(snap&&out)fs.writeFileSync(out+'/room10-'+i+'.jpg',Buffer.from(snap,'base64'));
@@ -152,6 +157,6 @@ const count=await page.evaluate(()=>{
  }
  return cases;
 });
-console.log('Wall checks passed',count);assert.equal(count,80);
+console.log('Wall checks passed',count);assert.equal(count,160);
 assert.deepEqual(errors,[]);
 }finally{await b.close()}

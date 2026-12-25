@@ -5,6 +5,8 @@ import type { MovingPlatform } from './entities/fx';
 import type { Device } from './course/devices';
 import { Kit } from './course/kit';
 import { plans } from './course/plans';
+import { addHideouts } from './course/hideout';
+import { clearTakeOffs } from './course/clearance';
 
 export { bridge } from './course/acts';
 
@@ -41,6 +43,8 @@ function joinColumn(l:LevelData,ground:number) {
       || l.movingPlatforms?.some(p=>Math.abs(p.centerCol-c)<p.amplitudeTiles+p.widthTiles)
       || l.swingRopes?.some(p=>Math.abs(p.col-c)<4)
       || l.swingRings?.some(p=>Math.abs(p.col-c)<4)
+      // A chamber behind thorns is one piece.
+      || l.entities.some(e=>e.type===E.FIRE_BARRIER && c*U>e.x && c*U<=e.x+4*U)
       || l.entities.some(e=>e.patrol && e.patrol[0]<c*U && e.patrol[1]>=c*U)) continue;
     let score=Math.abs(c-flag*.53);
     for(let i=c-2;i<=c+1;i++){
@@ -140,6 +144,8 @@ export function extendWorld(l:LevelData,rank:number):LevelData {
     for(const c of journey.checkpoints)if(c.col>=at)c.col+=n;
   });
   journey.checkpoints.sort((a,b)=>a.col-b.col);
+  addHideouts(l,journey,ground);
+  clearTakeOffs(l);
   populate(l,journey,ground);
   return l;
 }
