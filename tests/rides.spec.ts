@@ -21,8 +21,9 @@ test('loops, points, tubes and springs let everybody go on', async ({ page }) =>
         if (r.lines[0].loops?.length) {
           seen.loops++; put(r.x + r.width / 2, r.y);
           let round = 0;
-          for (let t = 0; t < 1600 && !r.done && !p.isDead; t++) { run(1); if (r.strapped) round = Math.max(round, Math.abs(p.tilt)); }
-          check(r.done > 0 && !p.isDead && round > 3, 'loop'); run(2); check(p.tilt === 0 && p.onGround, 'upright after the loop');
+          for (let t = 0; t < 1600 && !r.done && !r.sinking && !p.isDead; t++) { run(1); if (r.strapped) round = Math.max(round, Math.abs(p.tilt)); }
+          // A car on a broken rail trembles at its end instead of being done.
+          check((r.done > 0 || r.sinking > 0) && !p.isDead && round > 3, 'loop'); run(2); check(p.tilt === 0 && p.onGround, 'upright after the loop');
           run(6, 'ArrowRight'); check(p.x + p.width / 2 > r.x, 'can walk again'); r.home();
         }
         if (r.lamp) {

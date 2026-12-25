@@ -56,18 +56,49 @@ for (const hero of ['fiona', 'lea', 'vio', 'stephan']) test(`wrong sums cost ${h
   // The next world opens and starts.
   await page.waitForFunction(() => (window as Any).__game.currentLevelIndex === 8);
   await page.waitForTimeout(300);
-  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).profiles[0].settings.mathUnlocked, KEY)).toBe(9);
+  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).profiles[0].unlockedLevels, KEY)).toBe(9);
 });
 
-test('the maths switch keeps the worlds, and worlds lost to the old rule come back', async ({ page }) => {
+test('sums on or off, the same worlds are open', async ({ page }) => {
   await open(page, { unlockedLevels: 6, bestScores: [900, 800, 700, 0, 500], settings: { mathUnlocked: 1 } });
   await page.getByTestId('hero-fiona').click();
-  expect(await openWorlds(page)).toBe(3);
+  expect(await openWorlds(page)).toBe(6);
   await page.getByTestId('toggle-math-mode').click();
-  await expect(page.getByTestId('button-level-5')).toHaveAttribute('aria-disabled', 'false');
-  await page.getByTestId('toggle-math-mode').click();
+  await expect(page.getByTestId('button-level-6')).toHaveAttribute('aria-disabled', 'true');
+  expect(await openWorlds(page)).toBe(6);
+  // The switch opens everything and gives the journey back afterwards.
+  await page.getByTestId('toggle-all-levels').click();
+  await expect(page.getByTestId('button-level-19')).toHaveAttribute('aria-disabled', 'false');
+  expect(await openWorlds(page)).toBe(20);
+  await page.getByTestId('toggle-all-levels').click();
+  expect(await openWorlds(page)).toBe(6);
+});
+
+for (const mathMode of [true, false]) test(`whoever beats the boss may go on, whatever is pressed (sums ${mathMode ? 'on' : 'off'})`, async ({ page }) => {
+  await open(page, { unlockedLevels: 1, settings: { mathMode, mathUnlocked: 1 } });
+  await page.getByTestId('hero-lea').click();
+  const enter = async () => {
+    await page.getByTestId('button-level-0').click();
+    await page.waitForFunction(() => (window as Any).__game.state === 'playing');
+  };
+  await enter();
+  // Beaten, and left before the flag.
+  await page.evaluate(() => {
+    const g = (window as Any).__game; g.stop(); g.entities = g.entities.filter((e: Any) => e.phase === undefined || e.act === undefined);
+    Object.defineProperty(g.routine, 'running', { get: () => false, configurable: true });
+    g.testStep(3); g.start(); g.returnToTitle();
+  });
+  await expect(page.getByTestId('button-level-1')).toHaveAttribute('aria-disabled', 'false');
+  // At the flag of world 2 straight to the map, then a fresh start of the page.
+  await page.getByTestId('button-level-1').click();
+  await page.waitForFunction(() => (window as Any).__game.state === 'playing');
+  await page.evaluate(() => (window as Any).__game.setEngineState('level_complete'));
+  await page.getByTestId('button-complete-title').click();
+  await expect(page.getByTestId('button-level-2')).toHaveAttribute('aria-disabled', 'false');
+  await page.waitForTimeout(400); await page.reload();
+  await page.getByTestId('hero-lea').click();
+  await expect(page.getByTestId('button-level-2')).toHaveAttribute('aria-disabled', 'false');
   await expect(page.getByTestId('button-level-3')).toHaveAttribute('aria-disabled', 'true');
-  expect(await openWorlds(page)).toBe(3);
 });
 
 test('any hero plays any grade, the worlds follow the grade', async ({ page }) => {

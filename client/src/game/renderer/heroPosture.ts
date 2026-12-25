@@ -139,6 +139,9 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
   const phi=wrap(m.over);
   hip.x=mix(hip.x,0,m.gym);hip.y=mix(hip.y,-(2*L+bones.sole-.4),m.gym);
   hip.y=mix(hip.y,-8.6,m.sit);hip.x-=2.5*m.scale;
+  // On a rope the body hangs beside it and is pulled up in two strokes a cycle.
+  const haul=Math.sin(m.climbCycle*tau*2), side_=Math.sin(m.climbCycle*tau);
+  hip.x=mix(hip.x,m.rope-12.5+1.2*side_,m.climb);hip.y-=(2.2+1.5*haul)*m.climb;
   hip.y=Math.min(-8.5,hip.y);
   // The trunk leads. Positive leans towards the running direction.
   const airTilt=blend(w,m,s.row,k=>k.tilt);
@@ -147,7 +150,7 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
   tilt=mix(tilt,airTilt+m.lean*.35,m.air);
   tilt+=crouch*.72-m.slide*1.12-m.brake*.52+m.swim*1.16+m.push*.2+m.load*.24-m.recoil*.1-m.hurt*.24;
   tilt=mix(tilt,-.16,m.dive);tilt=mix(tilt,.44,m.glide);tilt=mix(tilt,-.2,m.wall);
-  tilt=mix(tilt,-.08,m.grip);tilt=mix(tilt,.05,m.climb);tilt=mix(tilt,-.1,m.idle*.8);
+  tilt=mix(tilt,-.08,m.grip);tilt=mix(tilt,-.07+.07*side_,m.climb);tilt=mix(tilt,-.1,m.idle*.8);
   tilt+=s.accent*-.12*(1-m.air*.5);
   tilt=mix(tilt,.62,m.tuck);tilt=mix(tilt,-.03,m.twirl);
   tilt+=(s.row===0?.09*sway:s.row===1?-.07*sway:s.row===2?.05:-.03)*m.dance+m.cheer*(squat*.2-.06)-m.greet*.05;
@@ -183,8 +186,9 @@ export function posture(m:Pose,style:typeof styles.lea,breath:number,s:Signature
     x+=2.6*crouch-m.balance*(side>0?3:6);
     y-=side<0?m.balance*4:0; roll+=side<0?m.balance*.3:0;
     x=mix(x,side>0?-8.5:7,m.push);
-    x=mix(x,m.rope-2+side*2,m.climb);y=mix(y,-15+hold(m.climbCycle+(side>0?.5:0))*.6,m.climb);
-    roll=mix(roll,.35,m.climb);
+    // The soles press the rope from both sides, one knee high, one leg long.
+    x=mix(x,m.rope-.5-side*1.6,m.climb);y=mix(y,-17+hold(m.climbCycle+(side>0?.5:0))*.95,m.climb);
+    roll=mix(roll,side>0?.62:.4,m.climb);
     x=mix(x,8+side*3,m.wall);y=mix(y,-13-side*6,m.wall);roll=mix(roll,-.75,m.wall);
     x=mix(x,side>0?20:12,m.slide);y=mix(y,side>0?-8.6:-7.3,m.slide);roll=mix(roll,side>0?-.62:-.1,m.slide);
     // Dance: the free foot taps in time.
@@ -301,13 +305,14 @@ export function reach(m:Pose,root:Point,side:number,style:typeof styles.lea,s:Si
   if(m.sit>0)to(side>0?-128:128,8,m.sit);
   if(m.finish>0)to(side>0?206:152,-6*side,m.finish);
   if(m.gym>0)to((side>0?190:170)-chest/deg,side>0?-4:2,m.gym);
-  const len=bones.arm+m.grip*4.6+m.gym*6.6+m.finish*3+m.sit*2+m.scale*1.5+m.salto*1.5+m.climb*1.6+m.wall*1.2+(side<0?m.reach*3:0)+m.crouch*(1-m.slide)*2.6+m.cheer*2+m.greet*1.4+leads*m.fist*m.air*(1-m.high)*2.6+m.high*m.air*1.6;
+  const len=bones.arm+m.grip*4.6+m.gym*6.6+m.finish*3+m.sit*2+m.scale*1.5+m.salto*1.5+m.climb*4+m.wall*1.2+(side<0?m.reach*3:0)+m.crouch*(1-m.slide)*2.6+m.cheer*2+m.greet*1.4+leads*m.fist*m.air*(1-m.high)*2.6+m.high*m.air*1.6;
   const elbow=polar(root,swing,len);
   let wrist=polar(elbow,swing+bend,len);
   const brace=Math.max(m.push,m.recoil);
   wrist=tween(wrist,{x:18-m.recoil*5,y:-37+side*5},brace);
   wrist=tween(wrist,{x:16,y:-46+side*8},m.wall);
-  wrist=tween(wrist,{x:m.rope,y:-50+hold(m.climbCycle+(side<0?.5:0))},m.climb);
+  // One hand reaches far above the head while the other pulls down to the chin.
+  wrist=tween(wrist,{x:m.rope,y:-57+hold(m.climbCycle+(side<0?.5:0))*.95},m.climb);
   wrist=tween(wrist,{x:side*2.4,y:-80},m.grip);
   // The far hand reaches, so the face stays free.
   // Crouched, both hands support on the ground.
@@ -346,7 +351,7 @@ export function skeleton(m:Pose,style:typeof styles.lea,s:Signature,breath:numbe
   const mid=polar(hip,Math.PI-pelvis,spine*.5), neck=polar(mid,Math.PI-chest,spine*.5);
   const nod=.09*m.gait*m.pace*Math.sin((m.cycle*2+.18)*tau), sway=Math.sin(m.beat);
   const head=tilt*.36-lay*.58-.14*m.idle-.1*m.delight+m.load*.16+m.pitch+m.glance*.16-m.hurt*.2-m.impact*.2
-    +nod*.55-m.brake*.06-m.swim*.55+m.dive*.22-m.grip*.18+shift*.03
+    +m.climb*clamp(m.vertical*.09,-.24,.16)+nod*.55-m.brake*.06-m.swim*.55+m.dive*.22-m.grip*.18+shift*.03
     -clamp(m.lean-m.sway,-.2,.2)*.6-m.greet*.09-m.cheer*.12-m.bounce*.1*m.air+m.tuck*.1-m.faint*.2
     -m.gym*(.31*(1-Math.cos(m.over))+.62*Math.max(0,Math.sin(m.over)))+m.scale*-.62-m.finish*.1-m.salto*.14-(s.row===0?m.fist*.22*body.flight.apex*m.air:0)
     +m.dance*(s.row===0?-.1*sway:s.row===1?.09*sway:s.row===2?.2:-.05+.05*Math.sin(m.beat*2));

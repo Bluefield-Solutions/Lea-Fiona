@@ -31,8 +31,8 @@ for(let i=0;i<20;i++){
  for(let row=1;row<l.height;row++)for(let col=0;col<l.width;col++){
    if(l.tiles[row][col]!==8)continue;
    count++;
-   for(let size of [80,94])for(let dir of [1,-1])for(let used of [false,true]){
-    p.isPoweredUp=size===94;p.width=size===94?61:52;p.height=size;
+   for(let size of [p.normalHeight,p.poweredHeight])for(let dir of [1,-1])for(let used of [false,true]){
+    p.isPoweredUp=size===p.poweredHeight;p.width=p.isPoweredUp?p.poweredWidth:p.normalWidth;p.height=size;
     const cx=col*32+16;
     runs++;
     // Compare the same motion with and without the selected block.
@@ -57,7 +57,9 @@ for(let i=0;i<20;i++){
 let p=start(5);
 place(p,124*32);await shot('pocket');place(p,52*32);await shot('beach');
 place(p,57*32);await shot('bank');
-const sea=p.y+p.height;place(p,28.5*32,sea+1);g.testStep(32);stats.push(['pool',p.inPool,Math.round(p.y+p.height-sea)]);
+const sea=p.y+p.height;
+// The last basin of the coast, close to its right bank.
+const water=g.level.tiles[g.level.groundRow],bank=water.lastIndexOf(17)+1;place(p,(bank-1.6)*32,sea+1);g.testStep(32);stats.push(['pool',p.inPool,Math.round(p.y+p.height-sea)]);
 keys.set('ArrowDown',true);g.testStep(9);stats.push(['dip',p.inPool,Math.round(p.y+p.height-sea)]);
 keys.clear();g.testStep(10);await shot('swim');
 keys.set('ArrowRight',true);g.testStep(55);stats.push(['exit',p.inPool,p.isDead,p.x/32]);

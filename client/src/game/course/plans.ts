@@ -4,13 +4,13 @@ import * as A from './acts';
 
 export type Plan={name:string;raise?:number;chase?:boolean;acts:Act[]};
 const {chase,vines,hoops,cannons,bouncers,ride,traffic,ferry,beat,circuits,crumbling,growing,tower,flood,canopy,mountain,winds,floats,
-  ebb,flipped,lamps,balls,stamps,sleeper,hills,vaults,stairs,dash,springs,gates,keys,belts,wonder,leaps,loops,points,cableway,tubes}=A;
+  ebb,flipped,lamps,balls,stamps,sleeper,hills,vaults,stairs,dash,springs,gates,keys,belts,wonder,leaps,loops,relay,points,cableway,tubes}=A;
 
 // One idea carries each world: shown calmly, then harder, then turned round.
 export const plans:Record<ThemeName,Plan>={
   jungle:{name:'Tal der Lianen',raise:7,chase:true,acts:[chase(),cannons(),vines(),tower('shelf'),canopy(),leaps('log'),cannons('air',1),
     wonder({text:'Riesengroß!',end:'Wieder normal!',tint:'#ffb52a',coins:'arcs',giant:true})]},
-  plush:{name:'Kissenparade',raise:6,acts:[beat('beat'),springs(),tower('beat'),loops('wagon','air',1),bouncers(),
+  plush:{name:'Kissenparade',raise:6,acts:[beat('beat'),springs(),tower('beat'),relay('cuddle'),bouncers(),
     wonder({text:'Alles hüpft!',end:'Ausgehüpft!',tint:'#ff7ac0',coins:'arcs',bounce:true},2)]},
   forest:{name:'Wipfelpfad',raise:7,acts:[growing('leaf'),hills(),tower('leaf',1),ferry(),points('log','water'),growing('leaf',1),
     wonder({text:'Glühwürmchennacht!',end:'Guten Morgen!',tint:'#b8ff5a',coins:'fountain',night:true})]},
@@ -22,7 +22,7 @@ export const plans:Record<ThemeName,Plan>={
     wonder({text:'Riesenwelle!',end:'Trocken gelandet!',tint:'#3ad8ff',coins:'river',fast:true},1)]},
   australia:{name:'Roter Canyon',raise:6,chase:true,acts:[chase(),ride('roo',0,'air',3),mountain(),tower('crumble'),balls(),
     wonder({text:'Schattenspiel!',end:'Vorhang zu!',tint:'#ff9a3a',coins:'river',shadow:true})]},
-  volcano:{name:'Lavakessel',raise:7,chase:true,acts:[chase(),crumbling('rock','lava',1),flood(),leaps('cart','lava',1),stamps(),cannons('lava',2),flood(1),
+  volcano:{name:'Lavakessel',raise:7,chase:true,acts:[chase(),crumbling('rock','lava',1),flood(),relay('cart','lava'),stamps(),cannons('lava',2),flood(1),
     wonder({text:'Die Lava schläft!',end:'Sie erwacht!',tint:'#5ac8ff',coins:'fountain',gravity:.55},1)]},
   ice:{name:'Polarlichtpass',raise:7,acts:[crumbling('ice'),leaps('sled'),tower('ice',2),dash(),crumbling('ice','air',1),
     wonder({text:'Polarlicht!',end:'Es verblasst!',tint:'#6affc8',coins:'arcs',night:true},2)]},

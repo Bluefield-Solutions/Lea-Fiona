@@ -226,11 +226,11 @@ function marks(r:Renderer,c:Ctx,e:Actor,m:EnemyPose,cx:number,y:number,w:number,
   }
   if(!((e.windupTimer??0)>0))return;
   // One sign for every attack in the game. The ring runs out: then it comes.
-  const top=y-15-(r.stillScenery?0:Math.abs(Math.sin(t*.16))*3),beat=1+.09*Math.sin(t*(m.left>.4?.3:.8));
-  stamp(c,badge(),cx,top,24*beat);
+  const top=y-11-(r.stillScenery?0:Math.abs(Math.sin(t*.16))*3),beat=1+.09*Math.sin(t*(m.left>.4?.3:.8));
+  stamp(c,badge(),cx,top,15.5*beat);
   if(m.left>0){
-    c.beginPath();c.arc(cx,top,11.5,-Math.PI/2,-Math.PI/2+Math.PI*2*m.left);
-    c.lineCap='round';c.strokeStyle='#5b0d1c';c.lineWidth=4.4;c.stroke();c.strokeStyle='#ffe07a';c.lineWidth=2.2;c.stroke();
+    c.beginPath();c.arc(cx,top,7.6,-Math.PI/2,-Math.PI/2+Math.PI*2*m.left);
+    c.lineCap='round';c.strokeStyle='#5b0d1c';c.lineWidth=3;c.stroke();c.strokeStyle='#ffe07a';c.lineWidth=1.5;c.stroke();
   }
 }
 /** Hearts of a boss as cut stones above its head. */
@@ -245,7 +245,7 @@ export function wearGems(c:Ctx,x:number,y:number,hp:number,max:number){
       q.fillStyle=g;q.fill();q.strokeStyle='#3d0c26';q.lineWidth=1.8;q.lineJoin='round';q.stroke();
       if(full){q.beginPath();q.moveTo(-6.4,-1.6);q.lineTo(6.4,-1.6);q.moveTo(-2.4,-1.6);q.lineTo(0,7.8);q.lineTo(2.4,-1.6);q.strokeStyle='#ffffff66';q.lineWidth=.8;q.stroke();}
     });
-    stamp(c,cv,x+(i-(max-1)/2)*17,y,20);
+    stamp(c,cv,x+(i-(max-1)/2)*12,y,14);
   }
 }
 // Dust and stars where a beaten enemy pops away.

@@ -87,7 +87,9 @@ export class MusicPlayer {
     const set=this.ready.get(pace===1?name:name+'@'+pace), now=this.ctx.currentTime;
     if(!set||this.ctx.state!=='running')return;
     this.stop();
-    const when=now+Math.max(.03,-at), from=Math.max(0,at)+(when-now-Math.max(0,-at));
+    const when=now+Math.max(.03,-at), 
+      // Rounding may leave a hair below zero, and a browser refuses to start there.
+      from=Math.max(0,Math.max(0,at)+(when-now-Math.max(0,-at)));
     this.start=when-from;
     this.bus.gain.cancelScheduledValues(now);this.bus.gain.setValueAtTime(0,now);this.bus.gain.linearRampToValueAtTime(LOUD,when+.02);
     for(const t of TRACKS){

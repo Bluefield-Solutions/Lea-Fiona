@@ -174,7 +174,7 @@
       this.t++;
       if (!Number.isFinite(p.x + p.y + g.camera.x + g.camera.y)) this.fail = 'invalid movement';
       else if (this.won) return;
-      else if (p.height !== (p.isDucking ? (p.isPoweredUp ? 63 : 60) : (p.isPoweredUp ? 94 : 80)) || p.width !== (p.isPoweredUp ? 61 : 52)) this.fail = 'shape';
+      else if (p.height !== (p.isDucking ? (p.isPoweredUp ? p.poweredDuckHeight : p.duckHeight) : (p.isPoweredUp ? p.poweredHeight : p.normalHeight)) || p.width !== (p.isPoweredUp ? p.poweredWidth : p.normalWidth)) this.fail = 'shape';
       else if (p.isDead) this.fail = 'dead';
       else if (this.clean && g.tookHitThisLevel) this.fail = 'hit';
       else if (p.x < oldX - 64 && !g.inBonusRoom) this.fail = 'rescue';

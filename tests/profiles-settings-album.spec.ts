@@ -199,8 +199,8 @@ test.describe('Profiles, settings, and sticker album', () => {
       bot.release(); return bot.won;
     }, route)).toBe(true);
     await page.getByTestId('button-complete-title').click();
-    // With the sums switched on, only a passed quiz opens the way.
-    await expect(world(1)).toHaveAttribute('aria-disabled', 'true');
+    // Back to the map without the sums: the next world is open all the same.
+    await expect(world(1)).toHaveAttribute('aria-disabled', 'false');
     await page.getByTestId('toggle-math-mode').click();
     await expect(world(1)).toHaveAttribute('aria-disabled', 'false');
     await expect(world(2)).toHaveAttribute('aria-disabled', 'true');
@@ -209,7 +209,7 @@ test.describe('Profiles, settings, and sticker album', () => {
     await page.getByTestId('hero-lea').click();
     await expect(world(1)).toHaveAttribute('aria-disabled', 'false');
     await expect(world(2)).toHaveAttribute('aria-disabled', 'true');
-    await page.getByTestId('mode-all').click();
+    await page.getByTestId('toggle-all-levels').click();
     await expect(world(19)).toHaveAttribute('aria-disabled', 'false');
   });
 

@@ -99,7 +99,7 @@ function crystal(c:Ctx,x:number,y:number,t:number,s=1) {
   c.save();c.translate(x,y+Math.sin(t*.09)*2.6);
   c.globalCompositeOperation='lighter';c.globalAlpha=.4;c.drawImage(glow('#5ad8ff'),-26*s,-26*s,52*s,52*s);
   c.globalCompositeOperation='source-over';c.globalAlpha=1;
-  turn(c,'gem',0,0,Math.sin(t*.067)*.12,.92*s);
+  turn(c,'gem',0,0,Math.sin(t*.067)*.12,.72*s);
   glint(c,-6*s,-7*s,Math.max(0,Math.sin(t*.05))**6*7,'#ffffff');
   c.restore();
 }

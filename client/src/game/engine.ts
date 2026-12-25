@@ -5,6 +5,9 @@ import { cheerFriends, meetFriend, stepFriend } from './friends';
 import { stepHelper, wakeHelper } from './helper';
 import { CONCERTS, concertLevel, newGig, stepConcert, type Gig } from './concert';
 import { rumble } from './gamepad';
+import { guideVine, stepVines } from './vines';
+import { poolRows } from './level';
+import { clearPuddles } from './course/basins';
 import { Ride, wonderOf } from './course/devices';
 import { hideouts, type Room } from './course/hideout';
 import { afterMove, beforeMove, boarding, resetCourse, rescue, seaLevel, shareRide, startCourse, turnBack, turnOver } from './course/run';
@@ -27,7 +30,7 @@ import {
   SUPER_KILL_SCORE,
   PLAYER_SPEED, PLAYER_RUN_SPEED, CAMERA_SPEED_ZOOM_MAX, CAMERA_SPEED_ZOOM_SMOOTH,
   CAMERA_TOUCH_ZOOM, CAMERA_DESKTOP_ZOOM, SPRING_FORCE, BLOCK_COIN_VALUE,
-  SWING_AMP, SWING_DRIVE, ROPE_SWING_AMP, ROPE_SWING_DRIVE,
+  SWING_AMP, SWING_DRIVE,
 } from './constants';
 import { isAoeKillable } from './util/enemy-tags';
 import { InputManager } from './input';
@@ -411,7 +414,7 @@ export class GameEngine {
     // Mario-feel: surface the P-meter state so the React HUD can render the
     // gold "P!" indicator and the charging progress bar.
     return {
-      concert: this.gig ? { n: this.gig.n, name: this.gig.plan.name, got: this.gig.show.got, all: this.gig.show.notes.length, done: this.gig.after >= 110, stars: this.gig.stars, coins: this.gig.coins, fresh: this.gig.fresh, share: this.gig.show.share } : undefined,
+      concert: this.gig ? { n: this.gig.n, name: this.gig.plan.name, got: this.gig.show.got, all: this.gig.show.notes.length, done: this.gig.after >= 110, stars: this.gig.stars, helped: this.gig.show.helped && this.gig.show.rank > 0, coins: this.gig.coins, fresh: this.gig.fresh, share: this.gig.show.share } : undefined,
       lives: this.player.lives,
       coins: this.player.coins,
       score: this.player.score,
@@ -443,8 +446,21 @@ export class GameEngine {
   getUnlockedLevels(): number {
     // Test-Schalter: alle Welten anspielbar, ohne die gespeicherte
     // Progression (this.unlockedLevels) zu verändern.
-    if (getSettings().unlockAllWorlds) return LEVELS.length;
-    return this.unlockedLevels;
+    const s = getSettings();
+    if (s.unlockAllWorlds) return LEVELS.length;
+    // Bis 25.12.2026 zählte der Mathe-Modus getrennt; was dort offen war, bleibt es.
+    return Math.min(LEVELS.length, Math.max(this.unlockedLevels, s.mathUnlocked));
+  }
+
+  /** Geschafft ist geschafft: Wer den Boss besiegt oder im Ziel steht, darf in
+   *  die nächste Welt, egal was danach gedrückt oder abgebrochen wird. */
+  openNextLevel() {
+    if (this.gig) return;
+    const next = Math.min(LEVELS.length, this.currentLevelIndex + 2);
+    if (next <= this.unlockedLevels) return;
+    this.unlockedLevels = next;
+    setUnlocked(next);
+    this.emit('unlock');
   }
   isAudioMuted(): boolean { return audio.isMuted(); }
 
@@ -559,11 +575,12 @@ export class GameEngine {
     // derselben Stelle horizontal entzerren, damit sich "+100"-Zahlen nicht zu
     // "+10G+100" überlagern. Horizontal (nicht vertikal), damit die Entzerrung
     // auch unter der oberen HUD-Klemmung lesbar bleibt. Richtung alterniert.
+    // Dasselbe Wort an derselben Stelle ersetzt das alte, statt sich zu stapeln.
     let near = 0;
     for (const p of this.particles) {
       if (p instanceof FloatingText && p.alive
         && Math.abs(p.x - x) < 46 && Math.abs(p.y - y) < 26) {
-        near++;
+        if (p.text === text && text.length > 5) p.alive = false; else near++;
       }
     }
     if (near > 0) x += (near % 2 === 1 ? 1 : -1) * Math.ceil(near / 2) * 42;
@@ -601,6 +618,7 @@ export class GameEngine {
     if (this.state === next) return;
     const prev = this.state;
     this.state = next;
+    if (next === GameState.LEVEL_COMPLETE) this.openNextLevel();
     // Whenever we leave PLAYING (overlay appears, level ends, level changes, etc.)
     // force-clear touch booleans so a held finger doesn't leak into the next run.
     if (prev === GameState.PLAYING && next !== GameState.PLAYING) {
@@ -614,12 +632,11 @@ export class GameEngine {
   // teardown is called on stop() so React hot-reloads don't leak.
   private installAudioBootstrap() {
     this.audioBootstrapTeardown = installAudioBootstrap(() => {
-      this.audioBootstrapTeardown = null;
-      // Erste Geste → AudioContext läuft. Sind wir noch auf dem Start-
-      // bildschirm, jetzt die sanfte Titelmusik starten (vorher von der
-      // Browser-Policy blockiert).
+      // Der Browser gibt den Ton frei. Welt und Konzert haben ihre Musik schon
+      // bestellt, der Startbildschirm bekommt sie jetzt.
       if (this.state === GameState.TITLE) audio.startTitleMusic();
-    });
+      else if (this.state === GameState.PAUSED) audio.pauseMusic();
+    }, () => { if (!audio.isMuted()) window.dispatchEvent(new Event('lf-silent')); });
   }
 
   /** Public bridge so engine_internal modules can emit engine events. */
@@ -999,7 +1016,7 @@ export class GameEngine {
         // Keys "1".."9" -> levels 1..9, key "0" -> level 10
         for (let i = 0; i < LEVELS.length; i++) {
           const keyForIndex = i === 9 ? '0' : String(i + 1);
-          if (this.input.justPressed(keyForIndex) && i < (getSettings().mathMode ? getSettings().mathUnlocked : this.getUnlockedLevels())) {
+          if (this.input.justPressed(keyForIndex) && i < this.getUnlockedLevels()) {
             audio.playSfx('select');
             this.startLevelByIndex(i);
             break;
@@ -1294,6 +1311,7 @@ export class GameEngine {
     // QS-Invariante: keine Münze in einer Solid-Kachel (sonst „im Block" &
     // schwer einsammelbar) — betroffene Münzen in die erste freie Zelle heben.
     if (!this.gig && !['plush','alien'].includes(this.level.theme)) this.ensureMinSuperBlocks(2);
+    if (!this.gig && !this.physics.waterHazard) clearPuddles(this.level);
     clearQuestionBlocks(this.level,this.player.poweredHeight,14);
     liftCoinsOffSolids(this.level);
     if (!this.gig && !['jungle','alien'].includes(this.level.theme)) this.placeTrailStars();
@@ -1553,7 +1571,7 @@ export class GameEngine {
   private wadeInPool(wall: number) {
     const p=this.player, cx=p.x+p.width/2, bottom=p.y+p.height;
     const row=groundRowOf(this.level), sea=seaLevel(this,cx), surface=sea??row*TILE_SIZE;
-    const wet=bottom>surface && !p.concealed && (sea!==null || bottom<surface+2*TILE_SIZE &&
+    const wet=bottom>surface && !p.concealed && (sea!==null || bottom<surface+poolRows(this.level,Math.floor(cx/TILE_SIZE))*TILE_SIZE &&
       this.physics.getTile(Math.floor(cx/TILE_SIZE),row)===TileType.WATER_TOP);
     if (wet && !p.inPool) {
       this.spawnDust(cx,surface,0);
@@ -1566,7 +1584,9 @@ export class GameEngine {
     p.coyoteTimer=8;
     // Swim at the surface, dip on Down, paddle upward on Jump. Follow a
     // moving waterline without letting the player reach the basin floor.
-    const buoyancy=surface+(this.input.down ? 53 : 37)+2*Math.sin(this.levelFrame*.13);
+    // In a basin of three rows Down leads all the way to the floor.
+    const dip=sea===null&&poolRows(this.level,Math.floor(cx/TILE_SIZE))>2 ? Math.max(53,3*TILE_SIZE-5) : 53;
+    const buoyancy=surface+(this.input.down ? dip : 29)+2*Math.sin(this.levelFrame*.13);
     if (bottom>=buoyancy) {
       const up=Math.max(bottom-(sea===null?2.6:5),buoyancy)-p.height;
       if(sea===null||this.bodyFits(p.x+p.footInset,up,p.width-2*p.footInset,p.height))p.y=up;
@@ -1593,7 +1613,7 @@ export class GameEngine {
         const x=col*TILE_SIZE+4;
         const floor=smoothGroundY(this.physics.terrainHills,x+12) ?? ground*TILE_SIZE;
         const y=floor-48;
-        if(!this.physics.canFitAt(x-3,floor-94,30,94) || this.physics.isHazard(col,ground)) continue;
+        if(!this.physics.canFitAt(x-3,floor-80,30,80) || this.physics.isHazard(col,ground)) continue;
         if(level.entities.some(e=>Math.abs(e.x-x)<30 && Math.abs(e.y-y)<44)) continue;
         level.entities.push({type:EntityType.STAR,x,y});
         break;
@@ -1760,34 +1780,7 @@ export class GameEngine {
       }
     }
 
-    // Tarzan-Schwingseile: Seilende-Pendelposition + Greif-Erkennung (Luft).
-    if (this.level.swingRopes && this.level.swingRopes.length) {
-      const p = this.player;
-      const clock = this.levelFrame;
-      const ropeEnd = (i: number) => {
-        const v = this.level.swingRopes![i];
-        const pivotX = v.col * TILE_SIZE + TILE_SIZE / 2;
-        const pivotY = v.row * TILE_SIZE;
-        const ang = ROPE_SWING_AMP * Math.sin(clock * ROPE_SWING_DRIVE + (v.phase ?? i * 1.1));
-        return { x: pivotX + v.len * Math.sin(ang), y: pivotY + v.len * Math.cos(ang) };
-      };
-      p.nearVine = false; p.vineGrabIndex = -1;
-      if (p.isVineSwinging && p.vineIndex >= 0) {
-        const rp = ropeEnd(p.vineIndex);
-        p.vineX = rp.x; p.vineY = rp.y;
-      } else if (!p.onGround && !p.isClimbing) {
-        // Greifbar entlang des unteren Seilstücks (großzügige Handgriff-Zone),
-        // damit man das schwingende Seil leicht erwischt — Ziel: das nächste
-        // Seil im Sprung fangen. Weiter Radius + hohes Fenster (auch im Steigen).
-        const px = p.x + p.width / 2, py = p.y + 8;
-        for (let i = 0; i < this.level.swingRopes.length; i++) {
-          const rp = ropeEnd(i);
-          if (Math.abs(px - rp.x) < 55 && py > rp.y - 105 && py < rp.y + 48) {
-            p.nearVine = true; p.vineGrabIndex = i; break;
-          }
-        }
-      }
-    }
+    stepVines(this);
 
     const body = this.player;
     const carried = this.riding;
@@ -1869,6 +1862,7 @@ export class GameEngine {
       }
     }
     applyFields(this,beforeGravity);
+    guideVine(this, this.input);
     beforeMove(this);
     const hadStar=this.player.starTimer>0;
     this.player.update(1);
@@ -2528,6 +2522,7 @@ export class GameEngine {
     if (bossAlive || this.routine.running) { this.renderer.bossGateActive = true; return; }
     // Boss besiegt → Barriere entfernen
     this.bossGateOpened = true;
+    this.openNextLevel();
     this.renderer.bossGateActive = false;
     for (let r = gate.rowTop; r <= gate.rowBottom; r++) {
       if (this.level.tiles[r]) this.level.tiles[r][gate.col] = TileType.EMPTY;

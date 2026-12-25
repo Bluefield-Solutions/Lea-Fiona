@@ -21,8 +21,8 @@ export function drawTally(g:GameEngine){
   const magic=wonderOf(g),lift=24+(magic?.plan.giant?g.player.height*.85*magic.glow:0);
   const c=g.renderer.ctx,a=Math.min(1,(hold-tally.age)/14),pop=1+.35*Math.max(0,1-tally.age/7),big=Math.min(1.35,1+tally.n*.014);
   c.save();c.globalAlpha=a;c.translate(tally.x-g.camera.x,tally.y-g.camera.y-lift);c.scale(pop*big,pop*big);
-  g.renderer.drawCoin(-25,-9,18,g.renderer.time);
-  c.font='900 18px system-ui';c.textBaseline='middle';c.lineJoin='round';c.lineWidth=4.5;c.strokeStyle='#4a1f0c';
+  g.renderer.drawCoin(-19,-7,14,g.renderer.time);
+  c.font='900 14px system-ui';c.textBaseline='middle';c.lineJoin='round';c.lineWidth=3.6;c.strokeStyle='#4a1f0c';
   c.strokeText('+'+tally.n,-3,1);c.fillStyle='#fff3bd';c.fillText('+'+tally.n,-3,1);
   c.restore();
 }

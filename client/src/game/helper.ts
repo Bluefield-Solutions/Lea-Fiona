@@ -38,7 +38,7 @@ export function stepHelper(g:GameEngine){
   const f=funkel,p=g.player;
   if(!together()||g.inBonusRoom)return;
   f.px=f.x;f.py=f.y;
-  const k=g.input,pad=seats().helper>=0?reader.read(seats().helper):null;
+  const k=g.input,pad=reader.read(seats().helper);
   let x=(k.isDown('l')||k.isDown('L')?1:0)-(k.isDown('j')||k.isDown('J')?1:0);
   let y=(k.isDown('k')||k.isDown('K')?1:0)-(k.isDown('i')||k.isDown('I')?1:0);
   if(pad){x=x||pad.x;y=y||pad.y;if(pad.press[PAD.a])f.joy=1;}

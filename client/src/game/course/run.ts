@@ -3,7 +3,7 @@ import { TILE_SIZE as U } from '../constants';
 import { audio } from '../audio';
 import { extraSaves } from '../satchel';
 import { helperCatch } from '../helper';
-import { Convoy, Ride, Tide } from './devices';
+import { Convoy, Ride, takeIn, Tide } from './devices';
 
 // The hooks through which the machines of a course take part in a tick.
 
@@ -92,6 +92,8 @@ export function seaLevel(g:GameEngine,x:number){
 export function shareRide(g:GameEngine,r:Ride,aboard:boolean){
   if(strap(g,r)||aboard)return;
   const p=g.player,x=p.x+p.width/2,feet=p.y+p.height;
+  if(r.sinking===2)audio.playSfx('blockHit',g.panForWorldX(r.x),.7);
+  if(r.sinking===r.drop&&r.drop){audio.playSfx('brickBreak',g.panForWorldX(r.x),.8);g.shakeCamera(3,10);for(const d of [-1,1])g.spawnDust(r.x+r.width/2,r.y+20,d);}
   if(r.done>70||r.going&&(x<r.x-900||x>r.x+r.width+900)){if(x<r.way[0][0]+U*4||x>r.x+1600)r.home();}
   if(!r.going||p.onGround||p.concealed||p.flight||feet>r.y+2||x<r.x-20||x>r.x+r.width+20)return;
   if(g.fits(p.x+p.footInset+r.deltaX,p.y,p.width-2*p.footInset,p.height))p.x+=r.deltaX;
@@ -112,8 +114,7 @@ export function strap(g:GameEngine,r:Ride){
   }
   if(!r.strapped){
     if(p.isDead||p.concealed||Math.abs(x-mid)>r.width*.62||feet<r.y-170||feet>r.y+24)return false;
-    r.strapped=true;p.isDucking=p.isSliding=p.isGroundPounding=p.isJumping=false;p.flight=null;
-    p.height=p.isPoweredUp?p.poweredHeight:p.normalHeight;audio.playSfx('slide');
+    r.strapped=true;takeIn(p);audio.playSfx('slide');
   }
   // Feet on the floor of the car, the head towards the middle of the loop.
   const n=p.height/2;
@@ -124,6 +125,7 @@ export function strap(g:GameEngine,r:Ride){
 /** Starts the ride and keeps the hero between its rails. */
 export function boarding(g:GameEngine,r:Ride,x:number){
   const p=g.player;
+  if(r.sinking)return x;
   if(!r.going&&!r.done){
     // Only a hero who really stands on it sets it off.
     if(p.x+p.width/2<r.x+18)return x;

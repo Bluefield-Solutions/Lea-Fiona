@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Settings } from '../../game/storage';
-import { pads } from '../../game/gamepad';
+import { usedPads } from '../../game/gamepad';
 import { firefly, pointHelper } from '../../game/helper';
 import { ToggleRow } from './SettingsPanel';
 
@@ -25,7 +25,7 @@ export function FunkelStage({still,size=110}:{still:boolean;size?:number}){
 }
 
 export function DuoPanel({settings,onChange,touch}:{settings:Settings;onChange:(p:Partial<Settings>)=>void;touch:boolean}){
-  const count=pads().length;
+  const count=usedPads().length;
   const ways=[touch&&'Finger auf das Spielfeld legen und ziehen',!touch&&'Mit der Maus zeigen',!touch&&'Tasten I, J, K und L',
     count>1?'Zweiter Controller: Stick':'Mit zwei Controllern: der zweite'].filter(Boolean) as string[];
   return <div className="ld-duo">

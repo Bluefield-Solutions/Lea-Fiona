@@ -73,3 +73,25 @@ test('the map opens the concerts one after another',async({page})=>{
   await page.evaluate(()=>{const s=(window as any).__storage;s.updateSettings({unlockAllWorlds:false});});
   expect(await page.evaluate(async()=>{const m=await import('/src/game/concert.ts' as string);return[m.concertOpen(0,4,()=>false),m.concertOpen(0,5,()=>false),m.concertOpen(0,4,(i:number)=>i===3)];})).toEqual([false,true,true]);
 });
+test('nobody is sent back for ever: without a single jump every hero reaches the end, and from there the next world',async({page})=>{
+  test.setTimeout(60000);
+  await open(page);
+  for(const grade of [1,2,3]){
+    await start(page,3,grade);
+    const end=await until(page,'idle');
+    expect(end.after,'grade '+grade).toBeGreaterThan(110);
+  }
+  await page.evaluate(()=>(window as any).__game.start());
+  await page.getByTestId('button-concert-next').click();
+  await page.waitForFunction(()=>{const g=(window as any).__game;return!g.gig&&g.state==='playing'&&g.currentLevelIndex===19;});
+});
+test('the band starts at any moment without an error',async({page})=>{
+  await open(page);await page.mouse.click(5,5);
+  const wrong=await page.evaluate(async()=>{
+    const a=(window as any).__audio;a.init();await a.ctx.resume();await a.music.get('concert4',1);
+    const bad:string[]=[];
+    for(let i=0;i<400;i++){const at=-1.7+i*.0137;try{a.music.cue('concert4',1,at);}catch(e){bad.push(at+' '+e);}a.music.stop();if(i%20===0)await new Promise(f=>setTimeout(f,3));}
+    return bad.slice(0,3);
+  });
+  expect(wrong).toEqual([]);
+});

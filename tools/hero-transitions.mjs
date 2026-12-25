@@ -33,12 +33,12 @@ const data=await page.evaluate(()=>{
    const row=g.level.groundRow;
    keys.set('ArrowDown',true);g.testStep(3);
    const bottom=foot(),cx=centre(),col=Math.floor(cx/32);
-   check(p.isDucking&&p.height===60,'duck');
+   check(p.isDucking&&p.height===p.duckHeight,'duck');
    g.physics.setTile(col,row-3,10);
    p.powerUp();keys.clear();g.testStep(8);
-   check(fits()&&p.isDucking&&p.height===63&&bottom===foot(),'stay low');
+   check(fits()&&p.isDucking&&p.height===p.poweredDuckHeight&&bottom===foot(),'stay low');
    g.physics.setTile(col,row-3,0);g.testStep(9);
-   check(!p.isDucking&&p.height===94&&bottom===foot()&&centre()===cx,'stand again');
+   check(!p.isDucking&&p.height===p.poweredHeight&&bottom===foot()&&centre()===cx,'stand again');
    p.applyCape();p.applyFire();p.applyShield();p.applyStar();p.invincibleTimer=0;g.playerHit();
    check(p.shieldCharges===1&&p.hasFire&&p.hasCape,'star protection');
    p.starTimer=0;
@@ -50,8 +50,8 @@ const data=await page.evaluate(()=>{
    for(const big of [false,true]){
      start(0);if(big)p.powerUp();
      p.velX=6;keys.set('ArrowDown',true);g.testStep(1);
-     check(p.isSliding&&p.isDucking&&p.height===(big?63:60),'slide');
-     keys.clear();g.testStep(7);check(!p.isSliding&&p.height===(big?94:80),'slide exit');
+     check(p.isSliding&&p.isDucking&&p.height===(big?p.poweredDuckHeight:p.duckHeight),'slide');
+     keys.clear();g.testStep(7);check(!p.isSliding&&p.height===(big?p.poweredHeight:p.normalHeight),'slide exit');
      for(let i=0;i<20;i++){
        start(i);if(!g.level.warpPipes?.length)continue;
        if(big)p.powerUp();p.applyStar();

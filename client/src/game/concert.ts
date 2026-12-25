@@ -137,7 +137,7 @@ export class Show{
   }
   get got(){let n=0;for(const k of this.notes)if(k.got>-9)n++;return n;}
   get share(){return this.notes.length?this.got/this.notes.length:0;}
-  get stars(){return this.share>=.95?3:this.share>=.75?2:1;}
+  get stars(){return this.helped&&this.rank>0?1:this.share>=.95?3:this.share>=.75?2:1;}
 
   private arc(to:number){
     const d=Math.max(.3,to/2-this.b),h=hop(d),y1=this.surface(to);
@@ -215,9 +215,17 @@ export class Show{
   }
   /** Where a fall leads back to. */ goal=0;
   carried=false;
+  /** How often the hero has fallen on the way to the same spot. */
+  private again=0;private spot=-1;
+  /** Was carried on at a hard spot. That way everybody gets to the end, but for one star. */ helped=false;
   private drop(say:(w:Beat['what'])=>void){
     this.falls++;this.streak=0;say('fall');
-    if(this.rank===0||this.carried){
+    const at=Math.floor(this.b/(this.per/2));
+    this.again=at<=this.spot?this.again+1:0;this.spot=Math.max(this.spot,at);
+    // Nobody is sent back to the same place for ever: the third fall carries on,
+    // and once help was needed the second.
+    if(this.rank===0||this.carried||this.again>=(this.helped?1:2)){
+      this.helped||=this.again>0;this.again=0;
       // Carried on to the next safe spot, the song simply goes on.
       let c=Math.ceil(this.b*2)+1;while(!(this.cells[c]==='.'&&this.cells[c+1]==='.'))c++;
       this.goal=c/2;this.mode='bubble';this.air=true;

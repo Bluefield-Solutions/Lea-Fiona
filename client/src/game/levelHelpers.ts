@@ -120,13 +120,14 @@ export function bindHelpers(g: TileGrid) {
     addVines: (col: number, fromRow: number, toRow: number) => {
       for (let row = fromRow; row <= toRow; row++) set(col, row, TileType.DECORATION_VINE);
     },
-    addWater: (startCol: number, endCol: number) => {
+    /** rows: 2 to wade, 3 to dive. */
+    addWater: (startCol: number, endCol: number, rows = 2) => {
       const gr = g.groundRow ?? g.height - 2;
       for (let col = startCol; col <= endCol; col++) {
         set(col, gr, TileType.WATER_TOP);
-        set(col, gr + 1, TileType.WATER);
+        for (let row = gr + 1; row < gr + rows; row++) set(col, row, TileType.WATER);
         // Soliden Beckenboden unter dem Wasser (sonst Loch bei height > gr+2).
-        for (let row = gr + 2; row < g.height; row++) set(col, row, TileType.GROUND);
+        for (let row = gr + rows; row < g.height; row++) set(col, row, TileType.GROUND);
       }
     },
     addCeiling: (startCol: number, endCol: number) => {

@@ -66,7 +66,7 @@ const jungleGuide = (character: Character) => [
   ['Umhang', 'Halte beim Fallen die Sprungtaste, um zu gleiten.'],
   ['Schild', 'Fängt einen Treffer ab.'],
   ['Rutschen', 'Laufe bergab und halte ↓. Mit Schwung räumst du Gegner und Kisten ab.'],
-  ['Bodenstampfer', 'Springe und drücke in der Luft ↓. Die Steine mit den goldenen Pfeilen brechen auf.'],
+  ['Bodenstampfer', 'Springe und drücke in der Luft ↓. Rissige Steine brechen auf.'],
   ['Weitsprung', 'Renn, halte ↓ und springe aus dem Rutschen: flach und besonders weit.'],
   ['Hochsprung', 'Springe sofort nach einem Bodenstampfer noch einmal: höher als sonst.'],
   ['Sprint', 'Halte beim Laufen Shift oder X. Mit vollem P-Balken springst du höher.'],
@@ -325,7 +325,10 @@ export default function GamePage() {
       // 'hud' fires on lives/coins/score changes AND on mute changes (engine
       // routes keyboard 'M' through this event so the icon stays in sync).
       setHud(engine.getStats());
-      setMuted(engine.isAudioMuted());
+      const m = engine.isAudioMuted();
+      setMuted(m);
+      // Der Schalter in den Einstellungen und der Ton-Knopf zeigen dasselbe.
+      setSettings(s => s.muted === m ? s : getSettings());
     });
     const offUnlock = engine.on('unlock', () => {
       setUnlocked(engine.getUnlockedLevels());
@@ -454,13 +457,10 @@ export default function GamePage() {
   }, [hud.lives]);
 
   // --- Action handlers (also bind for touch via pointerdown) ---
-  // Effektiver Freischalt-Stand: im Mathe-Modus die eigene, quiz-gesteuerte
-  // Progression (settings.mathUnlocked), sonst die normale Kampagne.
-  const effUnlocked = settings.mathMode ? settings.mathUnlocked : unlocked;
   const startLevel = (i: number) => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (i >= effUnlocked) return;
+    if (i >= unlocked) return;
     engine.startLevelByIndex(i);
     forceTick(n => n + 1);
   };
@@ -486,8 +486,6 @@ export default function GamePage() {
   // hineingehen. Durchfallen gibt es nicht.
   const onQuizPass = () => {
     const idx = engineRef.current?.currentLevelIndex ?? 0;
-    const next = Math.min(LEVELS.length, idx + 2);
-    applySettingsPatch({ mathUnlocked: Math.max(settings.mathUnlocked, next) });
     setShowQuiz(false);
     if (idx + 1 < LEVELS.length) nextLevel();
     else {
@@ -682,6 +680,7 @@ export default function GamePage() {
   const applySettingsPatch = (patch: Partial<Settings>) => {
     updateSettings(patch);
     setSettings(getSettings());
+    setMuted(getSettings().muted);
     audio.applyVolume();
     if (patch.quality !== undefined) handleResize();
     if (patch.webglPost !== undefined) applyPost(patch.webglPost);
@@ -1142,18 +1141,17 @@ export default function GamePage() {
             </div>
             <HomeHint/>
           </>) : (<>
-            <WorldMap key={activeProfile.id + effUnlocked + modal} hero={character} unlocked={effUnlocked} still={settings.reducedMotion} onStart={startLevel} onConcert={startConcert} onKey={onLevelKey} />
+            <WorldMap key={activeProfile.id + unlocked + modal} hero={character} unlocked={unlocked} still={settings.reducedMotion} onStart={startLevel} onConcert={startConcert} onKey={onLevelKey} />
             <div className="lm-foot">
               <button type="button" data-testid="button-change-hero" onClick={() => setCharPicked(false)}><AdventureIcon name="left"/>Figur wechseln</button>
               <button type="button" data-testid="button-grade" aria-label={`Schwierigkeit: ${grades[grade].label}. Ändern`} onClick={() => setModal('grade')}><AdventureIcon name="flame"/>{grades[grade].label}</button>
               <button type="button" data-testid="button-treehouse" onClick={() => { audio.playSfx('albumOpen'); setModal('treehouse'); }}><AdventureIcon name="house"/>Baumhaus<b className="lm-count">{getFriends().length}</b></button>
               <span className="lm-gap"/>
-              {!settings.mathMode && <div role="radiogroup" aria-label="Spielmodus">
-                {([['all', 'Alle Welten'], ['campaign', 'Reise']] as const).map(([mode, label]) => <button key={mode} type="button" role="radio" data-testid={`mode-${mode}`}
-                  aria-checked={(mode === 'all') === settings.unlockAllWorlds} onClick={() => applySettingsPatch({ unlockAllWorlds: mode === 'all' })}>{label}</button>)}
-              </div>}
+              <button type="button" role="switch" aria-checked={settings.unlockAllWorlds} data-testid="toggle-all-levels"
+                title="Alle Level sofort spielbar. Aus: Jede geschaffte Welt öffnet die nächste"
+                onClick={() => applySettingsPatch({ unlockAllWorlds: !settings.unlockAllWorlds })}><i/>Alle Level freischalten</button>
               <button type="button" role="switch" aria-checked={settings.mathMode} data-testid="toggle-math-mode" aria-label={`Mathe-Modus ${settings.mathMode ? 'an' : 'aus'}`}
-                title="Mathe-Modus: Nach jeder Welt öffnen Rechenaufgaben die nächste"
+                title="Mathe-Modus: Nach jeder Welt ein paar Rechenaufgaben"
                 onClick={() => applySettingsPatch({ mathMode: !settings.mathMode })}><i/>Mathe-Modus</button>
             </div>
           </>)}
@@ -1361,7 +1359,8 @@ export default function GamePage() {
         </ModalOverlay>
       )}
       {gameState === GameState.PLAYING && hud.concert && !hud.concert.done && !uiBlocked && engineRef.current && <JumpAnywhere engine={engineRef.current} onTap={() => vibrate(15)}/>}
-      {gameState === GameState.PLAYING && hud.concert?.done && <ConcertEnd show={hud.concert} hero={character} still={settings.reducedMotion} onAgain={() => startConcert(hud.concert!.n)} onMap={goLevelSelect}/>}
+      {gameState === GameState.PLAYING && hud.concert?.done && <ConcertEnd show={hud.concert} hero={character} still={settings.reducedMotion}
+        next={LEVELS[CONCERTS[hud.concert.n].after + 1]?.name} onNext={() => startLevel(CONCERTS[hud.concert!.n].after + 1)} onAgain={() => startConcert(hud.concert!.n)} onMap={goLevelSelect}/>}
       {settings.duo && gameState === GameState.PLAYING && !uiBlocked && <FunkelLayer canvas={canvasRef} />}
       {padNote && <div className="ld-note" role="status">{padNote}</div>}
 

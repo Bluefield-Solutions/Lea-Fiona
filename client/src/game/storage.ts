@@ -1,3 +1,4 @@
+import type { PadAction } from './gamepad';
 import { HEROES, WEARS, cleanOutfit, wanted, wareOf, type Hero, type Outfit } from './outfit';
 const KEY_V1 = 'lea_fiona_v1';
 const KEY_V2 = 'lea_fiona_v2';
@@ -91,6 +92,8 @@ export interface Settings {
   duo: boolean;
   /** Zu zweit: der erste Controller gehört Funkel statt der Figur. */
   duoSwap: boolean;
+  /** Controller: selbst gewählte Knöpfe, siehe gamepad.ts. Leer = wie ausgeliefert. */
+  padButtons: Partial<Record<PadAction, number>>;
 }
 
 /**
@@ -190,6 +193,7 @@ const DEFAULT_SETTINGS: Settings = {
   showGhost: true,
   duo: false,
   duoSwap: false,
+  padButtons: {},
   grillenDichte: 0.6,
   regenDichte: 0.6,
   stadtEffekte: 1.0,
@@ -313,6 +317,15 @@ function clamp01(n: unknown, dflt: number): number {
   return Math.min(1, Math.max(0, n));
 }
 
+function sanitizePad(v: unknown): Partial<Record<PadAction, number>> {
+  const out: Partial<Record<PadAction, number>> = {}, from = (v && typeof v === 'object') ? v as Record<string, unknown> : {};
+  for (const what of ['left', 'right', 'up', 'down', 'jump', 'power', 'run', 'super', 'dash', 'hook'] as const) {
+    const b = from[what];
+    if (typeof b === 'number' && Number.isInteger(b) && b >= 0 && b < 204) out[what] = b;
+  }
+  return out;
+}
+
 function sanitizeGrades(v: unknown): Partial<Record<Hero, number>> {
   const out: Partial<Record<Hero, number>> = {}, from = (v && typeof v === 'object') ? v as Record<string, unknown> : {};
   for (const hero of HEROES) if ([0, 1, 2, 3].includes(from[hero] as number)) out[hero] = from[hero] as number;
@@ -351,6 +364,7 @@ function sanitizeSettings(s: unknown): Settings {
     unlockAllWorlds: typeof o.unlockAllWorlds === 'boolean' ? o.unlockAllWorlds : DEFAULT_SETTINGS.unlockAllWorlds,
     duo: o.duo === true,
     duoSwap: o.duoSwap === true,
+    padButtons: sanitizePad(o.padButtons),
     showGhost: typeof o.showGhost === 'boolean' ? o.showGhost : DEFAULT_SETTINGS.showGhost,
     grillenDichte: typeof o.grillenDichte === 'number'
       ? Math.max(0, Math.min(1, o.grillenDichte)) : DEFAULT_SETTINGS.grillenDichte,

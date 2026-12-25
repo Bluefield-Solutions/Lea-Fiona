@@ -99,6 +99,8 @@ test('Funkel follows keys, the second controller and swaps seats', async ({ page
   const b = await friend(page);
   expect(b.x - a.x).toBeGreaterThan(90);
   await page.evaluate(() => { (window as Any).__plug(0); (window as Any).__plug(1); });
+  // Who presses first plays the hero.
+  await press(page, 0, 3); await press(page, 1, 3);
   await tilt(page, 1, 0, -1); await run(page, 25);
   const c = await friend(page), hero = await page.evaluate(() => (window as Any).__game.player.velX);
   expect(b.y - c.y).toBeGreaterThan(90); expect(hero).toBe(0);
@@ -180,4 +182,170 @@ test('finger and mouse lead Funkel, the thumb stick stays free', async ({ browse
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => (window as Any).__game.player.velX)).toBeGreaterThan(1);
   await phone.close();
+});
+
+test('the cross walks, runs and climbs, one button uses the best power', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => (window as Any).__plug(0));
+  await start(page);
+  const seen = await page.evaluate(() => {
+    const w = window as Any, g = w.__game, p = g.player, out: Any = {};
+    g.entities = []; p.invincibleTimer = 9999;
+    const hold = (b: number, on: boolean) => w.__hold(0, b, on), tap = (b: number) => { hold(b, true); g.testStep(3); hold(b, false); g.testStep(2); };
+    hold(15, true); g.testStep(50); out.walk = p.velX; hold(15, false); g.testStep(30);
+    tap(15); hold(15, true); g.testStep(50); out.run = p.velX; hold(15, false); g.testStep(40);
+    hold(14, true); g.testStep(30); out.left = p.velX; hold(14, false); g.testStep(40);
+    hold(12, true); g.testStep(8); out.upJumps = !p.onGround; hold(12, false); g.testStep(20);
+    hold(0, true); g.testStep(5); out.jump = !p.onGround; hold(0, false); g.testStep(80);
+    const row = Math.round((p.y + p.height) / 32), col = Math.floor((p.x + p.width / 2) / 32);
+    // B: nothing at hand is a dash, then the super power, then fire.
+    p.superCharges = 0; p.hasFire = false;
+    hold(1, true); g.testStep(2); out.dash = p.dashTimer > 0; hold(1, false); g.testStep(70);
+    p.superCharges = 1; hold(1, true); g.testStep(2); out.super = p.superCharges === 0 && p.superMoveTimer > 0; out.noDash = p.dashTimer === 0; hold(1, false); g.testStep(90);
+    p.superCharges = 1; p.hasFire = true; const n = g.entities.length;
+    hold(1, true); g.testStep(2); out.fire = g.entities.length > n && p.superCharges === 1; hold(1, false); g.testStep(60);
+    p.hasFire = false;
+    // A rope: up on the cross climbs, down comes back.
+    for (let r = row - 9; r < row; r++) g.level.tiles[r][col] = 41;
+    p.resetMovement(); p.x = (col + .5) * 32 - p.width / 2; p.y = row * 32 - p.height; g.testStep(4);
+    const y = p.y; hold(12, true); g.testStep(30); out.climb = y - p.y; hold(12, false);
+    const top = p.y; hold(13, true); g.testStep(12); out.down = p.y - top; hold(13, false);
+    return out;
+  });
+  expect(seen.walk).toBeGreaterThan(1); expect(seen.run).toBeGreaterThan(seen.walk + .8); expect(seen.left).toBeLessThan(-1);
+  expect(seen.climb).toBeGreaterThan(30); expect(seen.down).toBeGreaterThan(8);
+  expect(seen).toMatchObject({ upJumps: false, jump: true, dash: true, super: true, noDash: true, fire: true });
+});
+
+test('buttons can be chosen, and an old pad with its own cross works too', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('button-quick-settings').click();
+  await page.getByTestId('quick-settings-full').click();
+  await expect(page.getByTestId('pad-panel')).toContainText('anstecken');
+  await page.evaluate(() => (window as Any).__plug(0));
+  await expect(page.getByTestId('pad-jump')).toHaveText('A');
+  await expect(page.getByTestId('pad-power')).toHaveText('B');
+  // Chosen with the pad itself: the A that opened the line does not count.
+  await page.getByTestId('pad-jump').focus();
+  await press(page, 0, 0);
+  await expect(page.getByTestId('pad-jump')).toContainText('Jetzt');
+  await press(page, 0, 1);
+  // Two jobs never share a button.
+  await expect(page.getByTestId('pad-jump')).toHaveText('B');
+  await expect(page.getByTestId('pad-power')).toHaveText('A');
+  await expect(page.getByTestId('settings-overlay')).toBeVisible();
+  await page.reload(); await page.waitForFunction(() => !!(window as Any).__game);
+  await page.evaluate(() => (window as Any).__plug(0));
+  await start(page);
+  const off = (b: number) => page.evaluate(b => { const w = window as Any, g = w.__game; g.entities = []; w.__hold(0, b, true); g.testStep(5); const up = !g.player.onGround; w.__hold(0, b, false); g.testStep(80); return up; }, b);
+  expect(await off(0)).toBe(false); expect(await off(1)).toBe(true);
+  // Direct input: no layout, the cross is one number on the tenth axis.
+  const old = await page.evaluate(() => {
+    const w = window as Any, g = w.__game, p = g.player, pad = w.__pads[0];
+    pad.mapping = ''; pad.axes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 3.28]; g.testStep(40); const rest = p.velX;
+    pad.axes[9] = -1 + 2 * 2 / 7; g.testStep(30); const right = p.velX; pad.axes[9] = 3.28; g.testStep(40);
+    pad.axes[9] = -1 + 6 * 2 / 7; g.testStep(30); return { rest, right, left: p.velX };
+  });
+  expect(Math.abs(old.rest)).toBeLessThan(.1); expect(old.right).toBeGreaterThan(1); expect(old.left).toBeLessThan(-1);
+});
+
+test('a device that is no controller never takes the place of the hero', async ({ page }) => {
+  // Windows names headsets and receivers as pads too, often before the real one.
+  for (const duo of [false, true]) {
+    await open(page, { duo });
+    await page.evaluate(() => { const w = window as Any; w.__plug(0); w.__pads[0].mapping = ''; w.__pads[0].axes = [-1, -1, 0, 0]; w.__plug(1); });
+    await pictures(page);
+    await press(page, 1, 15);
+    await start(page);
+    const seen = await page.evaluate(() => {
+      const w = window as Any, g = w.__game; g.entities = [];
+      g.testStep(20); const rest = g.player.velX;
+      w.__hold(1, 15, true); g.testStep(40); const walk = g.player.velX; w.__hold(1, 15, false); g.testStep(30);
+      w.__hold(1, 0, true); g.testStep(5); return { rest, walk, air: !g.player.onGround };
+    });
+    expect(seen.rest).toBe(0); expect(seen.walk).toBeGreaterThan(1); expect(seen.air).toBe(true);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
+test('every direction and button can be learned, on a pad nobody knows', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('button-quick-settings').click();
+  await page.getByTestId('quick-settings-full').click();
+  await page.evaluate(() => { const w = window as Any; w.__plug(0); w.__pads[0].mapping = ''; w.__pads[0].id = 'USB Gamepad (Vendor: 0079)'; w.__pads[0].axes = [0, 0, -1, 0, 0]; });
+  await press(page, 0, 9);
+  await expect(page.getByTestId('pad-live')).toContainText('USB Gamepad');
+  await page.getByTestId('pad-all').click();
+  // The next line has to be asked for before the next press comes.
+  const asked = (name: string) => expect(page.getByTestId('pad-all')).toContainText(name);
+  const axis = async (i: number, v: number) => {
+    await page.evaluate(([i, v]) => { const w = window as Any; w.__was = w.__pads[0].axes[i]; w.__pads[0].axes[i] = v; }, [i, v]);
+    await page.waitForTimeout(90); await pictures(page);
+    await page.evaluate(i => { const w = window as Any; w.__pads[0].axes[i] = w.__was; }, i);
+    await pictures(page); await pictures(page);
+  };
+  await page.waitForTimeout(100);
+  // The cross sits on axes 4 and 5, the wrong way round for left and right.
+  await asked('Links'); await axis(3, 1); await asked('Rechts'); await axis(3, -1); await asked('Hoch'); await axis(4, -1); await asked('Runter'); await axis(4, 1);
+  for (const [b, name] of [[2, 'Springen'], [1, 'Kraft'], [3, 'Rennen'], [0, 'Superkraft'], [5, 'Sausen'], [4, 'Greifhaken']] as const) { if (b !== 4) await asked(name); await page.waitForTimeout(120); await press(page, 0, b); }
+  await expect(page.getByTestId('pad-all')).toHaveText('Alle nacheinander');
+  await expect(page.getByTestId('pad-left')).toHaveText('Achse 4 +');
+  await expect(page.getByTestId('pad-jump')).toHaveText('Knopf 3');
+  await expect(page.getByTestId('pad-power')).toHaveText('Knopf 2');
+  await start(page);
+  const seen = await page.evaluate(() => {
+    const w = window as Any, g = w.__game, pad = w.__pads[0]; g.entities = [];
+    pad.axes[3] = -1; g.testStep(40); const right = g.player.velX; pad.axes[3] = 0; g.testStep(40);
+    pad.axes[3] = 1; g.testStep(40); const left = g.player.velX; pad.axes[3] = 0; g.testStep(40);
+    pad.axes[4] = 1; g.testStep(4); const duck = g.input.down; pad.axes[4] = 0; g.testStep(4);
+    w.__hold(0, 2, true); g.testStep(5); return { right, left, duck, air: !g.player.onGround };
+  });
+  expect(seen.right).toBeGreaterThan(1); expect(seen.left).toBeLessThan(-1); expect(seen).toMatchObject({ duck: true, air: true });
+});
+
+test('sound: a controller alone asks for one click, then the world has its music', async ({ page }) => {
+  // The strict browser: only mouse, key or finger open the sound.
+  await page.addInitScript(() => {
+    const w = window as Any, real = AudioContext.prototype.resume, state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!;
+    window.addEventListener('pointerdown', e => { if (e.isTrusted) w.__open = true; }, true);
+    Object.defineProperty(BaseAudioContext.prototype, 'state', { get() { return w.__open && w.__woken ? state.call(this) : 'suspended'; } });
+    AudioContext.prototype.resume = function () { if (!w.__open) return new Promise(() => {}); w.__woken = true; return real.call(this); };
+  });
+  await open(page);
+  await page.evaluate(() => (window as Any).__plug(0));
+  await pictures(page);
+  await press(page, 0, 15);
+  await expect(page.locator('.ld-note')).toContainText('Für den Ton');
+  await page.evaluate(() => { const g = (window as Any).__game; g.selectedCharacter = 'lea'; g.startLevelByIndex(0); });
+  await page.waitForFunction(() => (window as Any).__game.state === 'playing');
+  const sound = () => page.evaluate(() => { const a = (window as Any).__audio; return { on: a.running, song: a.music?.name ?? null, plays: !!a.music?.playing }; });
+  expect((await sound()).on).toBe(false);
+  await page.mouse.click(640, 200);
+  await expect.poll(sound, { timeout: 15000 }).toEqual({ on: true, song: 'jungle', plays: true });
+  // Put to sleep by the system: the next gesture wakes it.
+  await page.evaluate(() => { (window as Any).__woken = false; });
+  expect((await sound()).on).toBe(false);
+  await page.mouse.click(640, 200);
+  await expect.poll(async () => (await sound()).on).toBe(true);
+});
+
+test('sound: every switch shows the same, and on is on', async ({ page }) => {
+  await open(page);
+  const gain = () => page.evaluate(() => (window as Any).__audio.musicGain.gain.value);
+  await page.evaluate(() => { const g = (window as Any).__game; g.selectedCharacter = 'lea'; g.startLevelByIndex(0); });
+  await page.waitForFunction(() => (window as Any).__game.state === 'playing');
+  await page.evaluate(() => (window as Any).__game.togglePause());
+  await page.getByTestId('button-mute-pause').click();
+  await expect(page.getByTestId('button-mute-pause')).toHaveText('Ton an');
+  await expect.poll(gain).toBe(0);
+  await page.evaluate(() => (window as Any).__game.returnToTitle());
+  await page.getByTestId('button-quick-settings').click();
+  await expect(page.getByTestId('quick-sound')).not.toBeChecked();
+  await page.getByTestId('quick-sound').click();
+  await expect.poll(gain).toBeGreaterThan(.1);
+  await page.getByTestId('quick-sound').click();
+  await page.evaluate(() => (window as Any).__game.startLevelByIndex(0));
+  await page.waitForFunction(() => (window as Any).__game.state === 'playing');
+  await page.evaluate(() => (window as Any).__game.togglePause());
+  await expect(page.getByTestId('button-mute-pause')).toHaveText('Ton an');
 });

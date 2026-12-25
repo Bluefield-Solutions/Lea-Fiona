@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PAD, PadReader, pads } from '../../game/gamepad';
+import { learning, PAD, padButtons, padPlan, PadReader, pads, usedPads } from '../../game/gamepad';
 
 // Every menu works with a controller: the stick moves from button to button,
 // A presses, B goes back. Nothing in the menus has to know about it.
@@ -52,27 +52,33 @@ export function usePadMenu(){
     const tick=()=>{
       raf=pads().length?requestAnimationFrame(tick):0;
       const root=stage();
-      const state=[0,1].map(i=>reader.read(i)).filter(s=>s!==null);
-      if(!root){scene=null;return;}
+      // A and B are printed on a pad with a known layout, and in menus they stay
+      // what they are. Any other pad uses the buttons chosen for it.
+      const mine=padButtons(),all=pads().map(p=>[p,reader.read(p,p.mapping==='standard'?padPlan:mine)!] as const);
+      // All are read, so that the very first press counts; only pads in use are heard.
+      const used=usedPads(),state=used.map(p=>all.find(([q])=>q.index===p.index)![1]);
+      const hit=(known:number,chosen:number)=>state.some((s,i)=>s.press[used[i].mapping==='standard'?known:chosen]);
+      if(!root||learning.on){scene=null;return;}
       if(root!==scene){scene=root;last='wait';}
       const x=state.find(s=>Math.abs(s.x)>.5)?.x??0,y=state.find(s=>Math.abs(s.y)>.5)?.y??0;
       const way=Math.abs(x)>Math.abs(y)?x>0?'r':'l':y>0?'d':y<0?'u':'';
       if(way!==last&&last!=='wait'){last=way;wait=24;if(way)move(root,way);}
       else if(way&&last!=='wait'&&--wait<0){wait=8;move(root,way);}
       if(!way)last='';
-      if(state.some(s=>s.press[PAD.a])){
+      if(hit(PAD.a,mine.jump)){
         const now=document.activeElement as HTMLElement|null;
         if(now&&root.contains(now)&&now.matches(want))now.click();else go(root,0,1);
-      }else if(state.some(s=>s.press[PAD.b]))back(root);
+      }else if(hit(PAD.b,mine.power))back(root);
     };
     const move=(root:HTMLElement,w:string)=>{document.documentElement.classList.add('has-pad');go(root,w==='r'?1:w==='l'?-1:0,w==='d'?1:w==='u'?-1:0);};
     const say=(t:string)=>{setNote(t);window.clearTimeout(timer);timer=window.setTimeout(()=>setNote(''),4200);};
-    const on=()=>{say(pads().length>1?'Zweiter Controller ist da':'Controller ist da');if(!raf)raf=requestAnimationFrame(tick);};
+    const on=()=>{say(usedPads().length>1?'Zweiter Controller ist da':'Controller ist da');if(!raf)raf=requestAnimationFrame(tick);};
     const off=()=>{say('Controller getrennt');reader.forget();};
+    const silent=()=>say('Für den Ton einmal mit der Maus klicken');
     const mouse=()=>document.documentElement.classList.remove('has-pad');
-    window.addEventListener('gamepadconnected',on);window.addEventListener('gamepaddisconnected',off);window.addEventListener('pointerdown',mouse,true);
+    window.addEventListener('lf-silent',silent);window.addEventListener('gamepadconnected',on);window.addEventListener('gamepaddisconnected',off);window.addEventListener('pointerdown',mouse,true);
     if(pads().length)raf=requestAnimationFrame(tick);
-    return()=>{cancelAnimationFrame(raf);window.clearTimeout(timer);window.removeEventListener('gamepadconnected',on);window.removeEventListener('gamepaddisconnected',off);window.removeEventListener('pointerdown',mouse,true);};
+    return()=>{cancelAnimationFrame(raf);window.clearTimeout(timer);window.removeEventListener('lf-silent',silent);window.removeEventListener('gamepadconnected',on);window.removeEventListener('gamepaddisconnected',off);window.removeEventListener('pointerdown',mouse,true);};
   },[]);
   return note;
 }

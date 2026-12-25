@@ -19,7 +19,6 @@ import type { Renderer } from '../renderer';
 import { TileType, type ThemeName } from '../constants';
 import { LOOKS } from './look';
 import { lip, ribbon, sink } from './ground';
-import { down } from './objects';
 
 const themes = [
   'plush','forest','cave','sky','beach','australia','volcano','ice','castle',
@@ -260,8 +259,13 @@ export function ledge(c:CanvasRenderingContext2D,theme:string,x:number,y:number,
   c.fillStyle='#100c2470';c.fillRect(x,y+h-3.4,w,3.4);
   c.lineWidth=3;c.strokeStyle=LOOKS[theme as ThemeName].line;c.stroke();
   lip(c,theme as ThemeName,x,y,w,trim);
+  // No arrow: a few hairline cracks are all that gives it away.
   if (breakable) {
-    down(c,x+w/2,y+h/2+1,20);
+    const at=(u:number,v:number)=>[x+w*u,y+h*v] as const,k=seed%3*.05;
+    c.lineWidth=1.4;c.lineCap='round';c.strokeStyle='#12091f9c';c.beginPath();
+    c.moveTo(...at(.5+k,.08));c.lineTo(...at(.43+k,.34));c.lineTo(...at(.58,.52));c.lineTo(...at(.49,.82));
+    c.moveTo(...at(.43+k,.34));c.lineTo(...at(.24,.44));c.moveTo(...at(.58,.52));c.lineTo(...at(.78-k,.62));
+    c.stroke();
   }
   c.restore();
   return true;
@@ -322,6 +326,5 @@ export function pipeMarker(r:Renderer,x:number,y:number,depth:number){
   const base=c.createLinearGradient(0,depth-7,0,depth+48);
   base.addColorStop(0,'#18152900');base.addColorStop(1,'#181529');
   c.fillStyle=base;c.fillRect(-32,depth-7,64,55);
-  down(c,0,38+1.8*Math.sin(r.poseTime*.1),22);
   c.restore();
 }

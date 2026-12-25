@@ -20,7 +20,7 @@ test('title, shop, level, pause and water each have their sound', async ({ page 
   await expect.poll(music, { timeout: 15000 }).toMatchObject({ name: 'shop', playing: true });
   await page.getByTestId('button-shop-close').click();
   await expect.poll(music).toMatchObject({ name: 'title', playing: true });
-  await page.getByTestId('mode-all').click();
+  await page.getByTestId('toggle-all-levels').click();
   await page.getByTestId('button-level-2').click();
   await expect.poll(music, { timeout: 15000 }).toMatchObject({ name: 'forest', playing: true, held: false });
   const beats = await page.evaluate(() => { const a = (window as any).__audio; const m = a.music; return { beat: a.beat('forest', 0), chord: m.chord('forest', 0), end: m.chord('forest', 95.9) }; });

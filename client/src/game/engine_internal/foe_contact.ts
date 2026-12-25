@@ -75,39 +75,51 @@ export function touchFoe(g:GameEngine,e:Foe){
   playerHit(g,e);
 }
 
+/** Where the skull of a boss begins: a little below the top of its box, which
+ *  also holds a raised arm or a crown. */
+const skull=(b:Boss)=>b.y+b.height*.1;
+
+/** Off the head in a clean arc: from the skull, up, and away from its middle,
+ *  so that nobody comes down on the same spot again and again. */
+function vault(g:GameEngine,b:Boss,x:number){
+  const p=g.player,middle=p.x+p.width/2,feet=skull(b);
+  if(p.y+p.height>feet&&g.fits(p.x+p.footInset,feet-p.height,p.width-2*p.footInset,p.height))p.y=feet-p.height;
+  playerBounceFromStomp(g);
+  const way=Math.abs(middle-x)>5?Math.sign(middle-x):p.velX?Math.sign(p.velX):p.direction;
+  p.velX=way*Math.max(3.4,p.velX*way>0?Math.min(6,Math.abs(p.velX)):0);
+  p.airControlLockTimer=Math.max(p.airControlLockTimer,7);
+}
+
 function touchBoss(g:GameEngine,b:Boss){
-  const p=g.player,x=b.x+b.width/2,pan=g.panForWorldX(x);
-  if(b.act==='sleep'||b.act==='intro'){
-    if(p.velY>0 && isStompHit(g,b)){playerBounceFromStomp(g);audio.playSfx('bounceBoost',pan);}
-    return;
-  }
+  const p=g.player,x=b.x+b.width/2,pan=g.panForWorldX(x),middle=p.x+p.width/2;
+  // A real jump on the head: coming down faster than the boss itself, with the
+  // soles still above its brow a moment ago, and over the body, not beside it.
+  const fall=p.velY-b.velY,before=p.y+p.height-Math.max(0,fall);
+  const above=p.velY>0 && fall>0 && before<=b.y+b.height*.34 && Math.abs(middle-x)<b.width*.5+p.width*.3;
   // A special move lands one hit, never more.
-  const special=p.superMoveTimer>0 && !p.superHitLanded && b.hitStun<=0;
-  // Falling onto the upper third always counts as from above.
-  const above=p.velY>0 && (isStompHit(g,b)||p.y+p.height<b.y+b.height*.36);
+  const special=p.superMoveTimer>0 && !p.superHitLanded && b.hitStun<=0 && b.act!=='sleep' && b.act!=='intro';
   if(!special && !above){
     // The body that hurts is smaller than the painted one.
     const near=p.x+p.width-9>b.x+b.width*.15 && p.x+9<b.x+b.width*.85 && p.y+p.height>b.y+b.height*.32;
     if(near && !b.open)playerHit(g,b);
     return;
   }
-  if(!special && !b.weak){
-    // Bounces off. A word tells what to wait for, but not every time.
-    playerBounceFromStomp(g);
-    audio.playSfx('shieldBlock',pan);g.spawnSparks(p.x+p.width/2,b.y);
-    if(b.hitStun<=0 && b.hints++%3===0)g.particles.push(g.acquireFloatingText(x-60,b.y-44,'Warte auf die Sterne!',1.05));
+  // Every jump on the head costs a life. Only right after a hit, and before the
+  // fight has begun, it is just a bounce.
+  if(!special && (b.hitStun>0||b.act==='sleep'||b.act==='intro')){
+    vault(g,b,x);audio.playSfx('bounceBoost',pan);
     return;
   }
   if(special)p.superHitLanded=true;
   const down=b.stomp();
-  if(p.velY>0)playerBounceFromStomp(g);
+  if(above)vault(g,b,x);
   audio.playSfx('bossHit',pan);audio.duckMusic();
+  g.hitStopFrames=Math.max(g.hitStopFrames,down?8:5);
   g.shakeCamera(down?9:6,down?22:12);g.addImpactZoom(down?.07:.05);
-  g.spawnStompParticles(p.x+p.width/2,b.y);g.spawnSparks(p.x+p.width/2,b.y);
+  g.spawnStompParticles(middle,skull(b));g.spawnSparks(middle,skull(b));
   if(!down)return;
   applyStompCombo(g,ENEMY_KILL_SCORE*6,b);
   b.hitFlash=10;
-  g.hitStopFrames=Math.max(g.hitStopFrames,8);
   for(const m of g.entities)if('look' in m)m.alive=false;
   g.spawnStarParticles(x,b.y+b.height*.4);
   g.announce(b.who.win);

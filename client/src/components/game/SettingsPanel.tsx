@@ -1,5 +1,6 @@
 import type { Settings } from '../../game/storage';
 import { AdventureIcon } from './AdventureIcon';
+import { PadPanel } from './PadPanel';
 
 type SettingsProps = {
   settings: Settings;
@@ -29,6 +30,7 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
   return (
     <div data-testid="settings-panel" style={{ textAlign: 'left', marginBottom: 12 }}>
       <ControlChoice settings={settings} onChange={onChange} />
+      <PadPanel settings={settings} onChange={onChange} />
       <SliderRow
         testId="slider-music-volume"
         label="Musik"
@@ -122,26 +124,15 @@ export function SettingsPanel({ settings, onChange }: SettingsProps) {
         Tipp: „Unverwundbar" verhindert Schaden durch Gegner und Fallen — ideal
         für die Kleinsten. Bei einem Sturz geht es sanft am Checkpoint weiter.
       </div>
-      {/* Fix B-12: Der Test-/Dev-Schalter „Alle Welten freischalten" ist im
-          ausgelieferten Spiel ausgeblendet (kein „(Test)"-Schalter im Player-
-          UI). In der Entwicklungs-Umgebung oder mit URL-Anker #dev bleibt er
-          erreichbar, damit späte Welten weiter getestet werden können. */}
-      {DEV_UNLOCK_VISIBLE && (
-        <ToggleRow
-          testId="toggle-unlock-all-worlds"
-          label="Alle Welten freischalten (Dev)"
-          checked={settings.unlockAllWorlds}
-          onChange={(v) => onChange({ unlockAllWorlds: v })}
-        />
-      )}
+      <ToggleRow
+        testId="toggle-unlock-all-worlds"
+        label="Alle Level freischalten"
+        checked={settings.unlockAllWorlds}
+        onChange={(v) => onChange({ unlockAllWorlds: v })}
+      />
     </div>
   );
 }
-
-// Nur in Dev-Builds oder mit #dev im URL-Anker sichtbar (Release-UI bleibt sauber).
-const DEV_UNLOCK_VISIBLE: boolean =
-  (typeof import.meta !== 'undefined' && !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV)
-  || (typeof window !== 'undefined' && window.location.hash.toLowerCase().includes('dev'));
 
 function SectionHeader({ title }: { title: string }) {
   return <h3 className="lf-head">{title}</h3>;

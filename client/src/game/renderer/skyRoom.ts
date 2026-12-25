@@ -2,7 +2,7 @@ import type { GameEngine } from '../engine';
 import type { Room } from '../course/hideout';
 import { holeW } from '../course/hideout';
 import { TILE_SIZE as U, TileType as T, type ThemeName } from '../constants';
-import { objectTile, put, size, turn } from './objects';
+import { objectTile, put, size } from './objects';
 import { glow } from './vista';
 import { glint } from './scenery';
 
@@ -46,7 +46,6 @@ export function skyRoom(g:GameEngine,room:Room){
   }
   for(const s of [-1,1])at(hx+s*(holeW*U/2+28),F+12,1.25,1);
   c.globalAlpha=1;
-  c.save();c.translate(hx,F-22+4*Math.sin(t*.09));c.scale(1,-1);turn(c,'arrow',0,0,0,.95);c.restore();
   // Steps, springs and blocks.
   const {c:c0,r:r0}=h.at,tiles=g.level.tiles;
   for(let y=r0;y*U<room.bottom;y++)for(let x=c0;x*U<room.right;x++){

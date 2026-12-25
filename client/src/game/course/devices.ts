@@ -28,6 +28,14 @@ function shove(g:GameEngine,p:Player,dx:number){
   if(g.fits(p.x+p.footInset+dx,p.y,p.width-2*p.footInset,p.height))p.x+=dx;
 }
 
+/** A machine takes the hero in: standing at full height, holding on to nothing.
+ *  Without this whoever came in ducking stayed small for the rest of the way. */
+export function takeIn(p:Player){
+  if(p.isDucking)p.performUnduck();
+  p.wantsUnduck=p.isSliding=p.isGroundPounding=p.isJumping=p.isClimbing=p.isSwinging=p.isVineSwinging=p.grappleActive=false;
+  p.vineAim=null;p.vineCarry=p.dashTimer=0;p.flight=null;
+}
+
 // ---- Barrels -------------------------------------------------------------
 /** Shoots the hero along a straight line to the next one or to a landing. */
 export class Barrel extends Device {
@@ -39,13 +47,16 @@ export class Barrel extends Device {
     this.ticks=Math.max(6,Math.round(Math.hypot(tx-x,ty-y)/speed)-1);
   }
   reset(){this.inside=this.pop=this.ready=0;}
+  /** The lowest barrels hang just above the ground. A tall hero would stand in
+   *  it with both feet, and the shot would end before it began. */
+  private hold(p:Player){p.x=this.x-p.width/2;p.y=this.y-Math.max(p.height/2,p.height-36);}
   before(g:GameEngine,p:Player){
     if(this.pop>0)this.pop--;
     if(this.ready>0)this.ready--;
     if(this.swing)this.angle=this.aim+this.swing*Math.sin(g.levelFrame*.052);
     if(!this.inside)return;
-    p.velX=p.velY=0;p.x=this.x-p.width/2;p.y=this.y-p.height/2;
-    p.onGround=false;p.hasDoubleJumped=true;p.isGroundPounding=false;
+    this.hold(p);
+    p.velX=p.velY=0;p.concealed=true;p.onGround=false;p.hasDoubleJumped=true;p.isGroundPounding=false;
     this.inside++;
     const straight=!this.swing||Math.abs(this.angle-this.aim)<.045;
     const press=g.input.jumpPressed&&this.inside>9;
@@ -64,15 +75,14 @@ export class Barrel extends Device {
   after(_g:GameEngine,p:Player){
     if(this.inside||this.ready||p.isClimbing||!near(p,this.x,this.y,17))return;
     this.inside=1;this.pop=10;
-    p.flight=null;p.concealed=true;p.velX=p.velY=0;
-    p.x=this.x-p.width/2;p.y=this.y-p.height/2;
-    p.isDucking=p.isSliding=false;
+    takeIn(p);p.concealed=true;p.velX=p.velY=0;
+    this.hold(p);
     audio.playSfx('blockHit',0,.8);
   }
 }
 
 // ---- Rides ---------------------------------------------------------------
-export type Skin='cart'|'wagon'|'log'|'comet'|'sled'|'balloon'|'roo'|'dragon'|'leaf'|'cloud'|'shell'|'gondola';
+export type Skin='cart'|'wagon'|'cuddle'|'log'|'comet'|'sled'|'balloon'|'roo'|'dragon'|'leaf'|'cloud'|'shell'|'gondola';
 /** Turns the ride over: from and to are points of the way, the rest is the circle of the rail. */
 export type Loop={from:number;to:number;x:number;y:number;r:number;drift:number};
 /** A way with everything that belongs to it. bare: legs without a rail, flown through the air. */
@@ -85,6 +95,8 @@ export class Ride extends MovingPlatform {
   line=0;
   /** Lean of the car on the rail, and whether it hangs in a loop with a rider strapped in. */
   tilt=0;looping=false;strapped=false;
+  /** Ticks the car trembles at the end of a broken rail before it plunges, 0 for a car that stays. */
+  drop=0;sinking=0;
   lengths:number[];total:number;way:[number,number][];
   readonly home0:[number,number];
   constructor(way:[number,number][],tiles:number,public skin:Skin,public pace:number,public hop=0,public lead=16,
@@ -102,7 +114,7 @@ export class Ride extends MovingPlatform {
   }
   board(){if(!this.going&&!this.done)this.going=1;}
   home(){
-    this.going=this.at=this.done=this.tilt=0;this.looping=this.strapped=false;this.choose(0);
+    this.going=this.at=this.done=this.tilt=this.sinking=0;this.looping=this.strapped=false;this.choose(0);
     [this.x,this.y]=this.home0;this.prevX=this.x;this.prevY=this.y;
   }
   /** Leg of the way at a distance, and how far along it. */
@@ -123,6 +135,15 @@ export class Ride extends MovingPlatform {
   update(){
     this.prevX=this.x;this.prevY=this.y;
     if(this.done){this.done++;return;}
+    if(this.sinking){
+      // Trembles, gives a jolt, and is gone. Time enough to leap to the next one.
+      const t=++this.sinking-this.drop,[x,y]=this.spot(this.total);
+      this.x=x+(t<0?Math.sin(this.sinking*1.9)*(1+1.6*this.sinking/this.drop):0);
+      this.y=t<0?y+2.5*this.sinking/this.drop:this.y+Math.min(12,t*.34);
+      this.tilt=t<0?0:Math.min(.7,t*.018);
+      if(t>95)this.done=1;
+      return;
+    }
     if(!this.going)return;
     this.going++;
     this.at=Math.min(this.total,this.at+this.speedNow);
@@ -130,7 +151,7 @@ export class Ride extends MovingPlatform {
     this.x=x;this.y=y-(this.hop?this.hop*Math.abs(Math.sin(this.at/this.span*Math.PI)):0);
     this.looping=!!now.loops?.some(q=>i>=q.from&&i<q.to);
     this.tilt=now.tilt?now.tilt[i]+(now.tilt[i+1]-now.tilt[i])*u:0;
-    if(this.at>=this.total){this.done=1;this.going=0;this.tilt=0;this.looping=false;}
+    if(this.at>=this.total){if(this.drop)this.sinking=1;else this.done=1;this.going=0;this.tilt=0;this.looping=false;}
   }
   get span(){return this.total/Math.max(1,Math.round(this.total/210));}
 }
@@ -452,7 +473,7 @@ export class Tube extends Device {
   after(g:GameEngine,p:Player){
     if(this.at<0){
       if(this.ready||p.flight||p.concealed||p.tilt||!near(p,this.way[0][0],this.way[0][1],14))return;
-      this.at=0;this.pulse=12;p.isDucking=p.isSliding=false;
+      this.at=0;this.pulse=12;takeIn(p);
       audio.playSfx('slide',g.panForWorldX(this.way[0][0]),.8);
     }
     this.at+=this.pace*Math.min(1,.45+this.at/160);

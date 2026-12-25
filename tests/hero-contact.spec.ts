@@ -46,7 +46,7 @@ test('resolve a single contact at corners, springs, walls and ramp seams', async
       for(const dir of [-1,1]){
         clear();
         for(let r=1;r<10;r++)world.setTile(10,r,1);
-        place(dir>0?290:382,185,dir*8,1.5);
+        place(dir>0?316-p.width/2:356+p.width/2,185,dir*8,1.5);
         for(let i=0;i<6;i++){
           p.velX=dir*8;
           p.isWallSliding=true;

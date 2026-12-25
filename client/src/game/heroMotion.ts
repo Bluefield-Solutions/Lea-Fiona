@@ -1,4 +1,5 @@
 import type { Player } from './entities/player';
+import { BODY } from './constants';
 
 // Period is the distance between two plants of the same shoe at a sprint.
 // Body dynamics are cosmetic. Everyone has exactly the same reach in a level.
@@ -29,7 +30,7 @@ export class Pose {
   leap=0; glide=0; brace=0; impact=0; push=0; stroke=0; rope=0;
   recoil=0; drive=0; coast=0; twist=0;
   balance=0; idle=0; wave=0; delight=0; load=0;
-  spring=0; hair=0; cloth=0; tress=0; glance=0; size=1;
+  spring=0; hair=0; cloth=0; tress=0; glance=0; size=BODY;
   // Turning round and tricks. All angles unwind to zero.
   yaw=0; spin=0; flip=0; tuck=0; twirl=0; sway=0;
   // Which take-off: from a stand, or one of the running jumps.
@@ -336,7 +337,7 @@ export class HeroMotion {
     if(headHit)this.velocity=1.6;
     this.velocity=(this.velocity-s.spring*.24)*.67;
     s.spring=clamp(s.spring+this.velocity,-3,6);
-    s.size=mix(s.size,p.isPoweredUp?1.175:1,.24);
+    s.size=mix(s.size,BODY*(p.isPoweredUp?1.175:1),.24);
     this.ease('pace',speed,speed>s.pace?style.settle:.34,1,.6);
     // The first step from a stand pushes off with the foot that is behind.
     if(walking && s.gait<.03 && s.air<.05 && !landed)
