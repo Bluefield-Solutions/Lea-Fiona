@@ -34,6 +34,12 @@ export const dice=()=>{
 export type Habit='charge'|'beat'|'pounce'|'flit'|'gust'|'dig'|'whistle'|'doze'|'armour'|'hide'|'snow'|'lob'
   |'boo'|'puff'|'moon'|'snap'|'roll'|'bounce'|'scan'|'glide'|'pack'|'swoop'|'dash'|'hop';
 
+/** How much larger an enemy is than the measure it was built with. The small
+ *  ones stand at about three fifths of a hero, the big ones eye to eye. Plants
+ *  belong to their pipes, bosses and giants have a size of their own. */
+const fixed=new Set([EntityType.BOSS,EntityType.PIRANHA,EntityType.BIG_BOO,EntityType.BANZAI_BILL]);
+export const grown=(type:EntityType,h:number)=>fixed.has(type)?1:h<=30?1.34:h<=40?1.24:1.14;
+
 /** Everything that walks, hops or flies against the hero. */
 export class Foe extends Entity {
   isDead=false;deadTimer=0;deadFor=34;
@@ -68,7 +74,9 @@ export class Foe extends Entity {
   get still(){return this.pause>0||this.windupTimer>0||this.dizzy>0||this.stunTimer>0||this.stagger>5||this.asleep;}
 
   constructor(x:number,y:number,w:number,h:number,type:EntityType,public speed=0){
-    super(x,y,w,h,type);
+    // Grows from the soles and to both sides, so it stands where it was put.
+    const k=grown(type,h);
+    super(x-w*(k-1)/2,y-h*(k-1),w*k,h*k,type);
     this.direction=Direction.LEFT;
     this.velX=-speed;
   }
@@ -306,7 +314,8 @@ export class Koopa extends Foe {
     this.windupTimer=this.strike=this.pause=0;
     if(this.isShell){this.shellMoving=!this.shellMoving;if(!this.shellMoving)this.velX=0;return false;}
     this.isShell=true;this.habit=null;this.patrol=undefined;
-    this.velX=0;this.height=24;this.y+=12;
+    const flat=24*1.24;
+    this.velX=0;this.y+=this.height-flat;this.height=flat;
     return true;
   }
   kick(dir:Direction){

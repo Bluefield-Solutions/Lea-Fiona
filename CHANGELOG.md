@@ -3,6 +3,29 @@
 Jede Zeile = ein akzeptierter, im Browser beurteilter Stand (Git-Tag `vN`).
 Baseline dieser Arbeitsphase: **v259**. Einträge mit Datum tragen keinen Git-Tag.
 
+## 25.12.2026: Controller, Ton und Rückmeldungen aus dem ersten Spielen (umgesetzt, nicht freigegeben)
+- **Kraft-Knopf B** am Controller: Feuer, wenn die Figur Feuer hat, sonst eine Superkraft-Ladung, sonst Sausen. Vorher tat B ohne Feuerblume nichts.
+- **Steuerkreuz**: zweimal in eine Richtung tippen und halten heißt rennen, wie auf der Tastatur. Hoch und runter klettern an Seil und Ranke.
+- **Fehler behoben**: Der Controller bediente die Menüs, aber nicht die Figur. Das Spiel hörte nur auf das erste Gerät, das der Browser nannte. Windows nennt oft noch andere, etwa ein Headset oder einen Empfänger. Jetzt zählt der Controller, an dem jemand drückt.
+- **Knöpfe und Richtungen einlernen**: Einstellungen, Abschnitt „Controller“. Zeile antippen (links, rechts, hoch, runter, springen und so weiter), dann am Controller drücken. „Alle nacheinander“ fragt alles der Reihe nach ab. Doppelt belegen geht nicht, die beiden Aufgaben tauschen. Oben steht, welcher Controller erkannt ist und was gerade gedrückt wird.
+- **Ton**: Wer nach dem Start nur den Controller benutzte, hörte nichts, weil Browser den Ton erst nach Klick, Taste oder Berührung freigeben. Klickte man erst in einer laufenden Welt, blieb deren Musik aus. Jetzt versucht es das Spiel auch beim Controller, bittet sonst um einen Klick, und danach spielt die Musik der Welt. Schläft der Ton später ein, weckt ihn die nächste Eingabe.
+- **Tonschalter**: Pause und Einstellungen zeigen immer dasselbe. Vorher stand der Schalter auf „an“, obwohl stumm geschaltet war.
+- **Ältere Controller**, die der Browser nicht als Xbox-Controller kennt, melden das Steuerkreuz als eine Zahl. Auch das wird gelesen.
+- Geprüft mit nachgebildeten Controllern im Browser, nicht mit einem echten Gerät.
+- **Lianen**: Ein Druck auf Springen führt in Schwungrichtung im Bogen genau zur nächsten Liane oder ans Ufer. Vorher griff die Figur meist sofort wieder dieselbe. Kletterseile: Hoch klettert, A springt ab. Kletterpose für alle vier Figuren neu.
+- **Tonnen**: Große Figuren wurden aus der untersten Tonne nie herausgeschossen, weil ihre Füße im Boden steckten. Wer geduckt hineinging, blieb danach klein. Beides behoben, auch in Rohrpost und Looping.
+- **Bosse**: Jeder Sprung auf den Kopf kostet ein Leben, zu jeder Zeit des Kampfes. Neben dem Kopf zählt nichts. Der Abpraller von allen Gegnern ist ein sauberer Bogen (vorher ohne gehaltene Taste nur 6 Pixel). „Bodenwelle!“ schrieb sich nach einem Sturz in jedem Bild neu übereinander.
+- **Freischalten**: Boss besiegt oder Ziel erreicht heißt, die nächste Welt ist offen, auch im Mathe-Modus ohne Rechnen und egal, was danach gedrückt wird. Schalter „Alle Level freischalten“ auf der Weltkarte und in den Einstellungen.
+- **Welt 1**: zwei tiefe Becken zum Schwimmen und Tauchen statt sechs Pfützen. Keine Pfeile mehr auf aufstampfbaren Steinen und Röhren, nur feine Risse. Noten etwa halb so groß.
+- **Kuschelwelt**: gestepptes Bärenwägelchen auf Zuckerstangen-Schienen statt der Stadtbahn. Dort und im Vulkan bricht die Schiene zweimal: Der Wagen zittert, stürzt ab, man springt auf den nächsten.
+- **Größen**: Die Figuren sind jetzt knapp zwei Kacheln hoch (vorher 2,5), die Kamera steht weiter weg. Im Bild sind das am Computer 15 Prozent der Höhe statt 22, am Handy 18 statt 27. Gemessen an Bildern von Rayman Legends (12 bis 16) und Sonic Superstars (12 bis 18). Gegner, Münzen und Blöcke werden im Bild entsprechend kleiner, kleine Figuren gehen aufrecht durch Höhlen von zwei Kacheln.
+- **Konzerte**: Eine Rundung ergab beim Start der Musik eine Zeit knapp unter null, der Browser brach ab und das Konzert blieb stehen. Behoben. Nach dem dritten Sturz an derselben Stelle geht es weiter statt endlos zurück (dann für einen Stern), und am Ende führt ein Knopf in die nächste Welt.
+- **Gegner** ein Siebtel bis ein Drittel größer: Die kleinen reichen der Figur bis über die Hüfte (rund 60 Prozent statt 45), Ritter und Yeti stehen ihr auf Augenhöhe gegenüber.
+- **Symbole** kleiner: Münzen, Stern, Verstärker, Kristalle, Noten, Warnzeichen, Bosslebenspunkte, einzelne Fragezeichen-Blöcke, Zahlen über der Figur und die Knöpfe am oberen Rand (mit der Maus, am Handy bleiben sie fingergroß).
+- **Keine Tümpel** mehr: Wasser, in das man hineinkann, ist überall mindestens sechs Kacheln breit. Schwebende Herzen im Plüschland entfernt.
+- **Keine Pfeile** mehr über dem Ausgang der Keller und in den Himmelsräumen.
+- **Wachsende Blätter und Sterne** (Welt 3, 4, 11): Das erste liegt jetzt bündig an der Kante. Vorher lief man darunter hindurch in die Grube.
+
 ## 25.12.2026: Nirgends mehr hängen bleiben, neue Fahrten, Räume über den Wolken (umgesetzt, geprüft und zum Hochladen freigegeben)
 - **Hängenbleiber beseitigt**: Wer mit dem Stampfer auf einer Sprungfeder landete, blieb für immer in der Luft stehen, mit allen Figuren und in fast allen Welten. An 17 Stufen in 11 Welten hing ein Block so tief, dass man beim Absprung anstieß, in drei Welten hing einer über einer Feder. In Welt 4 kam eine große Figur kaum noch aus der Grube neben der Feuerranke. Wer in eine Lore dicht über der Lava sprang, galt als verbrannt. Hinter der Rohrpost in den Welten 11 und 13 stürzte man ab, wenn man einfach weiterrannte. Alles behoben.
 - **Neue Fahrten in 15 Welten**: Achterbahn auf Baumstämmen, Schlitten über Schanzen, Loopings (eine und zwei Schleifen, im Raumschiff auf einem Kometen), Weichen, die man mit einem Sprung an die Laterne stellt, eine Seilbahn und eine Rohrpost aus Glas. Die Welten 7, 12, 14, 18 und 19 blieben mit Absicht, wie sie waren.

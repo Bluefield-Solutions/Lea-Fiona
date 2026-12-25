@@ -64,9 +64,9 @@ test('barrels, rides, moving blocks, tides, gravity and wonders do their work',a
       }
       for(const r of j.rides)if('way' in r&&!r.hop){
         put(r.x+r.width*.5,r.y);let t=0;
-        for(;t<1500&&!r.done;t++){run(1);if(p.isDead)break;p.invincibleTimer=99;}
+        for(;t<1500&&!r.done&&!r.sinking;t++){run(1);if(p.isDead)break;p.invincibleTimer=99;}
         const end=r.way.at(-1);
-        check(!p.isDead&&r.done>0&&Math.abs(p.x-end[0])<r.width+20,'ride carries to the end');
+        check(!p.isDead&&(r.done>0||r.sinking>0)&&Math.abs(p.x-end[0])<r.width+20,'ride carries to the end');
         r.home();
       }
       // The youngest never lose a life to a gap. Upside down nobody falls in.

@@ -346,12 +346,13 @@ export function machineRide(g:GameEngine,e:MovingPlatform,x:number,y:number):boo
     if(wait)light(c,'#ffd86a',x+w/2,y-10,60+4*Math.sin(t*.08),.4);
     if(e.lines[0].bare)rails(g,e);else if(e.skin==='cart')track(g,e);
   }
-  const lean=e instanceof Ride&&e.looping?e.tilt:e instanceof Ride&&e.going?Math.max(-.14,Math.min(.14,e.deltaY*.045)):0;
+  const lean=e instanceof Ride&&(e.looping||e.sinking)?e.tilt:e instanceof Ride&&e.going?Math.max(-.14,Math.min(.14,e.deltaY*.045)):0;
   c.translate(x+w/2,y);if(lean)c.rotate(lean);
   const wide=(n:ObjectName,k:number,up:number)=>{const [a,b]=size(n),s=w*k/a;put(c,n,-w*k/2,-up*s,w*k,b*s);};
   switch(e.skin){
     case 'cart':wide('cart',1.06,3);break;
     case 'wagon':wide('wagon',1.05,3);break;
+    case 'cuddle':cuddleCar(c,w,e instanceof Ride?e.at:0,t);break;
     case 'log':wide('log',1.04,3.4);break;
     case 'comet':light(c,'#8ad0ff',0,14,84,.6);wide('comet',1.16,4);break;
     case 'sled':wide('sled',1.1,3);break;
@@ -399,9 +400,11 @@ function pieces_(e:Ride,q:Line){
   }
   stop();laid.set(q,out);return out;
 }
-const metal:Partial<Record<Ride['skin'],[string,string,string]>>={log:['#2a1230','#8a5632','#c98f58'],gondola:['#1d1430','#1d1430','#8f9cc4'],comet:['#1a1050','#5a78ff','#c8f0ff']};
+/** Posts and sleepers of a line: outline, wood, sleeper. */
+const timber:Partial<Record<Ride['skin'],[string,string,string]>>={cuddle:['#8d5c93','#f6d3ea','#b79be6']};
+const metal:Partial<Record<Ride['skin'],[string,string,string]>>={cuddle:['#7b4a80','#ff9fcb','#fff0f8'],log:['#2a1230','#8a5632','#c98f58'],gondola:['#1d1430','#1d1430','#8f9cc4'],comet:['#1a1050','#5a78ff','#c8f0ff']};
 function rails(g:GameEngine,e:Ride){
-  const c=g.renderer.ctx,cam=g.camera,cable=e.skin==='gondola',[ink,dark,light_]=metal[e.skin]??['#2a1230','#7f8ab4','#dfe6ff'];
+  const c=g.renderer.ctx,cam=g.camera,cable=e.skin==='gondola',[ink,dark,light_]=metal[e.skin]??['#2a1230','#7f8ab4','#dfe6ff'],[rim,wood,sleeper]=timber[e.skin]??['#24122c','#74482e','#8a4f28'];
   const x0=cam.x-90,x1=cam.x+cam.width+90;
   c.save();c.translate(-cam.x,-cam.y);c.lineJoin='round';c.lineCap='round';
   e.lines.forEach((q,n)=>{
@@ -412,7 +415,7 @@ function rails(g:GameEngine,e:Ride){
       if(x<x0||x>x1||ny>-.98)continue;
       const foot=g.floorY+70;if(foot<y+14)continue;
       c.globalAlpha=n?.5:.8;
-      for(const [w,color] of [[7,'#24122c'],[3.6,'#74482e']] as const){
+      for(const [w,color] of [[7,rim],[3.6,wood]] as const){
         c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x-5,y+6);c.lineTo(x-15,foot);c.moveTo(x+5,y+6);c.lineTo(x+15,foot);
         for(let v=y+34;v<foot-20;v+=48){const s=5+10*(v-y)/(foot-y);c.moveTo(x-s,v);c.lineTo(x+s,v+13);}
         c.stroke();
@@ -425,7 +428,7 @@ function rails(g:GameEngine,e:Ride){
       if(cable){for(const [w,color] of [[5,ink],[2,light_]] as const){c.lineWidth=w;c.strokeStyle=color;trace(0);c.stroke();}continue;}
       // Sleepers at even distances, whatever the shape.
       let left=8;
-      for(const [w,color] of [[8,ink],[5,'#8a4f28']] as const){
+      for(const [w,color] of [[8,ink],[5,sleeper]] as const){
         c.lineWidth=w;c.strokeStyle=color;c.beginPath();left=8;
         for(let i=1;i<run.length;i++){
           const [ax,ay,anx,any]=run[i-1],[bx,by,bnx,bny]=run[i],d=Math.hypot(bx-ax,by-ay);
@@ -438,7 +441,7 @@ function rails(g:GameEngine,e:Ride){
       for(const [off,w,color] of [[0,7.4,ink],[0,4.4,dark],[1,1.6,light_]] as const){c.lineWidth=w;c.strokeStyle=color;trace(off);c.stroke();}
       // Bent ends show where the rail is broken.
       for(const [end,dir] of [[run[0],-1],[run[run.length-1],1]] as const){
-        if(run===parts[0]&&dir<0||run===parts[parts.length-1]&&dir>0)continue;
+        if(run===parts[0]&&dir<0||run===parts[parts.length-1]&&dir>0&&!e.drop)continue;
         c.strokeStyle=ink;c.lineWidth=7;c.beginPath();c.moveTo(end[0],end[1]);c.quadraticCurveTo(end[0]+dir*9,end[1]+1,end[0]+dir*14,end[1]+10);c.stroke();
         c.strokeStyle=dark;c.lineWidth=3.6;c.stroke();
       }
@@ -446,7 +449,7 @@ function rails(g:GameEngine,e:Ride){
     for(const l of q.loops!){
       if(l.x+l.r<x0||l.x-l.r>x1)continue;
       // Struts hold the ring.
-      for(const s of [-1,1])for(const [w,color] of [[9,'#24122c'],[5,'#74482e']] as const){
+      for(const s of [-1,1])for(const [w,color] of [[9,rim],[5,wood]] as const){
         const x=l.x+l.drift*(.5-s*.25)+s*(l.r+4);
         c.globalAlpha=.85;c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x,l.y);c.lineTo(x+s*30,g.floorY+70);c.stroke();c.globalAlpha=1;
       }
@@ -464,6 +467,49 @@ function rails(g:GameEngine,e:Ride){
     light(c,on?'#7dff8a':'#ffd86a',x,y,on?46:34+5*Math.sin(t*.1),.7);
     put(c,on?'lanternOn':'lantern',x-15,y-17);
   }
+  c.restore();
+}
+/** The car of the plush world: a stuffed cushion with a bear in front, seams and button wheels. */
+function cuddleCar(c:Ctx,w:number,at:number,t:number){
+  const L=-w/2-5,R=w/2+5,ink='#7b4a80',H=30;
+  c.lineJoin=c.lineCap='round';
+  const soft=(x:number,y:number,r:number,a:string,b:string)=>{const q=c.createRadialGradient(x-r*.35,y-r*.45,r*.1,x,y,r*1.1);q.addColorStop(0,a);q.addColorStop(1,b);return q;};
+  const ball=(x:number,y:number,r:number,a:string,b:string)=>{c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=soft(x,y,r,a,b);c.fill();c.lineWidth=2;c.strokeStyle=ink;c.stroke();};
+  // Buttons for wheels, sewn on with a cross.
+  for(const x of [-w*.32,0,w*.32]){
+    ball(x,H+7,9.5,'#fff6c9','#f3b84c');
+    c.save();c.translate(x,H+7);c.rotate(at/9.5);c.lineWidth=1.6;c.strokeStyle='#b9782a';c.beginPath();c.arc(0,0,6.4,0,tau);c.stroke();
+    c.strokeStyle='#d8579a';c.lineWidth=2;c.beginPath();c.moveTo(-2.6,-2.6);c.lineTo(2.6,2.6);c.moveTo(2.6,-2.6);c.lineTo(-2.6,2.6);c.stroke();c.restore();
+  }
+  // The body: plump patches side by side, each of another cloth.
+  const hull=()=>{c.beginPath();c.moveTo(L+6,-1);c.lineTo(R-6,-1);c.bezierCurveTo(R+5,2,R+4,H-2,R-14,H+3);c.quadraticCurveTo(0,H+8,L+14,H+3);c.bezierCurveTo(L-4,H-2,L-5,2,L+6,-1);c.closePath();};
+  c.save();hull();c.clip();
+  const cloth:[string,string][]=[['#ffc3dd','#f47fb2'],['#cfe4ff','#8fb4f2'],['#fff0c2','#f7c765'],['#dccbff','#a98be8']],n=4,s=(R-L)/n;
+  cloth.forEach(([a,b],i)=>{
+    const x=L+i*s,q=c.createLinearGradient(0,-2,0,H+6);q.addColorStop(0,a);q.addColorStop(1,b);c.fillStyle=q;c.fillRect(x,-3,s+1,H+14);
+    c.fillStyle='#ffffff5e';
+    if(i%2)for(let v=0;v<3;v++)c.fillRect(x+4+v*s/3,-3,s/7,H+14);
+    else for(let v=0;v<7;v++){c.beginPath();c.arc(x+6+v*17%(s-6),6+v*11%H,2.5,0,tau);c.fill();}
+  });
+  // Light from above, shade below: stuffed, not flat.
+  const q=c.createLinearGradient(0,-2,0,H+8);q.addColorStop(0,'#ffffff9c');q.addColorStop(.3,'#ffffff00');q.addColorStop(.7,'#6b2f7000');q.addColorStop(1,'#6b2f7070');c.fillStyle=q;c.fillRect(L-8,-3,R-L+16,H+14);
+  c.setLineDash([5,4]);c.lineWidth=1.8;c.strokeStyle='#ffffffe0';
+  for(let i=1;i<n;i++){c.beginPath();c.moveTo(L+i*s-3,0);c.lineTo(L+i*s-3,H+6);c.moveTo(L+i*s+3,0);c.lineTo(L+i*s+3,H+6);c.stroke();}
+  c.setLineDash([]);c.restore();
+  hull();c.lineWidth=2.6;c.strokeStyle=ink;c.stroke();
+  // A furry rim to stand on.
+  c.beginPath();c.moveTo(L,3);
+  for(let x=L,i=0;x<R;x+=8,i++)c.quadraticCurveTo(x+4,-9-(i%2)*1.5,x+8,-2);
+  c.lineTo(R,5);for(let x=R,i=0;x>L;x-=8,i++)c.quadraticCurveTo(x-4,11+(i%2)*1.5,x-8,4);
+  c.closePath();const f=c.createLinearGradient(0,-8,0,10);f.addColorStop(0,'#ffffff');f.addColorStop(1,'#f8c9e2');c.fillStyle=f;c.fill();c.lineWidth=2;c.strokeStyle=ink;c.stroke();
+  // The bear looks out in front and nods with the ride.
+  c.save();c.translate(R+6,13);c.rotate(.06*Math.sin(at*.06+t*.03));
+  for(const x of [-11,9]){ball(x,-15,6.5,'#ffd9b0','#cf8b54');ball(x,-15,3,'#ffd3e4','#f39abf');}
+  ball(0,0,17,'#ffe0bb','#d6935c');ball(5,6,8,'#fff6e6','#f3d3a8');
+  c.fillStyle='#3b1b3c';for(const x of [-3,11]){c.beginPath();c.ellipse(x,-4,2.2,2.9,0,0,tau);c.fill();}
+  c.fillStyle='#fff';for(const x of [-2.3,11.7]){c.beginPath();c.arc(x,-5.1,.9,0,tau);c.fill();}
+  c.fillStyle='#7a3b4e';c.beginPath();c.ellipse(6,3,3.2,2.2,0,0,tau);c.fill();
+  c.lineWidth=1.6;c.strokeStyle='#7a3b4e';c.beginPath();c.moveTo(6,5);c.lineTo(6,8);c.moveTo(2,8);c.quadraticCurveTo(6,12,10,8);c.stroke();
   c.restore();
 }
 function gondola(c:Ctx,e:Ride,w:number){

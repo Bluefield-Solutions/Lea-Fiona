@@ -85,14 +85,13 @@ export function createJungleLevel(): LevelData {
   // ====================================================================
   //  BEAT 1 — Ankommen (cols 0–24): Bewegung & erster Stomp.
   // ====================================================================
-  fillGround(0, 25, ground);
+  fillGround(0, 20, ground);
   addBlock('super', 5, ground - 4);
   set(6, ground - 1, TileType.SIGN);
   set(8, ground - 4, Q);
   set(9, ground - 1, TileType.SIGN);   // Hinweis zu den Flügeln bei col 7
   addBlock('heart', 12, ground - 4);
   set(3, ground - 1, FL);
-  set(21, ground - 1, FL);
   // Sprungfeder entfernt: der 1-Tile-Note-Block blockierte den geraden Laufweg
   // (Figur lief frontal dagegen und blieb stehen). Münz-Belohnung darunter wird
   // auf normale Sprunghöhe abgesenkt (siehe addCoinRow weiter unten).
@@ -100,9 +99,10 @@ export function createJungleLevel(): LevelData {
   // ====================================================================
   //  BEAT 2 — Erste Lücke (cols 25–44): Springen lernen.
   // ====================================================================
-  // Shallow pools can be crossed by wading or jumping.
-  addWater(26, 27);
-  fillGround(28, 44, ground);
+  // Two real basins in this world instead of six puddles: wide enough to swim
+  // and deep enough to dive for the coins (hold Down).
+  addWater(21, 28, 3);
+  fillGround(29, 44, ground);
   addBlock('fire', 32, ground - 4);
   addWoodBridge(38, 4, ground - 3);
   set(30, ground - 1, FL);
@@ -120,8 +120,7 @@ export function createJungleLevel(): LevelData {
   // ====================================================================
   //  BEAT 4 — Koopa-Einführung (cols 59–84): neuer Gegner, sicher.
   // ====================================================================
-  addWater(59, 60);
-  fillGround(61, 84, ground);
+  fillGround(59, 84, ground);
   // Röhre von col 70 → 63 verschoben: bei 70 überlappte ihr rechter Fuß (col 71)
   // die Ziegel-Brücke des Stampf-Tors (cols 71–73) → Ziegel stak in der Röhre.
   // Jetzt steht sie frei links vom Tor, klar getrennt.
@@ -140,22 +139,20 @@ export function createJungleLevel(): LevelData {
   // ====================================================================
   //  BEAT 5 — Höhe & Fledermäuse (cols 85–108): nach oben klettern.
   // ====================================================================
-  fillMossGround(85, 108, ground);
+  fillMossGround(85, 103, ground);
   for (const { col, rows } of jungleCliffs) fillMossGround(col, col+2, ground-rows);
   addVines(87, ground - 9, ground - 6);
-  addBlock('cape', 105, ground - 4);
+  addBlock('cape', 58, ground - 4);
   set(92, ground - 1, FL);
 
   // ====================================================================
   //  BEAT 6 — Kombination (cols 109–140): alles zusammen, fair.
   // ====================================================================
-  addWater(109, 110);
-  fillGround(111, 140, ground);
+  addWater(104, 111, 3);
+  fillGround(112, 140, ground);
   addPipe(116, ground - 4);
   addBricks(120, 3, ground - 4);
   set(121, ground - 4, Q);
-  addWater(126, 127);
-  fillGround(128, 140, ground);
   addBlock('shield', 157, ground - 4);
   set(136, ground - 1, FL);
 
@@ -175,8 +172,6 @@ export function createJungleLevel(): LevelData {
   addBricks(150, 4, ground - 4);
   set(151, ground - 4, Q);
   set(153, ground - 4, Q);
-  addWater(160, 161);
-  fillGround(162, 180, ground);
   addOneWayRow(164, 3, ground - 4);
   addOneWayRow(169, 3, ground - 5);
   addBlock('heart', 173, ground - 4);
@@ -186,8 +181,6 @@ export function createJungleLevel(): LevelData {
   //  BEAT 8 — Cool-down & Finale (cols 181–239): zum Ziel.
   // ====================================================================
   fillGround(181, 239, ground);
-  addWater(196, 197);
-  fillGround(198, 239, ground);
   const lastRow = clearanceRow(185,ground-4);
   addBricks(185, 3, lastRow);
   set(186, lastRow, Q);
@@ -266,7 +259,7 @@ export function createJungleLevel(): LevelData {
   // Die Enden (Boden-3) sind mit einem Sprung erreichbar, die Spitze (Boden-7)
   // NUR mit Doppelsprung → belohnt die neue Fähigkeit, ohne je zu blockieren.
   addCoinArc(13, 5, ground - 3, 4);
-  addCoinArc(26, 3, ground - 2, 2);
+  addCoinRow(23, 4, ground + 1);
   addCoinRow(38, 4, ground - 5);
   addCoinRow(48, 3, ground - 5);
   addCoinRow(53, 3, ground - 6);
@@ -276,6 +269,7 @@ export function createJungleLevel(): LevelData {
   addCoinRow(94, 3, ground - 7);
   addCoinRow(99, 3, ground - 6); // 102 bleibt für den Tempelstein frei.
   addCoinArc(109, 3, ground - 4, 1);
+  addCoinRow(106, 4, ground + 1);
   addCoinArc(126, 3, ground - 2, 2);
   addCoinArc(160, 3, ground - 2, 2);
   addCoinRow(164, 3, ground - 6);
@@ -290,13 +284,11 @@ export function createJungleLevel(): LevelData {
 
   // Thematische Boden-Deko (nicht-solide, theme-abhängig).
   set(10, ground - 1, TileType.DECORATION_PROP);
-  set(23, ground - 1, TileType.DECORATION_PROP);
   set(34, ground - 1, TileType.DECORATION_PROP);
   set(45, ground - 1, TileType.DECORATION_PROP);
   set(58, ground - 1, TileType.DECORATION_PROP);
   set(69, ground - 1, TileType.DECORATION_PROP);
   set(80, ground - 1, TileType.DECORATION_PROP);
-  set(107, ground - 1, TileType.DECORATION_PROP);
   set(118, ground - 1, TileType.DECORATION_PROP);
   set(129, ground - 1, TileType.DECORATION_PROP);
   set(140, ground - 1, TileType.DECORATION_PROP);
@@ -358,7 +350,7 @@ export function createJungleLevel(): LevelData {
       { centerCol: 108, centerRow: ground - 2, widthTiles: 3, amplitudeTiles: 1.5, path: 'horizontal', speed: 0.8 },
     ],
     terrainHills,
-    playerStart: { x: 3 * TILE_SIZE, y: ground*TILE_SIZE-80 },
+    playerStart: { x: 3 * TILE_SIZE, y: ground*TILE_SIZE-62 },
     flagPosition: { x: 235 * TILE_SIZE, y: (ground - 10) * TILE_SIZE },
     checkpoint: { col: 113, row: ground },
     warpPipes,

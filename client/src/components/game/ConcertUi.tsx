@@ -21,7 +21,7 @@ export function ConcertBar({show}:{show:Show}){
   return <span className="lc-bar" data-testid="concert-bar" role="img" aria-label={`${show.got} von ${show.all} Tönen`}>
     <AdventureIcon name="note"/><i><b style={{width:share*100+'%'}}/>{[.75,.95].map(v=><u key={v} style={{left:v*100+'%'}} data-on={share>=v}><AdventureIcon name="score"/></u>)}</i></span>;
 }
-export function ConcertEnd({show,hero,still,onAgain,onMap}:{show:Show;hero:Hero;still:boolean;onAgain:()=>void;onMap:()=>void}){
+export function ConcertEnd({show,hero,still,next,onNext,onAgain,onMap}:{show:Show;hero:Hero;still:boolean;next?:string|null;onNext:()=>void;onAgain:()=>void;onMap:()=>void}){
   const outfit=useMemo(()=>getOutfit(hero),[hero]);
   return <div className="le-back" role="dialog" aria-modal="true" aria-label="Konzert geschafft!" data-testid="concert-overlay">
     {!still&&<Confetti n={26}/>}
@@ -32,9 +32,10 @@ export function ConcertEnd({show,hero,still,onAgain,onMap}:{show:Show;hero:Hero;
         <div className="le-stars" aria-label={`Sterne: ${show.stars} von 3`}>
           {['Bis zum Ende','75 % der Töne','95 % der Töne'].map((t,i)=><span key={t} data-on={i<show.stars} style={{'--wait':i*.2+.15+'s'} as React.CSSProperties}><AdventureIcon name="score"/><small>{t}</small></span>)}
         </div>
-        <p className="le-sum"><span className="le-coins"><Coin/>+{show.coins}</span><span data-testid="concert-share">{show.got} von {show.all} Tönen</span>{show.fresh&&<span>Neue Bestleistung!</span>}</p>
+        <p className="le-sum"><span className="le-coins"><Coin/>+{show.coins}</span><span data-testid="concert-share">{show.got} von {show.all} Tönen</span>{show.fresh&&<span>Neue Bestleistung!</span>}{show.helped&&<span>Mit etwas Hilfe</span>}</p>
         <div className="le-go">
-          <button type="button" className="lf-primary" data-testid="button-concert-again" onClick={onAgain}>Noch einmal</button>
+          {next&&<button type="button" className="lf-primary" data-testid="button-concert-next" onClick={onNext}>Weiter<small>{next}</small></button>}
+          <button type="button" className={next?'is-quiet':'lf-primary'} data-testid="button-concert-again" onClick={onAgain}>Noch einmal</button>
           <button type="button" className="is-quiet" data-testid="button-concert-map" onClick={onMap}>Karte</button>
         </div>
       </div>

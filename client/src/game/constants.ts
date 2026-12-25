@@ -85,8 +85,12 @@ export const CAMERA_RISE_LOOKAHEAD_MAX = 110;  // Deckel (px nach oben)
 // Basis-Zoom des Bildausschnitts (>1 = näher heran, Figur größer). Auf Touch-
 // Geräten (iPhone-Querformat) näher, damit die Figuren auf dem kleinen Display
 // präsent sind; Desktop etwas weiter für mehr Übersicht.
-export const CAMERA_TOUCH_ZOOM = 1.6;
-export const CAMERA_DESKTOP_ZOOM = 1.3;
+export const CAMERA_TOUCH_ZOOM = 1.4;
+export const CAMERA_DESKTOP_ZOOM = 1.15;
+/** Größe der Figuren gegenüber der gemalten Vorlage. Klein knapp zwei Kacheln,
+ *  groß gut zwei: rund 15 und 17 Prozent der Bildhöhe, wie in den Vorbildern
+ *  (gemessen: Rayman 12 bis 16, Sonic 12 bis 18). Vorher waren es 22 und 25. */
+export const BODY = 0.78;
 // Dynamischer Zoom-out bei Highspeed: bei vollem Sprint zoomt die Kamera leicht
 // heraus (mehr Übersicht/Vorausschau). 0.11 = bis 11 % weiter weg. Geglättet.
 export const CAMERA_SPEED_ZOOM_MAX = 0.11;
@@ -154,7 +158,7 @@ export const WALL_JUMP_LOCKOUT_FRAMES = 6;
 export const WALL_JUMP_X_FACTOR = 0.7;
 export const WALL_JUMP_Y_FACTOR = 0.85;
 // Stomp-bounce while jump is held: trampoline-style high bounce.
-export const BOUNCE_BOOST_MULT = 1.5;
+export const BOUNCE_BOOST_MULT = 1.34;
 // Air-control reduction while a sprinted jump is in progress (Mario-typical
 // momentum-preservation feel).
 export const AIR_ACCELERATION_LOCKED = 0.25;

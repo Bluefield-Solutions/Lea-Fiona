@@ -150,11 +150,11 @@ export function thorns(r:Renderer,x:number,y:number,w:number,h:number,burn:numbe
 export function note(r:Renderer,x:number,y:number,beat:number){
   const c=r.ctx,k=.92+beat*.07;
   c.save();c.translate(x,y);
-  c.globalCompositeOperation='lighter';c.globalAlpha=.2+.16*beat;c.drawImage(glow('#ffd87a'),-30,-30,60,60);
+  c.globalCompositeOperation='lighter';c.globalAlpha=.2+.16*beat;c.drawImage(glow('#ffd87a'),-17,-17,34,34);
   c.globalCompositeOperation='source-over';c.globalAlpha=1;
   // Sways like something light hanging in the air, never spins.
   c.rotate((r.stillScenery?0:Math.sin(r.poseTime*.045+x*.01)*.1));
-  put(c,'note',-19*k,-23*k,38*k,46*k);
+  put(c,'note',-9*k,-10.9*k,18*k,21.8*k);
   c.restore();
 }
 /** The same quaver in the colour of its pitch, for the concerts. */
@@ -170,8 +170,6 @@ export function leapMark(c:Ctx,x:number,y:number,long:boolean,hot:number){
   const pink=tinted('arrowLong','arrowPale','#ff86bc');if(!pink)return;
   for(const i of [1,0])c.drawImage(pink,x-s/2,y-up-s-i*12,s,s*1.07);
 }
-/** Down here: pipes to enter and lids to stamp through. */
-export function down(c:Ctx,x:number,y:number,s=20){c.save();c.translate(x,y);c.scale(1,-1);put(c,'arrow',-s/2,-s*.53,s,s*1.07);c.restore();}
 /** A little stick at the brink of deep water, `foot` on the ground. */
 export const warnSign=(c:Ctx,x:number,foot:number)=>put(c,'edge',x-9,foot-27,18,28);
 

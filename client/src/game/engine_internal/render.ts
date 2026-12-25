@@ -35,7 +35,7 @@ import {
 import { stageBack, stageCall, stageFront } from '../renderer/stage';
 import { drawAnnouncement, drawChampion, drawFinale, drawFoe, drawMissile, finaleRuns, landingDust } from '../renderer/finale';
 import type { GameEngine } from '../engine';
-import { isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
+import { poolRows, isSolidForCollision, isOneWayPlatform, groundRowOf } from '../level';
 import { smoothGroundY, isInHill } from '../terrain';
 import { getSettings } from '../storage';
 import { getGlowDisc, stampGlow } from '../gfx/glow';
@@ -243,7 +243,7 @@ function renderSurface(engine: GameEngine): void {
         if (isCliff(col,row,groundBaseRow)) continue;
         if (tile===TileType.BRICK || tile===TileType.STONE) {
           const p=engine.camera.worldToScreenInto(col*TILE_SIZE,row*TILE_SIZE,_s);
-          if (jungleBrick(engine.renderer.ctx,p.x,p.y,tile===TileType.BRICK && row===groundBaseRow)) continue;
+          if (jungleBrick(engine.renderer.ctx,p.x,p.y)) continue;
         }
         if (tile === TileType.WOOD_PLATFORM && row <= groundBaseRow) {
           let first = col, last = col;
@@ -267,6 +267,18 @@ function renderSurface(engine: GameEngine): void {
         const screen = engine.camera.worldToScreenInto(col * TILE_SIZE, row * TILE_SIZE, _s);
         const dip = tile === TileType.NOTE_BLOCK
           ? Math.sin((engine.noteBounceTimers.get(`${col},${row}`) ?? 0) / 10 * Math.PI) * 6 : 0;
+        // A block that hangs alone is drawn a little smaller than its tile, from
+        // the top down, so that whoever stands on it still stands on it.
+        const lone = (tile === TileType.QUESTION_BLOCK || tile === TileType.QUESTION_BLOCK_USED)
+          && ![-1, 1].some(d => isSolidForCollision(engine.level.tiles[row]?.[col + d] ?? TileType.EMPTY));
+        if (lone) {
+          const bc = engine.renderer.ctx, k = .86, bx = screen.x, by = screen.y;
+          bc.save(); bc.translate(bx + TILE_SIZE / 2, by); bc.scale(k, k); bc.translate(-bx - TILE_SIZE / 2, -by);
+          if (!objectTile(engine, tile, bx, by, col, row)) engine.renderer.drawTile(tile, bx, by, col, row);
+          if (tile === TileType.QUESTION_BLOCK && engine.isSuperBlock(col, row)) engine.renderer.drawSuperBlockHighlight(bx, by);
+          bc.restore();
+          continue;
+        }
         if (objectTile(engine, tile, screen.x, screen.y + dip, col, row)) continue;
         // Contact shadow under platform/overhang undersides (solid tile with
         // empty space below) so platforms lift off the background.
@@ -361,8 +373,9 @@ function renderSurface(engine: GameEngine): void {
         while(base[col+1]===TileType.WATER_TOP) col++;
         // Continue the surrounding rock behind the translucent pool banks.
         const left=first*TILE_SIZE,right=(col+1)*TILE_SIZE,top=groundBaseRow*TILE_SIZE;
-        paintBank(c,engine.camera,engine.level.theme,left,right,top+3*TILE_SIZE,()=>top);
-        pool(c,p.x-(start-first)*TILE_SIZE,p.y,right-left,engine.renderer.time);
+        const rows=poolRows(engine.level,first);
+        paintBank(c,engine.camera,engine.level.theme,left,right,top+(rows+1)*TILE_SIZE,()=>top);
+        pool(c,p.x-(start-first)*TILE_SIZE,p.y,right-left,engine.renderer.time,rows);
       } else if (below?.[col]===TileType.EMPTY && bankTile(tiles[groundBaseRow+2]?.[col])) {
         // The large gym recesses have an open back and a padded landing.
         if (engine.level.theme==='gym' && base[col]===TileType.EMPTY && col>=150) continue;
@@ -519,6 +532,13 @@ function renderWorldLayer(engine: GameEngine): void {
       }
     }
 
+    // Things to collect are drawn a little smaller than the box that catches them.
+    const small=entity instanceof PowerUp ? .82 : entity instanceof SpecialCoin ? .84
+      : entity instanceof Coin || entity instanceof SpinningCoin ? .8 : 1;
+    if (small<1) {
+      const gc=engine.renderer.ctx,gx=screen.x+entity.width/2,gy=screen.y+(entity instanceof PowerUp?entity.height:entity.height/2);
+      gc.save();gc.translate(gx,gy);gc.scale(small,small);gc.translate(-gx,-gy);
+    }
     const pose=engine.renderer.enemyPose;
     if (entity instanceof Foe) {
       pose.sample(entity,engine.clockFrozen && engine.isFreezableEnemy(entity)?0:engine.renderLag,engine.renderer.stillScenery);
@@ -591,6 +611,7 @@ function renderWorldLayer(engine: GameEngine): void {
     } else if (entity instanceof Missile) {
       drawMissile(engine.renderer,entity,screen.x,screen.y);
     }
+    if (small<1) engine.renderer.ctx.restore();
   }
 
   // Ground-pound shockwaves: drawn AFTER entities so they overlay them.
@@ -720,8 +741,10 @@ function renderWorldLayer(engine: GameEngine): void {
     engine.renderer.heroAnchor.active=false;
     engine.renderer.heroAnchor.handY=0;
     const standing=hero.isPoweredUp?hero.poweredHeight:hero.normalHeight;
-    engine.renderer.lowCeiling=hero.isDucking && !engine.physics.canFitAt(
-      hero.x+hero.footInset,hero.y+hero.height-standing,hero.width-2*hero.footInset,standing);
+    // Under a low roof the hair keeps clear of the rock, walking as well as ducking.
+    const room=hero.isDucking?standing:standing+6;
+    engine.renderer.lowCeiling=(hero.isDucking||hero.onGround) && !engine.physics.canFitAt(
+      hero.x+hero.footInset,hero.y+hero.height-room,hero.width-2*hero.footInset,room);
     const drawPlayerSprite = () => engine.renderer.drawPlayer(
       playerScreen.x, playerScreen.y,
       engine.player.width, engine.player.height,
@@ -781,7 +804,7 @@ function renderWorldLayer(engine: GameEngine): void {
       let count=0;
       while (row[col+count]===TileType.WATER_TOP) count++;
       const bank=engine.camera.worldToScreenInto(col*TILE_SIZE,groundBaseRow*TILE_SIZE,_s2);
-      if (count) poolSurface(engine.renderer.ctx,bank.x,bank.y,count*TILE_SIZE,engine.renderer.time);
+      if (count) poolSurface(engine.renderer.ctx,bank.x,bank.y,count*TILE_SIZE,engine.renderer.time,poolRows(engine.level,col));
     }
 
     // In the plush world the heroes are soft toys: they keep only the hat.

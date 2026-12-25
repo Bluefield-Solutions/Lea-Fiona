@@ -4,7 +4,7 @@ import { isShellKillable } from '../util/enemy-tags';
 import { ENEMY_KILL_SCORE, GameState, TILE_SIZE } from '../constants';
 import { LEVELS, groundRowOf } from '../level';
 import { audio } from '../audio';
-import { setUnlocked, getStickers } from '../storage';
+import { getStickers } from '../storage';
 import type { GameEngine } from '../engine';
 
 /**
@@ -96,14 +96,6 @@ export function runFlagCollision(engine: GameEngine): boolean {
     // carryStats werden in engine.finalizeLevelComplete() geschrieben,
     // sobald der Drain durch ist (oder der Spieler "Weiter" drückt).
     engine.setTimeBonus(Math.ceil(engine.time));
-    const nextUnlock = Math.min(LEVELS.length, engine.currentLevelIndex + 2);
-    // Im Mathe-Modus zählt die Karte settings.mathUnlocked, dort öffnet erst das
-    // Rechen-Quiz. Die Welt gilt trotzdem als geschafft, falls er später aus ist.
-    if (nextUnlock > engine.unlockedLevels) {
-      engine.unlockedLevels = nextUnlock;
-      setUnlocked(engine.unlockedLevels);
-      engine.emitEvent('unlock');
-    }
     engine.grantAchievementById('first_steps');
     // Per-theme clear stickers: each of the 20 worlds has its own badge so
     // kids can chase a complete album by finishing every theme at least

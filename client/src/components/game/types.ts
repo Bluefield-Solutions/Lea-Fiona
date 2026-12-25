@@ -16,7 +16,7 @@ export interface HudStats {
   // letzte Sterne-Bewertung des abgeschlossenen Levels (0..3).
   specialCoins?: [boolean, boolean, boolean];
   lastLevelStars?: number;
-  concert?: { n: number; name: string; got: number; all: number; done: boolean; stars: number; coins: number; fresh: boolean; share: number };
+  concert?: { n: number; name: string; got: number; all: number; done: boolean; stars: number; helped?: boolean; coins: number; fresh: boolean; share: number };
 }
 
 export interface LevelInfo {

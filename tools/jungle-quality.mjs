@@ -27,9 +27,12 @@ const checks=await page.evaluate(()=>{
  const water=g.level.tiles[g.level.groundRow??g.level.height-2], surface=water[27], pools=[];
  for(let c=0,from=-1;c<=water.length;c++){
    if(water[c]===surface){if(from<0)from=c}
-   else if(from>=0){if(c-from<=6)pools.push((from+c)/2);from=-1}
+   else if(from>=0){if(c-from>=8&&c-from<=9)pools.push([from,c]);from=-1}
  }
- tests.pools=pools.length>=6;
+ // Two basins to swim and dive in, no puddles: every stretch of water is wide.
+ tests.pools=pools.length===2;
+ const deep=c=>{let n=0;while(g.level.tiles[g.level.groundRow+1+n]?.[c]===18)n++;return n;};
+ tests.deep=pools.every(([a,b])=>deep((a+b)>>1)===2);
  for(const big of [false,true]){
    for(const [col,feet] of [[104,F-128],[103.43,F-128],[104.57,F-128],[6.5,F-128],[73.5,F-128]]){
      const p=setup(col,feet,big);
@@ -43,9 +46,9 @@ const checks=await page.evaluate(()=>{
      for(let i=0;i<26;i++){g.testStep(1); if(!p.onGround&&p.y+p.height>F-124){fell=true;break}}
      tests['leave '+dir+' '+big]=fell;
    }
-   for(const c of pools){
+   for(const [a,b] of pools){
      for(const dir of [-1,1]){
-       const p=setup(c,F-4,big);
+       const c=dir<0?a+1.6:b-1.6,p=setup(c,F-4,big);
        p.onGround=false;g.testStep(40);
        const wet=p.inPool&&p.onGround&&p.y+p.height>F+16&&p.y+p.height<F+56; // the waterline moves
        keys.set(dir===1?'ArrowRight':'ArrowLeft',true);
@@ -55,7 +58,11 @@ const checks=await page.evaluate(()=>{
    }
  }
  let p=setup(27,F-6);p.onGround=false;g.testStep(20);keys.set('ArrowUp',true);g.testStep(6);
+ const bottom=()=>p.y+p.height;
  tests.swimJump=p.velY<0&&!p.inPool;
+ // Down leads to the floor of the basin, letting go brings the hero up again.
+ p=setup(25,F-6);p.onGround=false;g.testStep(20);keys.set('ArrowDown',true);g.testStep(50);const low=bottom();keys.clear();g.testStep(60);
+ tests.dive=low>F+80&&bottom()<F+56&&!p.isDead;
  p=setup(9,F);keys.set('ArrowRight',true);
  for(let i=0;i<45&&!p.starTimer;i++)g.testStep(1);
  tests.star=p.starTimer===480;

@@ -82,7 +82,7 @@ test('every world has a finale and every boss shows three phases with signs and 
   expect(issues).toEqual([]);
 });
 
-test('a boss is only hurt while it sees stars, and small enemies stay off the stage',async({page})=>{
+test('a jump on the head hurts a boss at any time, and small enemies stay off the stage',async({page})=>{
   await boot(page);
   const result=await page.evaluate(()=>{
     const g=(window as any).__game;
@@ -101,5 +101,5 @@ test('a boss is only hurt while it sees stars, and small enemies stay off the st
     for(let t=0;t<300;t++){Object.assign(p,{x:(a.left+3)*32,y:a.row*32-p.height,velY:0,invincibleTimer:99});g.testStep(1);reached=Math.max(reached,foe.x+foe.width);}
     return [b.maxHp-guarded,alive,b.maxHp-struck,reached<=(a.left-1)*32];
   });
-  expect(result).toEqual([0,true,1,true]);
+  expect(result).toEqual([1,true,2,true]);
 });

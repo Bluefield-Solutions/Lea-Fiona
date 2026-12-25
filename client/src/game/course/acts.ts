@@ -100,6 +100,16 @@ export const loops=(skin:Skin='cart',liquid:Liquid='air',form=0):Act=>[form?70:s
   if(k.r>1)k.flail(form?47:43,form?-3:-2,2.4,0,undefined,2);
   k.quiet(4,form?66:58);
 }];
+/** The rail is broken twice: the car trembles, then it plunges. Leap to the next one in time. */
+export const relay=(skin:Skin='cart',liquid:Liquid='air'):Act=>[70,k=>{
+  k.gap(9,53,liquid);
+  const a=k.rails([[9,0],[14,3],[18,1],['loop',4.2],[25,1],[28,2]],4,skin,undefined,true),
+    b=k.rails([[34.4,2],[39,5],[43,3.4]],4,skin,undefined,true),c=k.rails([[49.4,3.4],[53,4.4],[58,1]],4,skin);
+  k.overRails(a,0,10,14,4);k.overRails(b,0,35.4,42,5,.4);k.overRails(c,0,50,57,5);
+  // Coins show the arc of the two leaps.
+  for(const [x,h] of [[32.2,5.2],[33.6,5.6],[35,5.2],[47.2,6.6],[48.6,7],[50,6.6]])k.item(E.COIN,x,h);
+  k.gem(40,9.4);k.quiet(4,66);
+}];
 /** Jump at the lamp and the points send the car along the upper line. */
 export const points=(skin:Skin='cart',liquid:Liquid='air',form=0):Act=>[66,k=>{
   k.gap(9,48,liquid);
@@ -177,9 +187,11 @@ export const crumbling=(skin:Crumble['skin'],liquid:Liquid='air',form=0):Act=>[4
   for(const [x,h,w] of way)k.coins(x,h+.2,w-1);
   k.shelf(form?19:24,form?9:6,3);k.gem(form?20:25,form?9:6);
 }];
+/** The first step lies flush with the brink: whoever just walks on is carried.
+ *  One tile higher the hero walked underneath it and fell. */
 export const growing=(skin:Bloom['skin'],form=0,liquid:Liquid='air'):Act=>[50,k=>{
   k.gap(9,27,liquid);
-  const w=k.by(4,3,3,2),way:Way=form?[[9,2,w],[14,5,w],[19,7,w],[24,9,w+1],[31,5,w]]:[[9,1,w],[14,3,w],[20,2,w],[25,4,w],[31,2,w]];
+  const w=k.by(4,3,3,2),way:Way=form?[[9,0,w],[14,3,w],[19,6,w],[24,9,w+1],[31,5,w]]:[[9,0,w],[14,3,w],[20,2,w],[25,4,w],[31,2,w]];
   k.bloom(6,1.6,way,skin,k.by(9,8,7,6),k.r>1?230:0);
   for(const [x,h] of way)k.coins(x,h+.3,2);
   k.shelf(form?24:20,form?13:6,3);k.gem(form?25:21,form?13:6);
@@ -286,8 +298,8 @@ export const flipped=(form=0):Act=>[50,k=>{
 export const lamps=():Act=>[58,k=>{
   k.dark(2,52);k.gap(9,16);k.gap(30,16);
   const w=k.by(4,3,3,2);
-  k.bloom(6,1.8,[[9,1,w],[14,3,w],[19,2,w]],'star',14,0,true);
-  k.bloom(27,1.8,[[30,2,w],[35,4,w],[40,6,w]],'star',14,0,true);
+  k.bloom(6,1.8,[[9,0,w],[14,3,w],[19,2,w]],'star',14,0,true);
+  k.bloom(27,1.8,[[30,0,w],[35,3,w],[40,6,w]],'star',14,0,true);
   k.coins(14,3.3,2);k.coins(35,4.3,2);k.shelf(33,8,4);k.gem(34,8);k.coins(41,6.4,2);
 }];
 

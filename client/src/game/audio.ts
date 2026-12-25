@@ -126,6 +126,7 @@ class AudioEngine {
       this.master.connect(limit); limit.connect(this.ctx.destination);
       this.applyVolume();
       this.inited = true;
+      if (this.wish) this.music.play(this.wish);
       // P0 (Touch-Profil): den schweren Base64-Decode (~1,9 MB atob + 19×
       // decodeAudioData) NICHT synchron im ersten Tap laufen lassen — sonst
       // „hängt" der erste Klick. In einen Folge-Task verschieben, damit der
@@ -175,8 +176,10 @@ class AudioEngine {
     return true;
   }
 
+  get running() { return this.ctx?.state === 'running'; }
+
   resume() {
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
       this.ctx.resume().catch(() => {});
     }
   }
@@ -760,9 +763,11 @@ class AudioEngine {
     if(step===2)this.tone(tones[0],.26,'triangle',.08,reply,.02,.22);
   }
 
-  startMusic(theme: ThemeName) { this.music?.play(theme); }
-  startTitleMusic() { this.music?.play('title'); }
-  stopTitleMusic() { if (this.music?.name === 'title' || this.music?.name === 'shop') this.music.stop(); }
+  /** The song that should be heard, also before the browser allows any sound. */
+  private wish: SongName | null = null;
+  startMusic(theme: ThemeName) { this.wish = theme; this.music?.play(theme); }
+  startTitleMusic() { this.wish = 'title'; this.music?.play('title'); }
+  stopTitleMusic() { if (this.wish === 'title') this.wish = null; if (this.music?.name === 'title' || this.music?.name === 'shop') this.music.stop(); }
   /** The shop has a tune of its own; afterwards the title goes on. */
   shopMusic(open: boolean) {
     if (open) this.music?.play('shop');
@@ -770,6 +775,7 @@ class AudioEngine {
   }
 
   stopMusic() {
+    this.wish = null;
     this.music?.stop();
     // Grillen-Ambient beenden (z. B. beim Levelwechsel weg vom Wald).
     if (this.cricketTimer !== null) {
@@ -788,7 +794,8 @@ class AudioEngine {
   readonly gig = {
     prepare: (n: SongName, pace: number) => this.music?.prepare(n, pace),
     ready: (n: SongName, pace: number) => !!this.music?.has(n, pace),
-    cue: (n: SongName, pace: number, at: number) => this.music?.cue(n, pace, at),
+    // A concert goes on without its band rather than not at all.
+    cue: (n: SongName, pace: number, at: number) => { try { this.music?.cue(n, pace, at); } catch { this.music?.stop(); } },
     position: () => this.music?.position() ?? null,
     gate: (on: boolean) => this.music?.gate(on),
     drive: (v: number) => this.music?.drive(v),
@@ -814,7 +821,7 @@ class AudioEngine {
   }
 
   pauseMusic() { this.music?.hold(true); }
-  resumeMusic(theme: ThemeName) { this.music?.play(theme); }
+  resumeMusic(theme: ThemeName) { this.startMusic(theme); }
 }
 
 export const audio = new AudioEngine();

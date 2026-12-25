@@ -67,7 +67,7 @@ const rain=(shape:Shape,colors:string[],n:number,size:[number,number],rise:numbe
   ({shape,colors,n,size,rise,drift,sway,alpha,...more});
 const kinds:Record<Weather,Kind[]>={
   motes:[rain('soft',['#fff7b8','#e6ffb0'],16,[3,7],.05,.05,14,.75,{flick:true}),rain('leaf',['#5fae2f','#9ac43a'],5,[9,13],-.5,-.22,34,.9,{spin:.03})],
-  petals:[rain('heart',['#ff8fc4','#ffb27a','#c79bff'],8,[7,12],.34,.03,18,.85),rain('soft',['#fff4cf','#ffd9ee'],14,[3,6],.04,.03,12,.8,{flick:true})],
+  petals:[rain('soft',['#fff4cf','#ffd9ee'],14,[3,6],.04,.03,12,.8,{flick:true})],
   leaves:[rain('leaf',['#e8862a','#d8a92e','#b9482a'],10,[9,15],-.52,-.3,36,.95,{spin:.03}),rain('soft',['#ffe98a'],12,[3,7],.05,.02,18,.85,{flick:true})],
   crystal:[rain('soft',['#c9b6ff','#8ff2ff'],18,[3,8],.09,.02,12,.8,{flick:true})],
   cloud:[rain('soft',['#ffffff'],10,[4,9],.02,.3,14,.7),rain('petal',['#ffe1f0','#ffffff'],6,[7,10],-.2,-.4,28,.8,{spin:.025})],

@@ -34,7 +34,7 @@ export class Player extends Entity {
   jungleControls = false;
   // The animation box includes swinging arms. Only shoes support the player.
   get footInset() {
-    return this.jungleControls ? (this.width - (this.isPoweredUp ? 26 : 22))/2 : 0;
+    return this.jungleControls ? (this.width - (this.isPoweredUp ? 21 : 18))/2 : 0;
   }
   slope = 0;
   footing: 'ground'|'sand'|'wood'|'ice' = 'ground';
@@ -108,6 +108,8 @@ export class Player extends Entity {
   onRope = false;
   ropeCenterX = 0;
   isClimbing = false;
+  /** Kurz nach dem Absprung greift die Hand nicht gleich wieder zu. */
+  ropeLock = 0;
   // Schwing-Ringe: vom Engine-Frame gesetzt. swingRingX/Y = aktuelle Ringmitte,
   // nearSwingRing/swingGrabIndex = greifbarer Ring, isSwinging = hängt am Ring.
   isSwinging = false;
@@ -129,6 +131,10 @@ export class Player extends Entity {
   vineY = 0;
   vineVX = 0;         // Tangential-Geschwindigkeit des Seilendes (für den Impuls)
   vineVY = 0;
+  vineWay = 1;        // Schwungrichtung, dorthin geht der Absprung
+  /** Flug zur nächsten Liane, siehe vines.ts. */
+  vineAim: { index: number; left: number; way: number } | null = null;
+  vineCarry = 0; vineLock = 0; vineAgainst = false;
   vineTimer = 0;      // Sicherheits-Zähler: Auto-Loslassen, nie festhängen
   nearVine = false;
   vineGrabIndex = -1;
@@ -259,12 +265,12 @@ export class Player extends Entity {
   }
 
   useJungleSize() {
-    this.normalWidth=52;
-    this.poweredWidth=61;
-    this.normalHeight=80;
-    this.poweredHeight=94;
-    this.duckHeight=60;
-    this.poweredDuckHeight=63; // Fit the two-tile crawl spaces in either form.
+    this.normalWidth=41;
+    this.poweredWidth=48;
+    this.normalHeight=62;  // Walks upright through a gap of two tiles.
+    this.poweredHeight=73;
+    this.duckHeight=47;
+    this.poweredDuckHeight=49;
     this.width=this.normalWidth;
     this.height=this.normalHeight;
   }
@@ -279,11 +285,11 @@ export class Player extends Entity {
     if (this.jungleControls && this.fitsGrowth) {
       // The powered footprint grows by two pixels on either side. Move
       // away from a touching wall, or stay tucked under a low ceiling.
-      const left = this.x + this.width/2 - 13;
+      const left = this.x + this.width/2 - 10.5;
       const feet = this.y + this.height;
       const heights = this.isDucking ? [this.poweredDuckHeight] : [this.poweredHeight,this.poweredDuckHeight];
       for (const h of heights) {
-        const shift = [0,-1,1,-2,2].find(dx => this.fitsGrowth!(left+dx,feet-h,26,h));
+        const shift = [0,-1,1,-2,2].find(dx => this.fitsGrowth!(left+dx,feet-h,21,h));
         if (shift===undefined) continue;
         this.x+=shift;
         this.isDucking=h===this.poweredDuckHeight;
@@ -421,6 +427,7 @@ export class Player extends Entity {
     this.poundLockTimer = this.unduckBufferTimer = this.peakFallVelY = this.landingFrame = this.flipSpin = 0;
     this.grappleActive = this.isClimbing = this.onRope = this.isSwinging = this.isVineSwinging = false;
     this.nearSwingRing = this.nearVine = false;
+    this.vineAim = null; this.vineCarry = this.vineLock = 0;
     this.swingRingIndex = this.swingGrabIndex = this.vineIndex = this.vineGrabIndex = -1;
     this.ringChain = -1;
     this.swingTimer = this.vineTimer = this.vineGrabCooldown = this.vineFlingTimer = this.vineChainCount = 0;
@@ -452,6 +459,7 @@ export class Player extends Entity {
     this.groundPoundJustStartedThisFrame = false;
     this.groundPoundLandedThisFrame = false;
     this.wantsThrowFireball = false;
+    if (this.ropeLock > 0) this.ropeLock--;
     if (this.vineFlingTimer > 0) this.vineFlingTimer--;
     if (this.vineGrabCooldown > 0) this.vineGrabCooldown--;
     // Bodenkontakt beendet eine Schwing-Kette (nächstes Seil zählt wieder frisch).
@@ -475,7 +483,10 @@ export class Player extends Entity {
     // Fire-throw: pressing F while in fire-mode (and off cooldown) signals
     // the engine to spawn a PlayerFireball this frame. Allowed in any
     // pose except while ground-pounding (already returned above).
-    if (this.hasFire && input.firePressed && this.fireballCooldown === 0) {
+    // One button of the controller for the best power at hand: fire, else a
+    // charge of the super power, else the dash, which is always there.
+    const power = !input.powerPressed ? '' : this.hasFire ? 'fire' : this.superCharges > 0 ? 'super' : 'dash';
+    if (this.hasFire && (input.firePressed || power === 'fire') && this.fireballCooldown === 0) {
       this.wantsThrowFireball = true;
       this.fireballCooldown = PLAYER_FIREBALL_COOLDOWN;
     }
@@ -483,7 +494,7 @@ export class Player extends Entity {
     // Superkraft: a charge press launches the screen-clearing cartwheel /
     // one-leg hop. One-shot flag picked up by the engine to wipe enemies;
     // brief i-frames keep the move itself safe.
-    if (input.superPressed && this.superCharges > 0 && this.superMoveTimer === 0) {
+    if ((input.superPressed || power === 'super') && this.superCharges > 0 && this.superMoveTimer === 0) {
       this.superCharges--;
       this.superMoveTimer = SUPER_MOVE_FRAMES;
       this.superJustTriggered = true;
@@ -538,21 +549,16 @@ export class Player extends Entity {
     // -------------------------------------------------------------------
     if (this.isVineSwinging) {
       this.vineTimer++;
-      // Absprung: Sprungtaste tippen (mit kurzer Greif-Schonzeit) ODER gedrückt
-      // halten (nach kurzer Zeit lässt es automatisch los → per Halten schwingt
-      // man Seil zu Seil). Der Absprung ist ein echter Sprung MIT Bogen.
+      // Absprung: einmal Springen drücken. Wer beim Greifen noch hält, bleibt
+      // hängen. Nach zehn Sekunden lässt die Figur von selbst los.
       const wantRelease = (input.jumpPressed && this.vineTimer > 3)
-        || (input.jump && this.vineTimer > 18)
-        || this.vineTimer > 200;
+        || this.vineTimer > 600;
       if (wantRelease) {
         const releasedIdx = this.vineIndex;
         this.isVineSwinging = false; this.vineTimer = 0; this.vineIndex = -1;
-        // Richtung: dem Schwung folgen, sonst Blickrichtung.
-        const dir = Math.abs(this.vineVX) > 0.6
-          ? (this.vineVX < 0 ? -1 : 1)
-          : (this.direction === Direction.LEFT ? -1 : 1);
+        const dir = this.vineWay;
         // Fester Vorwärts-Schub + etwas Schwung-Bonus (gedeckelt).
-        let vx = dir * VINE_JUMP_VX + this.vineVX * 0.5;
+        let vx = dir * (VINE_JUMP_VX + Math.max(0, this.vineVX * dir) * 0.35);
         vx = Math.max(-VINE_RELEASE_VX_CAP, Math.min(VINE_RELEASE_VX_CAP, vx));
         this.velX = vx;
         // Kräftiger Aufwärts-Bogen (echter Sprung) + etwas Schwung-Aufwind.
@@ -606,7 +612,15 @@ export class Player extends Entity {
     if (this.isClimbing) {
       if (!this.onRope) {
         this.isClimbing = false;            // oben/unten vom Seil → normal weiter
-      } else if (input.left || input.right) {
+      } else if (input.leapOff) {
+        // Absprung mit A: im Bogen dorthin, wohin gedrückt oder geschaut wird.
+        const way = input.left ? -1 : input.right ? 1 : this.direction === Direction.LEFT ? -1 : 1;
+        this.isClimbing = false; this.ropeLock = 18;
+        this.direction = way < 0 ? Direction.LEFT : Direction.RIGHT;
+        this.velX = way * PLAYER_SPEED * 1.15; this.velY = -9;
+        this.isJumping = true; this.noJumpCutTimer = 16; this.jumpBufferTimer = 0;
+        return;
+      } else if ((input.left || input.right) && !input.climb && !input.down) {
         // Zur Seite abspringen (Absprung mit Schwung → über Gruben schwingen).
         this.isClimbing = false;
         this.direction = input.left ? Direction.LEFT : Direction.RIGHT;
@@ -618,7 +632,7 @@ export class Player extends Entity {
         // An der Seilmitte ausrichten und vertikal klettern.
         this.x += (this.ropeCenterX - (this.x + this.width / 2)) * 0.5;
         this.velX = 0;
-        this.velY = input.jump ? -CLIMB_SPEED : (input.down ? CLIMB_SPEED : 0);
+        this.velY = input.climb ? -CLIMB_SPEED : (input.down ? CLIMB_SPEED : 0);
         this.isJumping = false;
         this.onGround = false;
         this.wantsUnduck = this.isDucking;
@@ -626,7 +640,7 @@ export class Player extends Entity {
         this.isSkidding = false;
         return;
       }
-    } else if (this.onRope && (input.jump || input.down)) {
+    } else if (this.onRope && this.ropeLock <= 0 && (input.climb || input.down)) {
       // Einklinken: Seil berühren und Hoch/Runter drücken.
       this.isClimbing = true;
       this.velX = 0; this.velY = 0;
@@ -1085,7 +1099,7 @@ export class Player extends Entity {
     // erst NACH der normalen Beschleunigung, damit der Boost hält).
     if (this.dashCooldown > 0) this.dashCooldown--;
     if (this.dashTimer > 0) this.dashTimer--;
-    if (input.dashPressed && this.dashCooldown === 0 && this.dashTimer === 0 && !this.isDucking) {
+    if ((input.dashPressed || power === 'dash') && this.dashCooldown === 0 && this.dashTimer === 0 && !this.isDucking) {
       this.dashTimer = 9;
       this.dashCooldown = 45;
       this.dashDir = input.right ? 1 : input.left ? -1 : (this.direction === Direction.RIGHT ? 1 : -1);
@@ -1144,6 +1158,9 @@ export class Player extends Entity {
     this.isJumping = true;
     this.canDoubleJump = true;
     this.hasDoubleJumped = false;
+    // Ein kleiner, voller Bogen auch ohne gehaltene Taste. Ohne dieses Fenster
+    // schnitt die Sprungkürzung den Abpraller nach sechs Pixeln ab.
+    if (!boost) this.noJumpCutTimer = 24;
     if (boost) {
       this.jumpHeld = true;
       this.jumpTimer = 0;

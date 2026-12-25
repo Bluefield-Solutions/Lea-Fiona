@@ -51,8 +51,8 @@ function detail(c:Ctx, rect:number[], x:number,y:number,w:number,h:number) {
   return true;
 }
 
-export function jungleBrick(c:Ctx,x:number,y:number,stomp:boolean) {
-  return detail(c,stomp?[39,544,438,427]:[551,548,435,425],x-1,y-1,S+2,S+2);
+export function jungleBrick(c:Ctx,x:number,y:number) {
+  return detail(c,[551,548,435,425],x-1,y-1,S+2,S+2);
 }
 
 export function jungleStar(c:Ctx,x:number,y:number,time:number) {
@@ -70,18 +70,19 @@ function chamber(c:Ctx,x:number,y:number,count:number,depth:number,cover:TileTyp
   c.fillRect(x,y+3,w,depth+1);
   detail(c,[16,20,1503,470],x-19,y-2,w+38,depth+13);
   for(let i=0;i<count;i++) {
-    if (cover[first+i]===TileType.BRICK) jungleBrick(c,x+i*S,y,true);
+    if (cover[first+i]===TileType.BRICK) jungleBrick(c,x+i*S,y);
   }
   if (cover[first]===TileType.WOOD_PLATFORM) jungleTimber(c,x,y,w,16);
 }
 
-export function poolSurface(c:Ctx,x:number,y:number,w:number,t:number) {
+export function poolSurface(c:Ctx,x:number,y:number,w:number,t:number,rows=2) {
   c.save();
   c.translate(x,y);
+  const low=rows*S-3;
   c.beginPath();
   for(let i=0;i<=w;i++) c.lineTo(i,1+Math.sin(i*.22+t*.095)*1.25);
-  c.lineTo(w,61); c.lineTo(0,61); c.closePath();
-  const g=c.createLinearGradient(0,0,0,61);
+  c.lineTo(w,low); c.lineTo(0,low); c.closePath();
+  const g=c.createLinearGradient(0,0,0,low);
   g.addColorStop(0,'#83fff2dc'); g.addColorStop(.14,'#14c5c6a6'); g.addColorStop(.84,'#045e78ad');g.addColorStop(1,'#026e7a00');
   c.fillStyle=g; c.fill();
   c.strokeStyle='#cffff5'; c.lineWidth=1.2;
@@ -90,8 +91,8 @@ export function poolSurface(c:Ctx,x:number,y:number,w:number,t:number) {
   c.stroke(); c.restore();
 }
 
-export function pool(c:Ctx,x:number,y:number,w:number,t:number) {
-  const d=2*S;
+export function pool(c:Ctx,x:number,y:number,w:number,t:number,rows=2) {
+  const d=rows*S;
   c.save();
   c.translate(x,y);
   if (!water?.naturalWidth) { c.restore(); return; }
@@ -161,7 +162,8 @@ export function jungleLandmarks(r:Renderer,cam:Camera,tiles:TileType[][],base:nu
     let n=1;
     while(tiles[base][col+n]===tile) n++;
     const x=point.x+col*S, w=n*S;
-    pool(c,x,y,w,r.time);
+    let rows=1;while(rows<3&&tiles[base+rows]?.[col]===TileType.WATER)rows++;
+    pool(c,x,y,w,r.time,rows);
   }
   c.restore();
 }
@@ -186,13 +188,12 @@ export function bonusGrotto(r:Renderer,cam:Camera,room:ReturnType<typeof roomBou
   // the collision rectangle. The atlas also contains the rock frame.
   const sx=w/1024, sy=h/310;
   detail(c,[0,0,1536,504],-256*sx,-116*sy,1536*sx,504*sy);
-  // Real exit remains a one-tile step. A moving chevron shows the return key.
+  // The way out is a plain pipe with a faint shimmer. No arrow: finding out is the fun.
   const dx=exit.col*S-left,dy=exit.row*S-top;
+  const shine=c.createRadialGradient(dx+S,dy,2,dx+S,dy,54+4*Math.sin(r.time*.05));
+  shine.addColorStop(0,light+'50');shine.addColorStop(1,light+'00');
+  c.fillStyle=shine;c.fillRect(dx-30,dy-60,2*S+60,64);
   r.drawTile(TileType.PIPE_TOP_LEFT,dx,dy,exit.col,exit.row);
   r.drawTile(TileType.PIPE_TOP_RIGHT,dx+S,dy,exit.col+1,exit.row);
-  c.translate(dx+S,dy-12+Math.sin(r.time*.1)*3);
-  c.lineCap=c.lineJoin='round';
-  c.beginPath();c.moveTo(-7,-6);c.lineTo(0,0);c.lineTo(7,-6);
-  c.strokeStyle='#271838';c.lineWidth=6;c.stroke();
-  c.strokeStyle=light;c.lineWidth=3;c.stroke();c.restore();
+  c.restore();
 }

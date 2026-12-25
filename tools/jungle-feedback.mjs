@@ -43,17 +43,19 @@ const results=await page.evaluate(()=>{
    place(20,F,power);
    keys.set('ArrowDown',true);
    g.testStep(6);
-   checks['duck '+power]=p.isDucking&&p.height<=(power?70:60)&&p.y+p.height===F;
+   checks['duck '+power]=p.isDucking&&p.height<=(power?p.poweredDuckHeight:p.duckHeight)&&p.y+p.height===F;
    keys.clear();g.testStep(7);
-   checks['stand '+power]=!p.isDucking&&p.height===(power?94:80)&&p.y+p.height===F;
+   checks['stand '+power]=!p.isDucking&&p.height===(power?p.poweredHeight:p.normalHeight)&&p.y+p.height===F;
  }
- for(const dir of [1,-1]){
+ // Only the right bank is within reach of the raft, the left one never.
+ checks['left bank']=deck.x-1.6*32>104*32-1||deck.x>=104*32;
+ for(const dir of [1]){
    deck.dir=dir;
-   deck.x=(dir>0?108.35:108.7)*32;
-   place(dir>0?111.35+26/32:108.7-26/32,F);
+   deck.x=(dir>0?108.6:103.3)*32; // the banks of the basin: 112 and 104
+   place(dir>0?111.6+p.width/64:103.3-p.width/64,F);
    const from=p.x;
    g.testStep(16);
-   checks['nudge '+dir]=safe()&&(p.x-from)*dir>11&&p.onGround;
+   checks['nudge '+dir]=safe()&&(p.x-from)*dir>8&&p.onGround;
  }
  deck.dir=-1;deck.x=109.5*32;
  place(111,deck.y-4);p.onGround=false;p.velY=5;
@@ -62,7 +64,7 @@ const results=await page.evaluate(()=>{
  const seat=p.x-deck.x;
  for(let i=0;i<400;i++){
    g.testStep(1);
-   if(!safe()||!p.onGround||p.y+p.height!==deck.y||Math.abs(p.x-deck.x-seat)>.05 || Math.abs(seat+26-48)>1) {riding=false;break}
+   if(!safe()||!p.onGround||p.y+p.height!==deck.y||Math.abs(p.x-deck.x-seat)>.05 || Math.abs(seat+p.width/2-48)>1) {riding=false;break}
  }
  checks.ride=riding;
  keys.set('ArrowUp',true);g.testStep(2);

@@ -258,3 +258,12 @@ import type { HillSpec } from './terrain';
 export function groundRowOf(level: { height: number; groundRow?: number }): number {
   return level.groundRow ?? level.height - 2;
 }
+
+/** Depth of a pool in rows of water, 0 where there is none, never more than 3. */
+export function poolRows(l: LevelData, col: number): number {
+  const top = groundRowOf(l);
+  if (l.tiles[top]?.[col] !== TileType.WATER_TOP) return 0;
+  let n = 1;
+  while (n < 3 && l.tiles[top + n]?.[col] === TileType.WATER) n++;
+  return n;
+}

@@ -15,12 +15,17 @@ export class Duel {
     this.rival=null;this.phase=1;this.wait=this.countdown=0;this.pending=false;
     for(const w of this.waves)w.radius=-1;
   }
+  /** The hero is down or away: the waves end, but what was announced stays announced. */
+  private hush(){
+    this.wait=this.countdown=0;
+    for(const w of this.waves)w.radius=-1;
+  }
   observe(g:GameEngine,e:Boss){
     if(e.isDead || !e.alive){
       if(this.rival===e)this.reset();
       return;
     }
-    if(Math.abs(e.x-g.player.x)>g.camera.width*.77 || g.inBonusRoom)return;
+    if(Math.abs(e.x-g.player.x)>g.camera.width*.77 || g.inBonusRoom || g.player.isDead)return;
     if(this.rival!==e){this.reset();this.rival=e;}
     const next=e.hp===e.maxHp?1:e.hp===1 && e.maxHp>=3?3:2;
     if(next>this.phase){
@@ -39,7 +44,8 @@ export class Duel {
   update(g:GameEngine){
     const e=this.rival,p=g.player;
     if(!e)return;
-    if(e.isDead||!e.alive||p.isDead||g.inBonusRoom||Math.abs(e.x-p.x)>g.camera.width+160){this.reset();return;}
+    if(e.isDead||!e.alive){this.reset();return;}
+    if(p.isDead||g.inBonusRoom||Math.abs(e.x-p.x)>g.camera.width+160){this.hush();return;}
     if(g.clockFrozen && g.isFreezableEnemy(e))return;
     if(this.wait>0 && --this.wait===0){
       this.countdown=this.phase===3?47:0;

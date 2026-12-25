@@ -9,7 +9,7 @@ export type Act=[length:number,build:(k:Kit)=>void];
 /** A point of a line of rails, see Kit.line. */
 export type Stop=[x:number,h:number]|[x:number,h:number,how:'leap',arc:number]|['loop',number];
 /** How far the rail lies below the floor of the car, in widths of the car. */
-export const depth:Partial<Record<Skin,number>>={cart:.45,wagon:.4,log:.26,comet:.34,gondola:-.62};
+export const depth:Partial<Record<Skin,number>>={cart:.45,wagon:.4,cuddle:.37,log:.26,comet:.34,gondola:-.62};
 type Liquid='water'|'lava'|'air';
 
 /** Tools to furnish one act. x counts from its first column, h upwards from the floor. */
@@ -132,7 +132,7 @@ export class Kit {
     return {way,bare,loops,tilt};
   }
   /** A ride on rails. With a second line, a lamp above the first one sets the points. */
-  rails(stops:Stop[],tiles:number,skin:Skin,other?:{stops:Stop[];fork:number;lamp:[number,number]}){
+  rails(stops:Stop[],tiles:number,skin:Skin,other?:{stops:Stop[];fork:number;lamp:[number,number]},drop=false){
     const lines=[this.line(stops,tiles,skin)];
     if(other)lines.push(this.line(other.stops,tiles,skin));
     const r=new Ride(lines[0].way,tiles,skin,this.by(2.7,3.1,3.6,4.1),0,16,lines);
@@ -142,6 +142,7 @@ export class Kit {
       r.fork=r.lengths.slice(0,n).reduce((a,b)=>a+b,0);
       r.lamp={x:this.px(other.lamp[0]),y:this.py(other.lamp[1])};
     }
+    if(drop)r.drop=this.by(84,64,50,40);
     this.j.rides.push(r);
     for(const q of lines)for(const [x,y] of q.way)for(let t=0;t<tiles;t++)this.step(Math.round(x/U)-this.base+t,this.g-Math.round(y/U));
     return r;

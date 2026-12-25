@@ -46,7 +46,7 @@ export class Boss extends Foe {
   hp=3;maxHp=3;hitStun=0;
   act:Act='sleep';clock=0;step=0;turnIn=0;
   move:Move='leap';
-  shots=0;hints=0;
+  shots=0;
   /** Where something is about to land. */
   marks:Mark[]=[];
   /** Mirror images of the wizard, as distances from the real one. */
@@ -75,8 +75,6 @@ export class Boss extends Foe {
     this.width=this.who.w*this.size;this.height=this.who.h*this.size;this.x=middle-this.width/2;this.y=foot-this.height;
     return first&&this.phase===3;
   }
-  /** Sees stars after an attack: only now a jump on its head counts. */
-  get weak(){return this.act==='gap'&&this.hitStun<=0;}
   /** Jumps across overhead: only the landing hurts. */
   passing=false;
   /** The time in which a hero may stand next to it unharmed. */

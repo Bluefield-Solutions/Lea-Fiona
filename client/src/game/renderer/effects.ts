@@ -46,7 +46,7 @@ function drawFloatingText(this: Renderer, x: number, y: number, text: string, al
   const ctx = this.ctx;
   ctx.save();
   ctx.globalAlpha = Math.min(1, alpha * 1.25) * .85;
-  ctx.font = `800 ${Math.round(16 * scale)}px "Baloo 2", system-ui, sans-serif`;
+  ctx.font = `800 ${Math.round(13 * scale)}px "Baloo 2", system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   ctx.lineWidth = 4.5; ctx.strokeStyle = '#2a1238'; ctx.strokeText(text, x, y + .8);
   ctx.fillStyle = '#ffb62e'; ctx.fillText(text, x, y + 1);

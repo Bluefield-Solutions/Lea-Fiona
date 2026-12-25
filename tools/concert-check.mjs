@@ -18,8 +18,9 @@ for(const plan of CONCERTS){
     const best=play(()=>0);
     if(best.share<1||best.falls.length||best.bumps)fail(`${plan.name}, Stufe ${rank}: ideal ${(best.share*100).toFixed(1)} %, Stürze ${best.falls}, Stöße ${best.bumps}, fehlend ${best.left.slice(0,8)}`);
     let seed=5+rank;const dice=()=>((seed=Math.imul(seed^seed>>>15,0x2c1b3c6d)+0x9e3779b9|0)>>>0)/4294967296;
-    // Doing nothing or hammering the button must be worth clearly less.
-    const lazy=every=>{const s=new Show(plan,rank);s.mode='run';let n=0;while(s.mode!=='end'&&++n<40000)s.tick(probe.song.bpm*pace[rank]/3600,every>0&&n%every===0,false);return s.share;};
+    // Doing nothing or hammering the button must be worth clearly less: from the
+    // second grade on it leads to the end with help, and that is one star.
+    const lazy=every=>{const s=new Show(plan,rank);s.mode='run';let n=0;while(s.mode!=='end'&&++n<40000)s.tick(probe.song.bpm*pace[rank]/3600,every>0&&n%every===0,false);return rank&&s.helped&&s.stars===1&&s.mode==='end'?.3:s.share;};
     const idle=lazy(0),mash=[7,9,11,13,17].map(lazy).reduce((a,b)=>a+b)/5;
     if(idle>[.7,.4,.4,.4][rank]||rank&&mash>.7)fail(`ohne Können zu viel: stehen ${(idle*100).toFixed(0)} %, hämmern ${(mash*100).toFixed(0)} %`);
     const spb=60/(probe.song.bpm*pace[rank]),loose=play(()=>(dice()*2-1)*.09/spb);
