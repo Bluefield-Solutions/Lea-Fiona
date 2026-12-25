@@ -1,5 +1,5 @@
 // Every check that has to be green before the game may go out.
-//   npm run qa            build, then all checks (about six minutes)
+//   npm run qa            build, then all checks (about ten minutes)
 //   npm run qa -- fast    without the long play-throughs
 //   npm run qa -- gait    only checks whose name contains the word
 // The deployment calls the same script: exit 1 stops it.
@@ -35,12 +35,19 @@ function run(name, cmd) {
   });
 }
 const node = t => `node tools/${t}.mjs`;
+// Nobody may get stuck anywhere: all worlds, in parts for the lanes.
+const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).join();
+const traps = [[1, 4], [5, 8], [9, 12], [13, 16], [17, 20]].map(([a, b], i) => [`traps-${a}-${b}`,
+  `WORLDS=${span(a, b)} JOBS=1 BIG=${i % 2} node tools/explore.mjs`, 'long']);
 // Longest first, so that the lanes end together.
 const checks = [
   ['playwright', 'npx playwright test --trace off'],
   ['world-playthrough', node('world-playthrough'), 'long'],
   ['bonus-playthrough', node('bonus-playthrough'), 'long'],
   ['jungle-playthrough', node('jungle-playthrough'), 'long'],
+  ...traps,
+  ['wedge', 'JOBS=1 TICKS=420 STEP=16 node tools/wedge.mjs', 'long'],
+  ['rooms', node('rooms'), 'long'],
   ['hero-transitions', node('hero-transitions')],
   ['jungle-quality', node('jungle-quality')],
   ['block-clearance', node('block-clearance')],

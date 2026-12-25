@@ -22,7 +22,7 @@ const paths = {
   clock:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l3 2M10 1h4',
   check:'M4 13l5 5L20 6',
   walk:'M13 5.4a1.6 1.6 0 1 0 0-.1 M12 9l-2 6 4 3 1 4 M10 15l-3 6 M12 9l4 3 3-1 M12 9l-4 2-1 3',
-  note:'M9 18V5l10-2v12 M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0 M19 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0',
+  note:'M12.500 3.400a1.300 1.300 0 0 1 2.600 0C15.600 6.600 20.400 7.600 20 13c-.1 1.300-1.300 1.300-1.300.2 0-2.400-1.600-3.500-3.600-3.900V17c0 6-10.600 6.200-10.600 1.400 0-3.600 4.700-5.400 8-3.700Z',
   dice:'M4 7l8-4 8 4v10l-8 4-8-4z M4 7l8 4 8-4 M12 11v10 M8 13.6v.1 M16 13.6v.1 M12 7v.1',
   house:'M3 11l9-8 9 8 M5.5 9.500V20h13V9.500 M10 20v-6h4v6',
   duo:'M10 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M20 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M2 20c0-7 10-7 10 0 M12 20c0-7 10-7 10 0',
@@ -36,10 +36,13 @@ const paths = {
   flame:'M12 21c-5 0-7-3-7-6 0-4 4-5 4-10 4 2 4 5 4 7 1-1 1.500-2 1.500-3.500C18 11 19 13 19 15c0 3-2 6-7 6Z',
   lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
 };
+const bodies=new Set<string>(['profile','album','bag','settings','volume','muted','clock','dice','house','duo','wheel','pen','bin','flame','lock']);
 export function AdventureIcon({name}:{name:keyof typeof paths}){
-  const solid=name==='score'||name==='pause'||name==='play'||name==='heart';
+  const solid=name==='score'||name==='pause'||name==='play'||name==='heart'||name==='note';
+  // Closed shapes carry a soft body, open strokes stay strokes.
+  const body=bodies.has(name);
   return <svg className="lf-icon" aria-hidden="true" viewBox="0 0 24 24" width="1.15em" height="1.15em"
-    fill={solid?'currentColor':'none'} stroke={name==='score'?'#ffed97':'currentColor'}
+    fill={solid||body?'currentColor':'none'} fillOpacity={body?.26:1} stroke={name==='score'?'#ffed97':'currentColor'}
     strokeWidth={solid?1.5:2.1} strokeLinecap="round" strokeLinejoin="round">
     <path d={paths[name]}/>
   </svg>;

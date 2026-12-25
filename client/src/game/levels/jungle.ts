@@ -156,7 +156,7 @@ export function createJungleLevel(): LevelData {
   set(121, ground - 4, Q);
   addWater(126, 127);
   fillGround(128, 140, ground);
-  addBlock('shield', 132, ground - 4);
+  addBlock('shield', 157, ground - 4);
   set(136, ground - 1, FL);
 
   // ====================================================================
@@ -168,7 +168,7 @@ export function createJungleLevel(): LevelData {
   // Grube, wo eine brennbare Ranke die Münz-Kammer sperrt. Die Ranke füllt die
   // Grube ganz aus (kein Drüberspringen) — nur ein Feuerball (Feuerblume) brennt
   // sie weg. Ohne Feuer springt man einfach wieder hoch durch die Brücke.
-  addBlock('fire', 143, ground - 4);                          // Feuerblume direkt davor
+  addBlock('fire', 141, ground - 4);                          // Feuerblume direkt davor
   set(143, ground - 1, TileType.SIGN);
   addOneWayRow(145, 5, ground);                               // Einweg-Brücke über der Grube
   for (const c of [145, 146, 147, 148, 149]) { set(c, ground + 1, TileType.EMPTY); set(c, ground + 2, TileType.EMPTY); } // Grube

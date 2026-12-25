@@ -341,7 +341,7 @@ export function closeUp(g:GameEngine){
 /** Soft contact of the soles and the light that falls around them. */
 export function footLight(g:GameEngine,x:number,y:number){
   const {renderer:r,player:p}=g;
-  if(r.quality==='low'||!p.onGround||p.inPool||p.isDead||g.inBonusRoom)return;
+  if(r.quality==='low'||!p.onGround||p.tilt||p.inPool||p.isDead||g.inBonusRoom)return;
   const c=r.ctx,look=LOOKS[g.level.theme];
   c.save();c.translate(x+p.width/2,y+p.height);c.rotate(Math.atan(p.slope));
   const strength=Math.max(r.heroLight-.3,p.starTimer>0?.88:0,p.shieldCharges?.46:0);

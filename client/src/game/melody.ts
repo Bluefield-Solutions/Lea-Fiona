@@ -94,7 +94,7 @@ export class Melody {
         const complete=phrase.count===3;
         p.addScore(complete?500:100);
         g.spawnStarParticles(n.x,n.y);
-        const label=complete?this.reward(g):'♫  '+phrase.count+'/3';
+        const label=complete?this.reward(g):'Melodie '+phrase.count+'/3';
         g.particles.push(g.acquireFloatingText(n.x,n.y-16,label));
         g.emitEvent('hud');
       }
@@ -105,11 +105,11 @@ export class Melody {
     this.remaining=duration;
     const p=g.player;
     switch(this.festival){
-      case 'flight':p.applyMagnet();return '♫  Vogelflug · Magnet';
-      case 'tide':p.applyShield();return '♫  Perlenwelle · Schild';
-      case 'aurora':p.applyClock();return '♫  Polarlicht · Zeitlupe';
-      case 'lanterns':g.time+=15;return '♫  Lichterfest · +15 s';
-      case 'parade':p.applySuper();return '♫  Parade · Superkraft';
+      case 'flight':p.applyMagnet();return 'Vogelflug · Magnet';
+      case 'tide':p.applyShield();return 'Perlenwelle · Schild';
+      case 'aurora':p.applyClock();return 'Polarlicht · Zeitlupe';
+      case 'lanterns':g.time+=15;return 'Lichterfest · +15 s';
+      case 'parade':p.applySuper();return 'Parade · Superkraft';
     }
   }
 

@@ -10,6 +10,7 @@ import { drawFriend } from '../friends';
 import { piece } from '../renderer/wear';
 import { wonderOf } from '../course/devices';
 import { scene } from '../enemyMotion';
+import { hideoutHint, skyRoom } from '../renderer/skyRoom';
 import { shadowSky, machineRide, machinesBefore, machinesBehind, machinesOver, basin, walls } from '../course/draw';
 import { festival, drawMelody } from '../renderer/festival';
 import { drawFields, drawJourney } from '../journeyEffects';
@@ -401,6 +402,7 @@ function renderSurface(engine: GameEngine): void {
   drawGymSwingRopes(engine,viewportW,viewportH);
 
   machinesBehind(engine);
+  hideoutHint(engine);
 
   // Tutorial signs — drawn after the tile pass so the wooden text-board
   // floats above any tiles around the post. Purely visual, no collision.
@@ -445,7 +447,7 @@ const isPool = (t: TileType) => t===TileType.WATER_TOP || t===TileType.WATER || 
 // Project the contact shadow onto the first supporting surface, never into a pit.
 function heroShadow(engine: GameEngine, x: number, y: number, ground: number) {
   const {player:p, level:l, renderer:r, camera:cam} = engine;
-  if (p.isDead || p.inPool || p.concealed || p.gravityAxis) return;
+  if (p.isDead || p.inPool || p.concealed || p.gravityAxis || p.tilt) return;
   const cx=x+p.width/2, bottom=y+p.height;
   if (p.onGround) {
     if (p.slope) {
@@ -484,7 +486,8 @@ function renderWorldLayer(engine: GameEngine): void {
   const groundBaseRow = groundRowOf(engine.level);
   const room = engine.bonusRoom;
   engine.renderer.heroLight=0;
-  if (room) bonusGrotto(engine.renderer, engine.camera, room);
+  if (room?.sky) skyRoom(engine, room);
+  else if (room) bonusGrotto(engine.renderer, engine.camera, room);
   else renderSurface(engine);
 
   for (const entity of engine.entities) {
@@ -761,7 +764,12 @@ function renderWorldLayer(engine: GameEngine): void {
     // The wonder that makes a giant: grows from the feet.
     const big=hero.concealed?1:1+.85*(magic?.plan.giant?magic.glow:0);
     if (big>1) {const mx=playerScreen.x+hero.width/2,fy=playerScreen.y+hero.height;hc.save();hc.translate(mx,fy);hc.scale(big,big);hc.translate(-mx,-fy);}
+    if (hero.tilt) {
+      const mx=playerScreen.x+hero.width/2,my=playerScreen.y+hero.height/2;
+      hc.save();hc.translate(mx,my);hc.rotate(hero.tilt);hc.translate(-mx,-my);
+    }
     if (!hero.concealed) drawPlayerSprite();
+    if (hero.tilt) hc.restore();
     if (big>1) hc.restore();
     if (over) hc.restore();
     engine.renderer.heroGuard='';
@@ -1123,7 +1131,6 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
   const level = engine.level;
   const ctx = engine.renderer.ctx;
   const TS = TILE_SIZE;
-  const t = engine.renderer.time;
   // Etwas über den sichtbaren Rand hinaus prüfen, damit ein Marker am Bildrand
   // nicht plötzlich auftaucht/verschwindet.
   const from = Math.max(1, startCol - 1);
@@ -1135,14 +1142,11 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
     const lipT = level.tiles[wsr]?.[c - 1] ?? TileType.EMPTY;
     if (!isSolidForCollision(lipT)) continue;    // links ist selbst Wasser/Luft → keine Kante
     if (_deadlyWater(lipT)) continue;
-    // Marker über der Bodenkante (Tile c-1), leicht Richtung Wasser gerückt.
+    // Ein kleines Holzschild an der Bodenkante (Tile c-1).
     const gx = (c - 1) * TS;
     const gy = wsr * TS;
     const screen = engine.camera.worldToScreenInto(gx, gy, _s);
-    const bob = Math.sin(t * 0.12 + c) * 2.2;
-    const cx = screen.x + TS * 0.86;             // an die rechte (Wasser-)Kante des Lip-Tiles
-    const cy = screen.y - 15 + bob;              // über dem Boden schwebend
-    drawCautionTriangle(ctx, cx, cy, 15);
+    warnSign(ctx, screen.x + TS * 0.62, screen.y + 1);
   }
 }
 
@@ -1150,11 +1154,6 @@ function drawWaterHazardWarnings(engine: GameEngine, startCol: number, endCol: n
 // Telegraphing (Audit D1): pulsierendes Warn-„!" über einem schnellen
 // Angreifer, solange er ausholt. (cx, topY) = Kopf-Oberkante-Mitte.
 // ---------------------------------------------------------------------------
-// Ein kompaktes Warndreieck (gelb, dunkler Rand, „!") — zentriert auf (cx, cy),
-// `s` = Höhe in px. Bewusst simpel & flach, damit es zum Tile-Look passt.
-function drawCautionTriangle(ctx: CanvasRenderingContext2D, cx: number, cy: number, _s: number): void {
-  warnSign(ctx, cx, cy);
-}
 
 
 // Welt 19: Palmwedel-Cluster in den oberen Ecken als Vordergrund-Occluder

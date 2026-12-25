@@ -36,8 +36,8 @@ export function createUnterwasserLevel(): LevelData {
   Spr(54); Box(67);
   const { addCoinRow, addCoinArc } = bindCoinHelpers(entities);
   // Sprungfeder: drauf springen → Mega-Bounce zur Münz-Reihe hoch oben.
-  set(41, ground - 1, TileType.NOTE_BLOCK);
-  addCoinRow(40, 3, ground - 7);
+  set(43, ground - 1, TileType.NOTE_BLOCK);
+  addCoinRow(42, 3, ground - 7);
   // Zweite Sprungfeder (späterer Abschnitt) mit Münz-Bogen als Belohnung.
   set(141, ground - 1, TileType.NOTE_BLOCK);
   addCoinArc(140, 3, ground - 6, 1);

@@ -2,6 +2,7 @@
 // lives separately from engine.ts. On QUESTION_BLOCK the engine consults
 // the per-level "*Block" registries to pick which power-up (or coin) the
 // block should pop. BRICK blocks just shatter into particles.
+import { openHideout } from '../course/hideout';
 import { count } from '../tally';
 import { TILE_SIZE, TileType, BLOCK_COIN_VALUE, EXTRA_LIFE_COINS } from '../constants';
 import { PowerUp, SpinningCoin } from '../entities';
@@ -23,7 +24,9 @@ export function hitBlockAt(engine: GameEngine, col: number, row: number): void {
     const blockX = col * TILE_SIZE;
     const blockY = row * TILE_SIZE;
 
-    if (engine.isStarBlock(col, row)) {
+    if (openHideout(engine, col, row)) {
+      // The vine is the prize.
+    } else if (engine.isStarBlock(col, row)) {
       engine.entities.push(new PowerUp(blockX + 4, blockY, 'star'));
       engine.spawnStarParticles(blockX + TILE_SIZE / 2, blockY);
     } else if (engine.isHeartBlock(col, row)) {

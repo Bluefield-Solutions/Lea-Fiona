@@ -7,9 +7,10 @@ import { worldGround, worldId } from '../renderer/worldArt';
 import { jungleGround } from '../renderer/jungleArt';
 import { LOOKS } from '../renderer/look';
 import type { ObjectName } from '../renderer/objectTable';
+import { depth } from './kit';
 import { glow } from '../renderer/vista';
 import { drawCreature } from '../renderer/creatures';
-import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Device, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Watcher, Wonder, wonderOf } from './devices';
+import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Device, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Tube, Watcher, Wonder, wonderOf, type Line } from './devices';
 
 type Ctx=CanvasRenderingContext2D;
 const tau=Math.PI*2;
@@ -42,9 +43,10 @@ export function machinesBehind(g:GameEngine){
     else if(d instanceof Flail){
       const [x,y]=d.at(clock),dx=x-d.x,dy=y-d.y,n=Math.max(2,Math.round(d.len/13));
       for(let i=1;i<n;i++)turn(c,'link',d.x+dx*i/n,d.y+dy*i/n);
-      put(c,'ball',d.x-10,d.y-10,20,20);turn(c,'flail',x,y,clock*.03,1.02);
+      put(c,'ball',d.x-13,d.y-13,26,26);turn(c,'flail',x,y,clock*.03,1.02);
     }
     else if(d instanceof Stamp)stamp(c,d);
+    else if(d instanceof Tube)tubeBack(c,d);
     c.restore();
   }
   c.restore();
@@ -70,7 +72,7 @@ function swap(c:Ctx,d:Swap,t:number){
     put(c,'base',q.x-size('base')[0]*.6,q.y-8,size('base')[0]*1.2,9);put(c,d.phase?'moon':'sun',q.x-19,q.y-13+down,38,13-down);
   }
 }
-const pieces:Record<Crumble['skin'],ObjectName>={ice:'floe',plank:'board',cloud:'puff',rock:'slab'};
+const pieces:Record<Crumble['skin'],ObjectName>={ice:'floe',plank:'plank',cloud:'puff',rock:'slab'};
 function crumble(c:Ctx,d:Crumble,t:number){
   const n=pieces[d.skin],[w,h]=size(n);
   for(const q of d.cells){
@@ -117,7 +119,7 @@ function stream(c:Ctx,d:Stream,g:GameEngine,t:number){
     c.strokeStyle='#ffd24a';c.lineWidth=2.6;c.lineCap='round';
     const run=((t*d.push)%26+26)%26;
     for(let x=d.left+run;x<d.right-6;x+=26){if(x<x0||x>x1)continue;c.beginPath();c.moveTo(x-3*dir,y+3.4);c.lineTo(x+3*dir,y+6.4);c.lineTo(x-3*dir,y+9.4);c.stroke();}
-    for(const x of [d.left,d.right])put(c,'pearl' as ObjectName,x-6,y,12,12);
+    for(const x of [d.left+3,d.right-3]){c.fillStyle='#d9a532';c.strokeStyle='#5a3410';c.lineWidth=1.6;c.beginPath();c.arc(x,y+6,5,0,7);c.fill();c.stroke();}
     return;
   }
   const x0=Math.max(d.left,cam.x-20),x1=Math.min(d.right,cam.x+cam.width+20),y0=Math.max(d.top,cam.y),y1=Math.min(d.bottom,cam.y+cam.height);
@@ -145,7 +147,7 @@ function flip(c:Ctx,d:Flip,g:GameEngine,t:number){
     c.fillStyle=q;c.fillRect(x-w,top,w*2,bottom-top);
     for(let i=0;i<4;i++){
       const u=((i/4+t*.006)%1),y=up?bottom-u*(bottom-top):top+u*(bottom-top);
-      c.globalAlpha=Math.sin(u*Math.PI);c.save();c.translate(x,y);if(!up)c.scale(1,-1);put(c,'arrow',-14,-14,28,28);c.restore();
+      c.globalAlpha=Math.sin(u*Math.PI);c.save();c.translate(x,y);if(!up)c.scale(1,-1);put(c,'arrow',-12,-13,24,25.7);c.restore();
     }
     c.globalAlpha=1;
   }
@@ -188,6 +190,7 @@ export function machinesBefore(g:GameEngine){
       if(d.inside)light(c,'#ffc84a',d.x,d.y,64,.6);
       turn(c,'barrel',d.x-Math.cos(d.angle)*kick*9,d.y-Math.sin(d.angle)*kick*9,d.angle+Math.PI/2,k);
     }else if(d instanceof Tide)tide(c,d,g,t);
+    else if(d instanceof Tube)tubeFront(c,d,g,t);
     else if(d instanceof Wonder&&d.state==='on'){
       for(const b of d.bits)r.drawCoin(b.x-11,b.y-11,22,t+b.t);
     }
@@ -341,9 +344,9 @@ export function machineRide(g:GameEngine,e:MovingPlatform,x:number,y:number):boo
   }else{
     const wait=!e.going&&!e.done;
     if(wait)light(c,'#ffd86a',x+w/2,y-10,60+4*Math.sin(t*.08),.4);
-    if(e.skin==='cart')track(g,e);
+    if(e.lines[0].bare)rails(g,e);else if(e.skin==='cart')track(g,e);
   }
-  const lean=e instanceof Ride&&e.going?Math.max(-.14,Math.min(.14,e.deltaY*.045)):0;
+  const lean=e instanceof Ride&&e.looping?e.tilt:e instanceof Ride&&e.going?Math.max(-.14,Math.min(.14,e.deltaY*.045)):0;
   c.translate(x+w/2,y);if(lean)c.rotate(lean);
   const wide=(n:ObjectName,k:number,up:number)=>{const [a,b]=size(n),s=w*k/a;put(c,n,-w*k/2,-up*s,w*k,b*s);};
   switch(e.skin){
@@ -353,6 +356,7 @@ export function machineRide(g:GameEngine,e:MovingPlatform,x:number,y:number):boo
     case 'comet':light(c,'#8ad0ff',0,14,84,.6);wide('comet',1.16,4);break;
     case 'sled':wide('sled',1.1,3);break;
     case 'balloon':{const [a,b]=size('balloon');put(c,'balloon',-w*1.04/2,-98*w*1.04/a,w*1.04,b*w*1.04/a);break;}
+    case 'gondola':gondola(c,e as Ride,w);break;
     case 'shell':wide('surf',1.08,4);break;
     case 'roo':{
       roo??=new Kangaroo(0,0);
@@ -375,5 +379,140 @@ function track(g:GameEngine,e:Ride){
   }
   c.strokeStyle='#8a4f28';c.lineWidth=5;
   for(let s=0;s<e.total;s+=34){const [x,y]=e.spot(s);if(cam.isVisible(x+e.width/2-20,y-40,60,160)){c.beginPath();c.moveTo(x,y+4);c.lineTo(x,y+15);c.stroke();}}
+  c.restore();
+}
+
+// Rails of a line in pieces: points of the rail with the direction away from it.
+type Post=[x:number,y:number,nx:number,ny:number];
+const laid=new WeakMap<Line,Post[][]>();
+function pieces_(e:Ride,q:Line){
+  const old=laid.get(q);if(old)return old;
+  const out:Post[][]=[],H=e.width*(depth[e.skin]??.4);let run:Post[]=[];
+  const stop=()=>{if(run.length>1)out.push(run);run=[];};
+  for(let i=0;i<q.way.length;i++){
+    const loop=q.loops!.find(l=>i>l.from&&i<=l.to),[x,y]=q.way[i];
+    if(loop){
+      const f=(i-loop.from)/(loop.to-loop.from),a=f*tau;
+      run.push([loop.x+loop.drift*f+loop.r*Math.sin(a),loop.y+loop.r*Math.cos(a),-Math.sin(a),-Math.cos(a)]);
+    }else run.push([x+e.width/2,y+H,0,-1]);
+    if(q.bare!.has(i))stop();
+  }
+  stop();laid.set(q,out);return out;
+}
+const metal:Partial<Record<Ride['skin'],[string,string,string]>>={log:['#2a1230','#8a5632','#c98f58'],gondola:['#1d1430','#1d1430','#8f9cc4'],comet:['#1a1050','#5a78ff','#c8f0ff']};
+function rails(g:GameEngine,e:Ride){
+  const c=g.renderer.ctx,cam=g.camera,cable=e.skin==='gondola',[ink,dark,light_]=metal[e.skin]??['#2a1230','#7f8ab4','#dfe6ff'];
+  const x0=cam.x-90,x1=cam.x+cam.width+90;
+  c.save();c.translate(-cam.x,-cam.y);c.lineJoin='round';c.lineCap='round';
+  e.lines.forEach((q,n)=>{
+    const parts=pieces_(e,q);
+    // Trestles stand in the depth, behind the rails.
+    if(!cable)for(const run of parts)for(let i=1;i<run.length;i+=4){
+      const [x,y,,ny]=run[i];
+      if(x<x0||x>x1||ny>-.98)continue;
+      const foot=g.floorY+70;if(foot<y+14)continue;
+      c.globalAlpha=n?.5:.8;
+      for(const [w,color] of [[7,'#24122c'],[3.6,'#74482e']] as const){
+        c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x-5,y+6);c.lineTo(x-15,foot);c.moveTo(x+5,y+6);c.lineTo(x+15,foot);
+        for(let v=y+34;v<foot-20;v+=48){const s=5+10*(v-y)/(foot-y);c.moveTo(x-s,v);c.lineTo(x+s,v+13);}
+        c.stroke();
+      }
+      c.globalAlpha=1;
+    }
+    for(const run of parts){
+      if(run[run.length-1][0]<x0||run[0][0]>x1)continue;
+      const trace=(off:number)=>{c.beginPath();run.forEach(([x,y,nx,ny],i)=>i?c.lineTo(x+nx*off,y+ny*off):c.moveTo(x+nx*off,y+ny*off));};
+      if(cable){for(const [w,color] of [[5,ink],[2,light_]] as const){c.lineWidth=w;c.strokeStyle=color;trace(0);c.stroke();}continue;}
+      // Sleepers at even distances, whatever the shape.
+      let left=8;
+      for(const [w,color] of [[8,ink],[5,'#8a4f28']] as const){
+        c.lineWidth=w;c.strokeStyle=color;c.beginPath();left=8;
+        for(let i=1;i<run.length;i++){
+          const [ax,ay,anx,any]=run[i-1],[bx,by,bnx,bny]=run[i],d=Math.hypot(bx-ax,by-ay);
+          for(;left<d;left+=26){const u=left/d,x=ax+(bx-ax)*u,y=ay+(by-ay)*u,nx=anx+(bnx-anx)*u,ny=any+(bny-any)*u;
+            if(x<x0||x>x1)continue;c.moveTo(x-nx*3,y-ny*3);c.lineTo(x-nx*11,y-ny*11);}
+          left-=d;
+        }
+        c.stroke();
+      }
+      for(const [off,w,color] of [[0,7.4,ink],[0,4.4,dark],[1,1.6,light_]] as const){c.lineWidth=w;c.strokeStyle=color;trace(off);c.stroke();}
+      // Bent ends show where the rail is broken.
+      for(const [end,dir] of [[run[0],-1],[run[run.length-1],1]] as const){
+        if(run===parts[0]&&dir<0||run===parts[parts.length-1]&&dir>0)continue;
+        c.strokeStyle=ink;c.lineWidth=7;c.beginPath();c.moveTo(end[0],end[1]);c.quadraticCurveTo(end[0]+dir*9,end[1]+1,end[0]+dir*14,end[1]+10);c.stroke();
+        c.strokeStyle=dark;c.lineWidth=3.6;c.stroke();
+      }
+    }
+    for(const l of q.loops!){
+      if(l.x+l.r<x0||l.x-l.r>x1)continue;
+      // Struts hold the ring.
+      for(const s of [-1,1])for(const [w,color] of [[9,'#24122c'],[5,'#74482e']] as const){
+        const x=l.x+l.drift*(.5-s*.25)+s*(l.r+4);
+        c.globalAlpha=.85;c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x,l.y);c.lineTo(x+s*30,g.floorY+70);c.stroke();c.globalAlpha=1;
+      }
+    }
+  });
+  if(cable)for(const i of [0,e.way.length-1]){
+    // Stations: a post with a wheel over which the rope runs.
+    const [x,y]=pieces_(e,e.lines[0])[0][i];
+    for(const [w,color] of [[10,'#24122c'],[6,'#8794c4']] as const){c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x,y);c.lineTo(x,g.floorY);c.stroke();}
+    turn(c,'wheel',x,y,e.at*.02,24/Math.max(...size('wheel'))*1.2);
+  }
+  if(e.lamp&&e.at<=e.fork+200){
+    const {x,y}=e.lamp,on=e.line===1,t=g.renderer.stillScenery?0:g.renderer.poseTime;
+    for(const [w,color] of [[6,'#24122c'],[3,'#8794c4']] as const){c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(x,y-96);c.lineTo(x,y-14);c.stroke();}
+    light(c,on?'#7dff8a':'#ffd86a',x,y,on?46:34+5*Math.sin(t*.1),.7);
+    put(c,on?'lanternOn':'lantern',x-15,y-17);
+  }
+  c.restore();
+}
+function gondola(c:Ctx,e:Ride,w:number){
+  const up=w*.62,sway=e.going?Math.sin(e.going*.05)*.02:0;
+  c.save();c.translate(0,-up);c.rotate(sway);c.translate(0,up);c.lineJoin='round';c.lineCap='round';
+  for(const [lw,color] of [[7,'#2a1230'],[3.4,'#aab4d8']] as const){
+    c.lineWidth=lw;c.strokeStyle=color;c.beginPath();c.moveTo(-w*.47,4);c.lineTo(-w*.4,-up+20);c.lineTo(0,-up);c.lineTo(w*.4,-up+20);c.lineTo(w*.47,4);c.stroke();
+  }
+  // The tub with a rail to hold on to.
+  const q=c.createLinearGradient(0,-2,0,30);q.addColorStop(0,'#ff7a5e');q.addColorStop(.55,'#d8394a');q.addColorStop(1,'#8c1c3a');
+  c.fillStyle=q;c.strokeStyle='#2a1230';c.lineWidth=2.6;c.beginPath();c.moveTo(-w/2-3,-3);c.lineTo(w/2+3,-3);c.quadraticCurveTo(w/2,26,w*.36,30);c.lineTo(-w*.36,30);c.quadraticCurveTo(-w/2,26,-w/2-3,-3);c.closePath();c.fill();c.stroke();
+  c.strokeStyle='#ffd34a';c.lineWidth=3;c.beginPath();c.moveTo(-w*.45,9);c.lineTo(w*.45,9);c.stroke();
+  c.strokeStyle='#ffffff66';c.lineWidth=2;c.beginPath();c.moveTo(-w*.44,2.4);c.lineTo(w*.4,2.4);c.stroke();
+  c.fillStyle='#2a1230';c.beginPath();c.arc(-8,-up-1,6,0,tau);c.arc(8,-up-1,6,0,tau);c.fill();
+  c.fillStyle='#ffd34a';c.beginPath();c.arc(-8,-up-1,3.4,0,tau);c.arc(8,-up-1,3.4,0,tau);c.fill();
+  c.restore();
+}
+// ---- Tubes ------------------------------------------------------------------
+const wide_=66;
+function glass(c:Ctx,d:Tube){c.beginPath();d.way.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));}
+function tubeBack(c:Ctx,d:Tube){
+  c.lineJoin='round';c.lineCap='butt';
+  // Clear glass: the world shines through, the far wall is a little darker.
+  glass(c,d);c.strokeStyle='#0f1d42';c.lineWidth=wide_+5;c.globalAlpha=.62;c.stroke();
+  c.strokeStyle='#9fe4ff';c.lineWidth=wide_;c.globalAlpha=.5;c.stroke();
+  c.strokeStyle='#1c4f8c';c.lineWidth=wide_-7;c.globalAlpha=.42;c.stroke();
+  c.strokeStyle='#d8f8ff';c.lineWidth=wide_*.4;c.globalAlpha=.16;c.stroke();c.globalAlpha=1;
+}
+function tubeFront(c:Ctx,d:Tube,g:GameEngine,t:number){
+  c.save();c.lineJoin='round';
+  // Light lies along the upper side of the glass, shade along the lower one.
+  const side=(off:number)=>{c.beginPath();d.way.forEach(([x,y],i)=>{const [a,b]=[d.way[Math.max(0,i-1)],d.way[Math.min(d.way.length-1,i+1)]],n=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    const px=x+(b[1]-a[1])/n*off,py=y-(b[0]-a[0])/n*off;if(i)c.lineTo(px,py);else c.moveTo(px,py);});};
+  c.lineCap='round';
+  for(const [off,w,color] of [[-25,9,'#0d1c4450'],[-29,3,'#e6fbff70'],[20,9,'#ffffff38'],[22,3.4,'#ffffffc8'],[30,2,'#ffffff90']] as const){side(off);c.lineWidth=w;c.strokeStyle=color;c.stroke();}
+  // Golden sleeves every few steps, bigger at both ends.
+  const n=Math.max(2,Math.round(d.total/170));
+  for(let i=0;i<=n;i++){
+    const [x,y,a]=d.spot(d.total*i/n),end=i===0||i===n;
+    if(!g.camera.isVisible(x-50,y-50,100,100))continue;
+    c.save();c.translate(x,y);c.rotate(a);const w=end?13:8,h=wide_+(end?14:8),k=end&&d.pulse?1+.12*Math.sin(d.pulse/12*Math.PI):1;c.scale(k,k);
+    const q=c.createLinearGradient(0,-h/2,0,h/2);q.addColorStop(0,'#fff0a0');q.addColorStop(.3,'#ffcf3f');q.addColorStop(.75,'#d9831a');q.addColorStop(1,'#8c4a10');
+    c.fillStyle=q;c.strokeStyle='#4a1f0c';c.lineWidth=2;
+    // Only the front half of a ring lies over the hero at the mouth.
+    c.beginPath();c.roundRect(-w/2,-h/2,w,h,4);c.fill();c.stroke();c.restore();
+  }
+  // Chevrons show the way in.
+  const [x,y,a]=d.spot(0);
+  c.translate(x,y);c.rotate(a);c.strokeStyle='#fff6d0';c.lineWidth=4;
+  for(let i=0;i<2;i++){const u=(t*.02+i*.5)%1;c.globalAlpha=Math.sin(u*Math.PI)*.8;c.beginPath();c.moveTo(-46+u*22,-9);c.lineTo(-37+u*22,0);c.lineTo(-46+u*22,9);c.stroke();}
   c.restore();
 }

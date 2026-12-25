@@ -1,11 +1,15 @@
 import { EntityType as E, TileType as T, TILE_SIZE as U } from '../constants';
 import type { LevelData } from '../level';
 import type { Field, Journey } from '../journey';
-import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Watcher, Wonder,
-  type Cell, type Skin, type WonderPlan } from './devices';
+import { Barrel, Bloom, Bumper, Convoy, Crumble, Dark, Flail, Flip, Ride, Stamp, Stream, Swap, Tide, Tube, Watcher, Wonder,
+  type Cell, type Line, type Loop, type Skin, type WonderPlan } from './devices';
 
 /** An act: its length in tiles and what stands in it. */
 export type Act=[length:number,build:(k:Kit)=>void];
+/** A point of a line of rails, see Kit.line. */
+export type Stop=[x:number,h:number]|[x:number,h:number,how:'leap',arc:number]|['loop',number];
+/** How far the rail lies below the floor of the car, in widths of the car. */
+export const depth:Partial<Record<Skin,number>>={cart:.45,wagon:.4,log:.26,comet:.34,gondola:-.62};
 type Liquid='water'|'lava'|'air';
 
 /** Tools to furnish one act. x counts from its first column, h upwards from the floor. */
@@ -97,6 +101,76 @@ export class Kit {
       for(let q=0;q<=n;q++)for(let t=0;t<tiles;t++)this.step(Math.round(a[0]+(b[0]-a[0])*q/n)+t,Math.round(a[1]+(b[1]-a[1])*q/n));
     }
   }
+  /** One line of rails: hills run softly, [x,h,'leap',arc] flies over broken rails, ['loop',radius] turns over. */
+  line(stops:Stop[],tiles:number,skin:Skin):Line{
+    const way:[number,number][]=[],bare=new Set<number>(),loops:Loop[]=[],tilt:number[]=[],deep=depth[skin]??.4,H=tiles*U*deep;
+    let [x,h]=stops[0] as [number,number];
+    const push=(a:number,b:number,lean=0)=>{way.push([this.px(a),this.py(b)]);tilt.push(lean);};
+    push(x,h);
+    for(const stop of stops.slice(1)){
+      if(stop[0]==='loop'){
+        const r=stop[1]*U,n=36,drift=2.2*U,cx=this.px(x)+tiles*U/2,cy=this.py(h)+H-r,from=way.length-1;
+        for(let i=1;i<=n;i++){
+          const f=i/n*Math.PI*2;
+          way.push([cx+drift*i/n+(r-H)*Math.sin(f)-tiles*U/2,cy+(r-H)*Math.cos(f)]);tilt.push(-f);
+        }
+        loops.push({from,to:from+n,x:cx,y:cy,r,drift});
+        // The next leg starts upright again.
+        x+=drift/U;way.push([this.px(x),this.py(h)]);tilt.push(0);
+        // A ring of coins round the middle, at the height of the head.
+        for(let i=1;i<9;i++){const f=i/9*Math.PI*2;this.l.entities.push({type:E.COIN,x:cx+drift*i/9+(r-H-42)*Math.sin(f)-10,y:cy+(r-H-42)*Math.cos(f)-10});}
+        continue;
+      }
+      const [to,high,how,arc=0]=stop as [number,number,'leap'?,number?],n=how?12:8;
+      for(let i=1;i<=n;i++){
+        const u=i/n,e=how?u:(1-Math.cos(Math.PI*u))/2;
+        if(how)bare.add(way.length-1);
+        push(x+(to-x)*u,h+(high-h)*e+(how?arc*4*u*(1-u):0));
+      }
+      [x,h]=[to,high];
+    }
+    return {way,bare,loops,tilt};
+  }
+  /** A ride on rails. With a second line, a lamp above the first one sets the points. */
+  rails(stops:Stop[],tiles:number,skin:Skin,other?:{stops:Stop[];fork:number;lamp:[number,number]}){
+    const lines=[this.line(stops,tiles,skin)];
+    if(other)lines.push(this.line(other.stops,tiles,skin));
+    const r=new Ride(lines[0].way,tiles,skin,this.by(2.7,3.1,3.6,4.1),0,16,lines);
+    if(other){
+      // Both lines share their beginning up to the points.
+      const n=lines[0].way.findIndex(q=>q[0]>=this.px(other.fork));
+      r.fork=r.lengths.slice(0,n).reduce((a,b)=>a+b,0);
+      r.lamp={x:this.px(other.lamp[0]),y:this.py(other.lamp[1])};
+    }
+    this.j.rides.push(r);
+    for(const q of lines)for(const [x,y] of q.way)for(let t=0;t<tiles;t++)this.step(Math.round(x/U)-this.base+t,this.g-Math.round(y/U));
+    return r;
+  }
+  /** Coins over a stretch of rails, one jump high in the middle. */
+  overRails(r:Ride,line:number,from:number,to:number,n:number,arc=0){
+    const way=r.lines[line].way,w=r.width/2;
+    for(let i=0;i<n;i++){
+      const u=(i+.5)/n,x=this.px(from+(to-from)*u),k=Math.max(1,way.findIndex(q=>q[0]>=x)),[a,b]=[way[k-1],way[k]];
+      const v=(x-a[0])/Math.max(1,b[0]-a[0]);
+      this.l.entities.push({type:E.COIN,x:x+w-10,y:a[1]+(b[1]-a[1])*v-54-arc*U*Math.sin(u*Math.PI)});
+    }
+  }
+  /** A tube through the given points, rounded off. Coins roll in it. */
+  tube(points:[number,number][],coins=1){
+    const q=points.map(([x,h])=>[this.px(x),this.py(h)] as [number,number]),way:[number,number][]=[];
+    for(let i=0;i<q.length-1;i++){
+      const a=q[i-1]??q[i],b=q[i],c=q[i+1],d=q[i+2]??c;
+      for(let n=0;n<14;n++){
+        const t=n/14,f=(k:0|1)=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t**3);
+        way.push([f(0),f(1)]);
+      }
+    }
+    way.push(q[q.length-1]);
+    const t=this.add(new Tube(way)),n=Math.round(t.total/70*coins);
+    for(let i=1;i<n;i++){const [x,y]=t.spot(t.total*i/n);this.l.entities.push({type:E.COIN,x:x-10,y:y-10});}
+    for(const [x,y] of [way[0],way[way.length-1]])this.step(Math.round(x/U)-this.base,this.g-Math.round(y/U));
+    return t;
+  }
   /** n platforms that run from x to x+w and come round again. */
   convoy(x:number,w:number,h:number,n:number,tiles:number,skin:Skin,pace:number){
     for(let i=0;i<n;i++)this.j.rides.push(new Convoy(this.px(x)+i*w*U/n,this.py(h),tiles,skin,this.px(x),this.px(x+w),pace));
@@ -117,8 +191,9 @@ export class Kit {
     for(let i=0;i<w;i++)this.step(x+i,Math.min(ceiling-1,4));
     return this.add(new Flip(this.px(x),this.px(x+w)+12,(this.g-Math.floor(ceiling/2))*U));
   }
+  /** Over a gap the hub is no block: whoever jumped onto it out of a cart would sit there for good. */
   flail(x:number,h:number,len:number,arc=0,speed=this.by(.026,.034,.042,.05),phase=x){
-    this.block(x,h,1,1);
+    if(![T.EMPTY,T.WATER_TOP,T.LAVA_TOP].includes(this.l.tiles[this.g][this.base+x]))this.block(x,h,1,1);
     return this.add(new Flail(this.px(x+.5),this.py(h-.5),len*U,arc,arc?speed*1.35:speed,phase));
   }
   stamp(x:number,top:number,floor=0,phase=0){return this.add(new Stamp(this.px(x),this.py(top),this.py(floor),this.by(210,186,168,150),phase));}

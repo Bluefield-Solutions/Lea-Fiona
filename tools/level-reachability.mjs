@@ -72,7 +72,9 @@ const levels = await pg.evaluate(() => {
     const start = g.level.playerStart ? { c: Math.round(g.level.playerStart.x / TS), r: Math.round(g.level.playerStart.y / TS) } : { c: 2, r: gr - 1 };
     const flag = g.level.flagPosition ? { c: Math.round(g.level.flagPosition.x / TS), r: Math.round(g.level.flagPosition.y / TS) } : { c: W - 3, r: gr - 1 };
     const mp = (g.level.movingPlatforms || []).map(p => ({ col: p.centerCol, row: p.centerRow, w: p.widthTiles, amp: p.amplitudeTiles || 0, path: p.path }));
-    out.push({ hero, idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp, steps: g.level.journey?.steps ?? [] });
+    out.push({ hero, idx, id: idx + 1, name: g.level.name, theme: g.level.theme, W, H, gr, rows, start, flag, mp, steps: g.level.journey?.steps ?? [],
+      // Rohrpost: vom Einstieg zum Ausgang, ganz ohne Sprung.
+      tubes: (g.level.journey?.devices ?? []).filter(d => d.way && 'pulse' in d).map(d => [d.way[0], d.way[d.way.length - 1]].map(([x, y]) => [Math.round(x / TS), Math.round(y / TS)])) });
   }
   return out;
 });
@@ -113,6 +115,7 @@ function analyse(L, env) {
   const winC = Math.ceil(DX) + 2, winR = Math.ceil(Math.max(UP, 8)) + 2;
   while (q.length) {
     const [r, c] = q.shift(); reachMaxCol = Math.max(reachMaxCol, c);
+    for (const [[ac, ar], [bc, br]] of L.tubes) if (ac === c && ar === r && !seen.has(key(br, bc))) { seen.add(key(br, bc)); q.push([br, bc]); }
     for (let c2 = c - winC; c2 <= c + winC; c2++) {
       if (c2 < 0 || c2 >= W) continue;
       for (let r2 = r - winR; r2 <= r + winR; r2++) {

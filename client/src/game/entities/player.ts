@@ -68,6 +68,8 @@ export class Player extends Entity {
   flight: { vx: number; vy: number; t: number } | null = null;
   /** Down is up: the hero moves in a mirror image of the world. 0 = off. */
   gravityAxis = 0;
+  /** Turned by this angle on the screen: strapped into a car in a loop, or tumbling in a tube. */
+  tilt = 0;
   canDoubleJump = true;
   hasDoubleJumped = false;
   // Paket 2: Doppelsprung ist eine freispielbare Fähigkeit (Flügel in Welt 1).
@@ -404,7 +406,7 @@ export class Player extends Entity {
   // A checkpoint starts a fresh movement sequence. Keep the hero, outfit,
   // inventory and score, but no attachment or impulse from the previous room.
   resetMovement() {
-    this.concealed = false;this.flight = null;this.gravityAxis = 0;
+    this.concealed = false;this.flight = null;this.gravityAxis = this.tilt = 0;
     this.velX = this.velY = this.slope = 0;
     this.onGround = this.wasOnGround = this.onIce = this.inPool = this.onOneWayGround = false;
     this.isJumping = this.jumpHeld = this.hasDoubleJumped = this.dropThrough = false;
@@ -638,6 +640,9 @@ export class Player extends Entity {
     // and disable wall-slide/jump until landing. The engine watches
     // `groundPoundLandedThisFrame` to spawn the shockwave on impact.
     // -------------------------------------------------------------------
+    // Whatever throws the hero up again ends the dive. Without this a spring
+    // and the dive fight each other for ever and the hero hangs in the air.
+    if (this.isGroundPounding && !this.onGround && this.velY < 0) this.isGroundPounding = false;
     if (this.isGroundPounding) {
       if (this.onGround) {
         this.isGroundPounding = false;

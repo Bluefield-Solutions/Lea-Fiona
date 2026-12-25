@@ -1,5 +1,5 @@
 import { EntityType as E, TileType as T, TILE_SIZE as U } from '../constants';
-import type { Act } from './kit';
+import type { Act, Stop } from './kit';
 import type { Bloom, Crumble, Skin, Stream, WonderPlan } from './devices';
 
 // The acts of the courses. Each begins with four and ends with seven columns
@@ -76,6 +76,65 @@ export const ride=(skin:Skin,form=0,liquid:Liquid='air',hop=0):Act=>[62,k=>{
     if(k.r>1)k.flail(way[3][0]+4,way[3][1]-3,2.4,0,undefined,2);
   }
   k.quiet(4,58);
+}];
+// ---- On rails ---------------------------------------------------------------
+/** Broken rails: the car leaps over the holes by itself, the hero jumps for more. */
+export const leaps=(skin:Skin='cart',liquid:Liquid='air',form=0):Act=>[64,k=>{
+  k.gap(9,46,liquid);
+  const r=k.rails(form?[[9,0],[17,5],[22,3],[29,5,'leap',2.4],[34,1],[40,3],[46,1,'leap',2.6],[51,1]]:
+    [[9,0],[15,3],[19,2],[25,2,'leap',2],[31,6],[36,4],[43,4,'leap',2.6],[51,1]],4,skin);
+  k.overRails(r,0,10,15,4);k.overRails(r,0,19,25,5,.6);k.overRails(r,0,form?30:26,form?34:31,4);k.overRails(r,0,form?40:36,form?46:43,6,.6);
+  // The crystal hangs over a crest: one jump out of the car and back into it.
+  k.gem(form?18:32,form?9:10);
+  if(k.r>0)k.flail(form?36:22,form?-3:-2,2.4);
+  if(k.r>1)k.flail(form?25:34,form?0:1,2.4,0,undefined,2);
+  k.quiet(4,60);
+}];
+/** Once or twice head over heels. The last world is short, so its run-out is too. */
+export const loops=(skin:Skin='cart',liquid:Liquid='air',form=0):Act=>[form?70:skin==='comet'?60:62,k=>{
+  k.gap(9,form?53:45,liquid);
+  const r=form?k.rails([[9,0],[14,3],[18,1],['loop',4.2],[25,1],['loop',3.6],[33,2],[40,6],[45,2],[51,2,'leap',2.2],[58,1]],4,skin):
+    k.rails([[9,0],[15,4],[21,1],['loop',4.6],[28,1],[35,5],[42,2],[50,1]],4,skin);
+  k.overRails(r,0,10,form?14:15,4);k.overRails(r,0,form?34:29,form?40:35,5,.5);k.overRails(r,0,form?45:36,form?51:42,5);
+  k.gem(form?41:36,form?10:9);
+  if(k.r>1)k.flail(form?47:43,form?-3:-2,2.4,0,undefined,2);
+  k.quiet(4,form?66:58);
+}];
+/** Jump at the lamp and the points send the car along the upper line. */
+export const points=(skin:Skin='cart',liquid:Liquid='air',form=0):Act=>[66,k=>{
+  k.gap(9,48,liquid);
+  if(form)k.dark(6,54,.7);
+  const start:Stop[]=[[9,0],[14,2],[21,2]],r=k.rails([...start,[27,0],[33,1],[39,0],[46,2],[53,1]],4,skin,
+    {stops:[...start,[28,7],[34,7],...(form?[[40,7,'leap',2]] as Stop[]:[[40,9]] as Stop[]),[47,4],[53,1]],fork:21,lamp:[19.5,6.4]});
+  k.overRails(r,0,10,14,3);k.overRails(r,0,27,39,6);k.overRails(r,1,27,41,11,.4);k.overRails(r,0,46,51,4);
+  k.gem(36,form?10:11);k.quiet(4,62);
+}];
+/** A cable car over the abyss, change of car on the pylon. */
+export const cableway=(liquid:Liquid='air',form=0):Act=>[62,k=>{
+  const top=form?5:7;
+  k.gap(9,19,liquid);k.gap(33,19,liquid);
+  // A pylon of rock in the middle of the way. No ledge at its foot: nobody would get away from there.
+  k.pillar(28,top,5);
+  const a=k.rails([[9,0],[13,1],[24,top]],4,'gondola'),b=k.rails([[33,top],[38,form?7:9],[48,1]],4,'gondola');
+  k.overRails(a,0,10,22,7,.5);k.overRails(b,0,34,46,8,.5);
+  k.gem(30,top+3.4);k.coins(28,top+.4,4);k.quiet(4,58);
+}];
+/** Glass tubes. At the fork the upper mouth asks for a jump and pays for it. */
+export const tubes=(liquid:Liquid='air',form=0):Act=>[60,k=>{
+  k.gap(12,16,liquid);k.gap(34,16,liquid);
+  if(form){
+    // Down below the floor and out again like a cork.
+    k.tube([[9.5,1.05],[12,1.2],[14.4,4.2],[16.6,8],[20.4,9.2],[22.6,6],[24.6,3.6],[26.4,2.6],[28.3,2]]);
+    k.pillar(29,1,2);k.shelf(29,4,4);k.tube([[32,1.05],[35,1.4],[38,4],[42,1],[46,1.6],[49.4,2.4]]);
+    k.tube([[34,5.1],[36.6,5.5],[39.4,9.4],[42.6,11.6],[46,10],[46.6,6.6],[48.4,4],[51.6,2.8]],1.4);
+    k.gem(30,7);
+  }else{
+    k.tube([[9.5,1.05],[12,1.2],[16,4],[19,1.6],[22,4],[26,3],[28.3,2]]);
+    k.pillar(29,1,2);k.tube([[32,1.05],[35,1.2],[39,3.6],[43,.6],[46,1.6],[49.4,2.2]]);
+    k.shelf(29,4,4);k.tube([[34,5.1],[36.6,5.5],[38.6,8.6],[41.6,10.8],[45,9.2],[46.2,5.8],[48.2,3.6],[51.4,2.8]],1.4);
+    k.gem(30,7);
+  }
+  k.quiet(6,54);
 }];
 export const traffic=(skin:Skin,liquid:Liquid,form=0):Act=>[form?52:46,k=>{
   const v=k.by(1.1,1.5,1.9,2.3),w=k.by(9,11,12,12);

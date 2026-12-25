@@ -114,7 +114,7 @@ export function createTrampolineLevel(): LevelData {
   // === Beat 7: X-Arena — Neon-Trampolinreihe ===
   for (const c of [162, 167, 172, 177]) Tramp(c);
   Dodge(174); // rollender Ball zwischen den Trampolinen
-  set(168, ground - 4, Q); // Münz-Block zwischen den Neon-Trampolinen
+  set(169, ground - 4, Q); // Münz-Block zwischen den Neon-Trampolinen
   addCoinRow(163, 10, ground - 6);
 
   // === Beat 8: Friday Night Jump — Ziel-Bühne ===

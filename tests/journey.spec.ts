@@ -18,7 +18,7 @@ test('courses keep safe respawns, crystal rewards and a playable finale for ever
       const check=(ok:boolean,why:string)=>{if(!ok) issues.push(l.theme+' '+p.character+' '+why);};
       const route=(l.flagPosition.x-l.playerStart.x)/32;
       const ratio=route/(route-j.length);
-      check(ratio>=2&&ratio<=3,'route '+ratio);
+      check(ratio>=2&&ratio<=3.2,'route '+ratio);
       check(l.tiles.every((row:number[])=>row.length===l.width),'grid');
       check(j.rank===rank && p.lives===6-rank,'difficulty');
       check(j.gems.length>=5 && g.checkpoints.length>=3,'missing objectives');

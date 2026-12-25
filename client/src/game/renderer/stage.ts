@@ -4,6 +4,7 @@ import type { GameEngine } from '../engine';
 import { TILE_SIZE as U } from '../constants';
 import { critter, critters } from '../critters';
 import { getFriends } from '../storage';
+import { leapMark, tone } from './objects';
 import { ground, hueOf, perBeat, lead, type Gig, type Thing } from '../concert';
 
 type C=CanvasRenderingContext2D;
@@ -89,15 +90,15 @@ export function stageFront(g:GameEngine){
   for(const l of s.leaps){
     const x=s.xOf(l.cell/2),y=s.floorAt(x);if(x-cx<-60||x-cx>w+60||y===null)continue;
     const near=l.cell/2-b,hot=still?.5:near>0&&near<2?1-near/2:0;
-    arrow(c,x-cx,y-cy,l.long,hot);
+    leapMark(c,x-cx,y-cy,l.long,hot);
   }
   for(const t of s.things){const x=t.x-cx;if(x>-70&&x<w+70)thing(c,t,x,t.y-cy,b,still);}
   for(const n of s.notes){
     const x=n.x-cx;if(x<-40||x>w+40)continue;
-    if(n.got>-9){const k=(b-n.got)*2.6;if(k<1&&k>=0){c.globalAlpha=1-k;head(c,x,n.y-cy-34*k,hueOf(n.step),1+.5*k);c.globalAlpha=1;}continue;}
+    if(n.got>-9){const k=(b-n.got)*2.6;if(k<1&&k>=0){c.globalAlpha=1-k;tone(c,x,n.y-cy-34*k,hueOf(n.step),1+.5*k);c.globalAlpha=1;}continue;}
     if(n.lost)c.globalAlpha=.28;
     const beatNear=still?0:Math.max(0,1-Math.abs(n.beat-b));
-    head(c,x,n.y-cy+(still?0:Math.sin(b*Math.PI+n.beat)*2),n.lost?'#a99bc0':hueOf(n.step),1+.12*beatNear);
+    tone(c,x,n.y-cy+(still?0:Math.sin(b*Math.PI+n.beat)*2),n.lost?'#a99bc0':hueOf(n.step),1+.12*beatNear);
     c.globalAlpha=1;
   }
   goal(c,s.xOf(s.end)-cx,ground*U-cy,b,still);
@@ -106,26 +107,6 @@ export function stageFront(g:GameEngine){
     c.globalAlpha=.9;c.lineWidth=2.6;c.strokeStyle='#dff8ff';c.fillStyle='#9fe6ff3a';c.beginPath();c.arc(x,y,44+(still?0:1.6*Math.sin(b*9)),0,tau);c.fill();c.stroke();
     c.lineWidth=5;c.strokeStyle='#ffffffaa';c.beginPath();c.arc(x,y,35,3.6,4.5);c.stroke();
   }
-  c.restore();
-}
-function arrow(c:C,x:number,y:number,long:boolean,hot:number){
-  c.save();c.translate(x,y);
-  c.globalAlpha=.88+.12*hot;c.fillStyle=long?'#ff7ab8':'#ffd84a';c.strokeStyle='#3a1746';c.lineWidth=2;
-  c.beginPath();c.roundRect(-17,1,34,8,4);c.fill();c.stroke();
-  // One chevron for a short jump, two for a long one.
-  c.translate(0,-9-6*hot);c.lineWidth=6;
-  for(const [w,col] of [[7,'#3a1746'],[3.6,long?'#ff9ccb':'#ffe680']] as const){
-    c.lineWidth=w;c.strokeStyle=col;c.beginPath();
-    for(let i=0;i<(long?2:1);i++){c.moveTo(-8,-i*9);c.lineTo(0,-7-i*9);c.lineTo(8,-i*9);}
-    c.stroke();
-  }
-  c.restore();
-}
-function head(c:C,x:number,y:number,hue:string,k:number){
-  c.save();c.translate(x,y);c.scale(k,k);
-  c.strokeStyle='#2b0f3a';c.lineWidth=5;c.beginPath();c.moveTo(5.4,3);c.lineTo(5.4,-15);c.quadraticCurveTo(9,-9,13,-9);c.stroke();
-  c.strokeStyle=hue;c.lineWidth=2.4;c.stroke();
-  c.save();c.rotate(-.35);oval(c,0,4,9.6,7.6,'#2b0f3a');oval(c,0,4,7.6,5.7,hue);oval(c,-2.4,2.2,2.8,1.6,'#ffffffcc');c.restore();
   c.restore();
 }
 const skins=[['#ff8a4d','#b8391e'],['#4dc2ff','#1c63b8'],['#a77bff','#5a2bb0'],['#6fdc74','#1f8a47']];
